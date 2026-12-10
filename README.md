@@ -26,8 +26,12 @@ Os jars do pacote ficam numa pasta só: `%APPDATA%\.galaxico\mods`. A memória v
 | Minecraft Launcher oficial | Instalação "Galáxico" (`gameDir` = `.galaxico`) com a versão `fabric-loader-0.19.5-26.3` | Sim |
 | Prism Launcher, Fjord, PollyMC, PolyMC | Instância `Galaxico` (`instance.cfg` + `mmc-pack.json`, `MaxMemAlloc=9216`), mods copiados para `minecraft\mods`. Abre com `--launch Galaxico` | Sim, sempre que o Galáxico Launcher roda |
 | TLauncher, Legacy Launcher, SKlauncher, HMCL | Versão `Galaxico-26.3` em `.minecraft\versions` (cópia do perfil do Fabric com `-Dfabric.addMods=<.galaxico\mods>` e `-Xmx9G`). Legacy/TLauncher: também grava em `minecraft.gamedir` e marca `login.version` | Sim (os mods são lidos da pasta do Galáxico) |
+| CurseForge | Perfil "Galáxico" em `%USERPROFILE%\curseforge\minecraft\Instances\Galáxico` (`minecraftinstance.json` no formato do app, `allocatedMemory=9216`), mods copiados para `mods`. O app pode precisar ser reaberto para mostrar o perfil | Sim, sempre que o Galáxico Launcher roda |
 | Modrinth App | Importa o `Galaxico.mrpack` (o app guarda as instâncias num banco SQLite, então não dá para criar por fora) | Não: importar de novo a cada versão |
-| ATLauncher, GDLauncher, CurseForge e outros | "Outro launcher" entrega o `Galaxico.mrpack` para importar à mão (o CurseForge não lê `.mrpack`) | Não |
+| ATLauncher, GDLauncher | Detectados; o launcher abre e mostra o `Galaxico.mrpack` para importar | Não |
+| Qualquer outro | "Outro launcher" entrega o `Galaxico.mrpack` | Não |
+
+A lista "Jogar com" mostra só os launchers instalados no computador. O Galáxico Launcher **não instala launchers**.
 
 Detalhes que vieram da pesquisa (dez/2026):
 - **Prism:**

@@ -54,7 +54,12 @@ namespace Galaxico.Launcher
             lista.Add(new AlvoVersoes("legacy", "Legacy Launcher", new[] { "Legacy Launcher", "LegacyLauncher" }, Path.Combine(AppData, ".tlauncher", "legacy.properties"), op));
             lista.Add(new AlvoVersoes("sklauncher", "SKlauncher", new[] { "SKlauncher" }, Path.Combine(AppData, "sklauncher"), op));
             lista.Add(new AlvoVersoes("hmcl", "HMCL", new[] { "HMCL", "Hello Minecraft" }, Path.Combine(AppData, ".hmcl"), op));
+            lista.Add(new AlvoCurseForge());
             lista.Add(new AlvoModrinth(op));
+            lista.Add(new AlvoImportar("atlauncher", "ATLauncher (importar pacote)", op,
+                new[] { Path.Combine(AppData, "ATLauncher") }, new[] { Path.Combine(AppData, "ATLauncher", "ATLauncher.exe") }, new[] { "ATLauncher" }));
+            lista.Add(new AlvoImportar("gdlauncher", "GDLauncher (importar pacote)", op,
+                new[] { Path.Combine(AppData, "gdlauncher_carbon") }, new[] { Path.Combine(LocalAppData, "Programs", "GDLauncher", "GDLauncher.exe") }, new[] { "GDLauncher" }));
             lista.Add(new AlvoArquivo(op));
             return lista;
         }
@@ -460,4 +465,155 @@ namespace Galaxico.Launcher
             return null;
         }
     }
-}
+
+    /// <summary>
+    /// CurseForge (app próprio ou Overwolf): instância "Galáxico" em %USERPROFILE%\curseforge\minecraft\Instances,
+    /// no mesmo formato do minecraftinstance.json que o app grava, com os mods copiados para a pasta mods dela.
+    /// </summary>
+    class AlvoCurseForge : Alvo
+    {
+        static string Raiz { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "curseforge", "minecraft"); } }
+        static string Exe { get { return Existente(Path.Combine(LocalAppData, "Programs", "CurseForge Windows", "CurseForge.exe")); } }
+
+        public override string Id { get { return "curseforge"; } }
+        public override string Nome { get { return "CurseForge"; } }
+        public override bool Presente() { return Directory.Exists(Path.Combine(Raiz, "Instances")) || Exe != null; }
+        public override string Dica(Contexto c) { return "No CurseForge, abra Minecraft e clique em Jogar no perfil Galáxico. Se ele não aparecer, feche e abra o CurseForge de novo."; }
+
+        string Pasta { get { return Path.Combine(Raiz, "Instances", "Galáxico"); } }
+
+        public override void Instalar(Contexto c)
+        {
+            if (string.IsNullOrEmpty(c.FabricJson)) return;
+            string pasta = Pasta;
+            Directory.CreateDirectory(pasta);
+            string arq = Path.Combine(pasta, "minecraftinstance.json");
+            bool nova = !File.Exists(arq);
+            Dictionary<string, object> d = null;
+            if (!nova) { try { d = Json.Objeto(File.ReadAllText(arq, Encoding.UTF8)); } catch { d = null; } }
+            string agora = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'", System.Globalization.CultureInfo.InvariantCulture);
+            if (d == null)
+            {
+                nova = true;
+                d = new Dictionary<string, object>();
+                d["isUnlocked"] = true; d["javaArgsOverride"] = null; d["lastPlayed"] = "0001-01-01T00:00:00";
+                d["playedCount"] = 0; d["timePlayed"] = 0; d["manifest"] = null; d["fileDate"] = "0001-01-01T00:00:00";
+                d["installedModpack"] = null; d["projectID"] = 0; d["fileID"] = 0; d["customAuthor"] = null;
+                d["modpackOverrides"] = new object[0]; d["groupId"] = null; d["isVanilla"] = false;
+                d["guid"] = Guid.NewGuid().ToString(); d["gameTypeID"] = 432; d["name"] = c.Nome;
+                d["cachedScans"] = new object[0]; d["isValid"] = true; d["lastPreviousMatchUpdate"] = "0001-01-01T00:00:00";
+                d["lastRefreshAttempt"] = "0001-01-01T00:00:00"; d["isEnabled"] = true; d["gameVersionFlavor"] = null;
+                d["gameVersionTypeId"] = null; d["preferenceAlternateFile"] = false; d["preferenceAutoInstallUpdates"] = false;
+                d["preferenceDeleteOrphanedDependencies"] = false; d["preferenceDeleteSavedVariables"] = false;
+                d["preferenceReleaseType"] = 1; d["preferenceModdingFolderPath"] = null;
+                var sync = new Dictionary<string, object>();
+                sync["PreferenceEnabled"] = false; sync["PreferenceAutoSync"] = true; sync["PreferenceAutoDelete"] = false;
+                sync["PreferenceBackupSavedVariables"] = false; sync["GameInstanceGuid"] = "00000000-0000-0000-0000-000000000000";
+                sync["SyncProfileID"] = 0; sync["SavedVariablesProfile"] = null; sync["LastSyncDate"] = "0001-01-01T00:00:00";
+                d["syncProfile"] = sync;
+                d["installDate"] = agora; d["installedAddons"] = new object[0]; d["installedGamePrerequisites"] = new object[0];
+                d["wasNameManuallyChanged"] = false; d["wasGameVersionTypeIdManuallyChanged"] = false;
+            }
+            d["baseModLoader"] = Carregador(c);
+            d["gameVersion"] = c.Mc;
+            d["installPath"] = pasta + "\\";
+            d["isMemoryOverride"] = true;
+            d["allocatedMemory"] = Memoria.Megabytes(c.Xmx);
+            d["memoryAllocatedType"] = 1;
+            try
+            {
+                string icone = Path.Combine(pasta, "galaxico.png");
+                using (var img = Icone.Imagem()) if (img != null) img.Save(icone, System.Drawing.Imaging.ImageFormat.Png);
+                d["profileImagePath"] = icone;
+            }
+            catch { }
+            File.WriteAllText(arq, Json.Escrever(d), Utf8.SemBom);
+            EspelharMods(c, Path.Combine(pasta, "mods"));
+            if (nova) c.Log("Perfil Galáxico criado no CurseForge.");
+        }
+
+        /// <summary>baseModLoader do Fabric como o CurseForge grava (bibliotecas pelo espelho fabricmc.forgecdn.net).</summary>
+        static Dictionary<string, object> Carregador(Contexto c)
+        {
+            var perfil = Json.Objeto(c.FabricJson);
+            var libs = new List<object>();
+            foreach (var l in Json.Lista(perfil, "libraries"))
+            {
+                var x = new Dictionary<string, object>();
+                x["name"] = Json.Str(l, "name"); x["url"] = "https://fabricmc.forgecdn.net/";
+                x["serverreq"] = null; x["clientreq"] = null; x["natives"] = null; x["extract"] = null; x["rules"] = null;
+                libs.Add(x);
+            }
+            var vj = new Dictionary<string, object>();
+            vj["assetIndex"] = null; vj["id"] = c.VersaoFabric;
+            vj["time"] = Json.Str(perfil, "time"); vj["releaseTime"] = Json.Str(perfil, "releaseTime"); vj["type"] = "release";
+            vj["minecraftArguments"] = null; vj["minimumLauncherVersion"] = 0; vj["assets"] = null; vj["inheritsFrom"] = c.Mc;
+            vj["jar"] = null; vj["logging"] = null; vj["libraries"] = libs; vj["mainClass"] = Json.Str(perfil, "mainClass");
+            var argsOrig = Json.Obj(perfil, "arguments");
+            var args = new Dictionary<string, object>();
+            args["game"] = new object[0];
+            object jvm;
+            args["jvm"] = argsOrig != null && argsOrig.TryGetValue("jvm", out jvm) ? jvm : new object[0];
+            vj["arguments"] = args;
+
+            var b = new Dictionary<string, object>();
+            b["forgeVersion"] = c.Loader;
+            b["name"] = "fabric-" + c.Loader + "-" + c.Mc;
+            b["type"] = 4;
+            b["downloadUrl"] = "https://fabricmc.forgecdn.net/net/fabricmc/fabric-loader/" + c.Loader + "/fabric-loader-" + c.Loader + ".jar";
+            b["filename"] = "fabric-loader-" + c.Loader + ".jar";
+            b["installMethod"] = 4;
+            b["latest"] = true;
+            b["recommended"] = true;
+            b["versionJson"] = Json.Escrever(vj);
+            b["librariesInstallLocation"] = "{0}libraries/net/fabricmc/fabric-loader/" + c.Loader;
+            b["minecraftVersion"] = c.Mc;
+            return b;
+        }
+
+        public override string Abrir(Contexto c)
+        {
+            Instalar(c);
+            string exe = Exe ?? Atalho(new[] { "CurseForge" });
+            if (exe == null) return "Não encontrei o CurseForge. Abra-o e escolha o perfil Galáxico.";
+            Executar(exe, null);
+            return null;
+        }
+    }
+
+    /// <summary>Launchers que só importam pacote (ATLauncher, GDLauncher): abre o launcher e mostra o Galaxico.mrpack.</summary>
+    class AlvoImportar : Alvo
+    {
+        readonly string id, nome;
+        readonly string[] pastas, exes, atalhos;
+        readonly Opcoes op;
+
+        public AlvoImportar(string id, string nome, Opcoes op, string[] pastas, string[] exes, string[] atalhos)
+        {
+            this.id = id; this.nome = nome; this.op = op; this.pastas = pastas; this.exes = exes; this.atalhos = atalhos;
+        }
+
+        public override string Id { get { return id; } }
+        public override string Nome { get { return nome; } }
+
+        public override bool Presente()
+        {
+            foreach (string p in pastas) if (Directory.Exists(p)) return true;
+            return Existente(exes) != null || Atalho(atalhos) != null;
+        }
+
+        public override string Dica(Contexto c)
+        {
+            return "No " + nome.Split(' ')[0] + ", use Importar e escolha o Galaxico.mrpack (a pasta dele foi aberta). A cada versão nova do pacote, importe de novo.";
+        }
+
+        public override string Abrir(Contexto c)
+        {
+            string arq = AlvoArquivo.BaixarMrpack(c, op);
+            if (arq == null) return "Sem o arquivo .mrpack nesta versão do pacote.";
+            string exe = Existente(exes) ?? Atalho(atalhos);
+            if (exe != null) Executar(exe, null);
+            Process.Start("explorer.exe", "/select," + Aspas(arq));
+            return null;
+        }
+    }}
