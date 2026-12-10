@@ -52,4 +52,4 @@ O token do GitHub vem de `GITHUB_TOKEN`/`GH_TOKEN` ou do `gh auth login`. Ele pr
 - Fabric API, Sodium e Iris são baixados direto do CDN do Modrinth e não ficam nas releases, para respeitar as licenças.
 - O `.exe` não é assinado, então o Windows SmartScreen mostra um aviso na primeira vez: **Mais informações → Executar assim mesmo**.
 
-Link fixo para os jogadores: `https://github.com/<repositorio>/releases/latest/download/GalaxicoLauncher.exe`.
+Link fixo para os jogadores: https://github.com/RedeGalaxico/galaxico-launcher/releases/latest/download/GalaxicoLauncher.exe
