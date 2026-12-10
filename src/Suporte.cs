@@ -1,0 +1,428 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Globalization;
+using System.IO;
+using System.Net;
+using System.Net.Cache;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+
+namespace Galaxico.Launcher
+{
+    static class Utf8
+    {
+        public static readonly Encoding SemBom = new UTF8Encoding(false);
+    }
+
+    static class Json
+    {
+        static JavaScriptSerializer Novo()
+        {
+            var js = new JavaScriptSerializer();
+            js.MaxJsonLength = int.MaxValue;
+            js.RecursionLimit = 256;
+            return js;
+        }
+
+        public static Dictionary<string, object> Objeto(string texto)
+        {
+            var d = Novo().Deserialize<Dictionary<string, object>>(texto);
+            if (d == null) throw new Exception("JSON vazio.");
+            return d;
+        }
+
+        public static string Escrever(object o) { return Novo().Serialize(o); }
+
+        public static string Str(Dictionary<string, object> d, string k, string padrao = null)
+        {
+            object v;
+            if (d != null && d.TryGetValue(k, out v) && v != null) return Convert.ToString(v, CultureInfo.InvariantCulture);
+            return padrao;
+        }
+
+        public static long Long(Dictionary<string, object> d, string k, long padrao)
+        {
+            object v;
+            if (d != null && d.TryGetValue(k, out v) && v != null) return Convert.ToInt64(v, CultureInfo.InvariantCulture);
+            return padrao;
+        }
+
+        public static Dictionary<string, object> Obj(Dictionary<string, object> d, string k)
+        {
+            object v;
+            return d != null && d.TryGetValue(k, out v) ? v as Dictionary<string, object> : null;
+        }
+
+        public static List<Dictionary<string, object>> Lista(Dictionary<string, object> d, string k)
+        {
+            var r = new List<Dictionary<string, object>>();
+            object v;
+            if (d != null && d.TryGetValue(k, out v) && v is IEnumerable && !(v is string))
+                foreach (object o in (IEnumerable)v)
+                {
+                    var x = o as Dictionary<string, object>;
+                    if (x != null) r.Add(x);
+                }
+            return r;
+        }
+    }
+
+    static class Hash
+    {
+        public static string Hex(byte[] b)
+        {
+            var sb = new StringBuilder(b.Length * 2);
+            foreach (byte x in b) sb.Append(x.ToString("x2"));
+            return sb.ToString();
+        }
+
+        public static string Sha512(string arquivo)
+        {
+            using (var sha = SHA512.Create())
+            using (var f = File.OpenRead(arquivo))
+                return Hex(sha.ComputeHash(f));
+        }
+    }
+
+    static class Rede
+    {
+        static WebRequest Criar(string url)
+        {
+            var r = WebRequest.Create(new Uri(url));
+            var h = r as HttpWebRequest;
+            if (h != null)
+            {
+                h.UserAgent = "GalaxicoLauncher/" + Config.Versao + " (+https://github.com/" + Config.Repositorio + ")";
+                h.Timeout = 30000;
+                h.ReadWriteTimeout = 60000;
+                h.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+                h.CachePolicy = new HttpRequestCachePolicy(HttpRequestCacheLevel.NoCacheNoStore);
+            }
+            return r;
+        }
+
+        static bool Local(string url) { return url.IndexOf("://", StringComparison.Ordinal) < 0; }
+
+        public static string Texto(string url)
+        {
+            if (Local(url)) return File.ReadAllText(url, Encoding.UTF8);
+            using (var resp = Criar(url).GetResponse())
+            using (var s = resp.GetResponseStream())
+            using (var rd = new StreamReader(s, Encoding.UTF8))
+                return rd.ReadToEnd();
+        }
+
+        public static void Baixar(string url, string destino, string sha512, Action<long> progresso)
+        {
+            if (string.IsNullOrEmpty(url)) throw new Exception("Sem endereço para " + Path.GetFileName(destino));
+            Exception ultimo = null;
+            for (int tentativa = 1; tentativa <= 3; tentativa++)
+            {
+                try { BaixarUmaVez(url, destino, sha512, progresso); return; }
+                catch (Exception e) { ultimo = e; Thread.Sleep(800 * tentativa); }
+            }
+            throw new Exception("Falha ao baixar " + Path.GetFileName(destino) + ": " + ultimo.Message, ultimo);
+        }
+
+        static void BaixarUmaVez(string url, string destino, string sha512, Action<long> progresso)
+        {
+            string parte = destino + ".part";
+            string obtido;
+            using (var sha = SHA512.Create())
+            {
+                using (Stream s = Local(url) ? (Stream)File.OpenRead(url) : Criar(url).GetResponse().GetResponseStream())
+                using (var f = File.Create(parte))
+                {
+                    byte[] buf = new byte[1 << 17];
+                    int n; long lidos = 0;
+                    while ((n = s.Read(buf, 0, buf.Length)) > 0)
+                    {
+                        f.Write(buf, 0, n);
+                        sha.TransformBlock(buf, 0, n, null, 0);
+                        lidos += n;
+                        if (progresso != null) progresso(lidos);
+                    }
+                    sha.TransformFinalBlock(new byte[0], 0, 0);
+                }
+                obtido = Hash.Hex(sha.Hash);
+            }
+            if (!string.IsNullOrEmpty(sha512) && obtido != sha512.ToLowerInvariant())
+            {
+                File.Delete(parte);
+                throw new Exception("o arquivo chegou diferente do esperado (hash)");
+            }
+            if (File.Exists(destino)) File.Delete(destino);
+            File.Move(parte, destino);
+        }
+    }
+
+    /// <summary>Instala o perfil do Fabric como o instalador oficial faz: JSON + jar vazio em versions\.</summary>
+    static class Fabric
+    {
+        public static void Garantir(string minecraft, string id, string mc, string loader, bool offline, Action<string> log)
+        {
+            string pasta = Path.Combine(minecraft, "versions", id);
+            Directory.CreateDirectory(pasta);
+            string json = Path.Combine(pasta, id + ".json");
+            if (!offline)
+            {
+                try
+                {
+                    string url = "https://meta.fabricmc.net/v2/versions/loader/" + Uri.EscapeDataString(mc) + "/" + Uri.EscapeDataString(loader) + "/profile/json";
+                    string texto = Rede.Texto(url);
+                    if (Json.Str(Json.Objeto(texto), "id") != id) throw new Exception("perfil do Fabric inesperado");
+                    if (!File.Exists(json)) log("Fabric " + loader + " instalado para o Minecraft " + mc + ".");
+                    File.WriteAllText(json, texto, Utf8.SemBom);
+                }
+                catch (Exception e)
+                {
+                    if (!File.Exists(json)) throw new Exception("Não consegui baixar o Fabric: " + e.Message, e);
+                    log("Fabric: mantendo o perfil já instalado (" + e.Message + ").");
+                }
+            }
+            else if (!File.Exists(json)) throw new Exception("O Fabric não está instalado e não há conexão.");
+
+            string jar = Path.Combine(pasta, id + ".jar");
+            if (!File.Exists(jar)) File.WriteAllBytes(jar, new byte[0]);
+        }
+    }
+
+    /// <summary>Cria ou atualiza a instalação "Galáxico" no launcher_profiles.json do Minecraft Launcher.</summary>
+    static class Perfis
+    {
+        static readonly string[] Arquivos = { "launcher_profiles.json", "launcher_profiles_microsoft_store.json" };
+
+        public static void Garantir(string minecraft, string jogo, string versao, string nome, string javaArgs, Action<string> log)
+        {
+            Directory.CreateDirectory(minecraft);
+            for (int i = 0; i < Arquivos.Length; i++)
+            {
+                string caminho = Path.Combine(minecraft, Arquivos[i]);
+                if (i > 0 && !File.Exists(caminho)) continue;
+                Gravar(caminho, jogo, versao, nome, javaArgs, log);
+            }
+        }
+
+        static void Gravar(string caminho, string jogo, string versao, string nome, string javaArgs, Action<string> log)
+        {
+            Dictionary<string, object> raiz = null;
+            if (File.Exists(caminho))
+            {
+                string bak = caminho + ".antes-do-galaxico";
+                if (!File.Exists(bak)) File.Copy(caminho, bak);
+                try { raiz = Json.Objeto(File.ReadAllText(caminho, Encoding.UTF8)); }
+                catch (Exception e) { log("launcher_profiles ilegível, criando outro: " + e.Message); }
+            }
+            if (raiz == null) { raiz = new Dictionary<string, object>(); raiz["version"] = 3; }
+
+            var perfis = Json.Obj(raiz, "profiles");
+            if (perfis == null) { perfis = new Dictionary<string, object>(); raiz["profiles"] = perfis; }
+
+            string agora = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+            var p = Json.Obj(perfis, Config.PerfilId);
+            if (p == null)
+            {
+                p = new Dictionary<string, object>();
+                p["created"] = agora;
+                if (!string.IsNullOrEmpty(javaArgs)) p["javaArgs"] = javaArgs;
+                perfis[Config.PerfilId] = p;
+                log("Instalação \"" + nome + "\" criada no Minecraft Launcher.");
+            }
+            p["name"] = nome;
+            p["type"] = "custom";
+            p["lastVersionId"] = versao;
+            p["gameDir"] = jogo;
+            p["icon"] = Icone.DataUri();
+            p["lastUsed"] = agora;   // fica selecionada no botão Jogar
+
+            string tmp = caminho + ".tmp";
+            File.WriteAllText(tmp, Json.Escrever(raiz), Utf8.SemBom);
+            if (File.Exists(caminho)) File.Replace(tmp, caminho, null);
+            else File.Move(tmp, caminho);
+        }
+    }
+
+    /// <summary>Coloca o servidor na lista de multijogador quando o jogador ainda não tem servers.dat.</summary>
+    static class Servidores
+    {
+        public static void Garantir(string jogo, string nome, string endereco, Action<string> log)
+        {
+            string arq = Path.Combine(jogo, "servers.dat");
+            if (File.Exists(arq)) return;
+            Directory.CreateDirectory(jogo);
+            using (var ms = new MemoryStream())
+            {
+                Tag(ms, 10, "");                 // raiz
+                Tag(ms, 9, "servers");           // lista
+                ms.WriteByte(10); Int(ms, 1);    // de 1 compound
+                Tag(ms, 8, "name"); Str(ms, nome);
+                Tag(ms, 8, "ip"); Str(ms, endereco);
+                Tag(ms, 1, "acceptTextures"); ms.WriteByte(1);  // aceitar o pacote do servidor
+                ms.WriteByte(0);                 // fim do servidor
+                ms.WriteByte(0);                 // fim da raiz
+                File.WriteAllBytes(arq, ms.ToArray());
+            }
+            log("Servidor " + endereco + " adicionado à lista de multijogador.");
+        }
+
+        static void Tag(Stream s, byte tipo, string nome) { s.WriteByte(tipo); Str(s, nome); }
+
+        static void Str(Stream s, string t)
+        {
+            byte[] b = Encoding.UTF8.GetBytes(t);
+            s.WriteByte((byte)(b.Length >> 8)); s.WriteByte((byte)b.Length);
+            s.Write(b, 0, b.Length);
+        }
+
+        static void Int(Stream s, int v)
+        {
+            s.WriteByte((byte)(v >> 24)); s.WriteByte((byte)(v >> 16)); s.WriteByte((byte)(v >> 8)); s.WriteByte((byte)v);
+        }
+    }
+
+    static class Recurso
+    {
+        public static Image Imagem(string nome)
+        {
+            using (var s = typeof(Recurso).Assembly.GetManifestResourceStream(nome))
+                return s == null ? null : new Bitmap(Image.FromStream(s));
+        }
+    }
+
+    /// <summary>Ícone planeta-bloco da identidade, usado também na instalação do Minecraft Launcher.</summary>
+    static class Icone
+    {
+        static string uri;
+
+        public static Image Imagem() { return Recurso.Imagem("Galaxico.icone.png"); }
+
+        public static string DataUri()
+        {
+            if (uri != null) return uri;
+            using (var img = Imagem())
+            {
+                if (img == null) return uri = "Furnace";
+                using (var bmp = new Bitmap(128, 128))
+                {
+                    using (var g = Graphics.FromImage(bmp))
+                    {
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        g.DrawImage(img, 0, 0, 128, 128);
+                    }
+                    using (var ms = new MemoryStream())
+                    {
+                        bmp.Save(ms, ImageFormat.Png);
+                        uri = "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
+                    }
+                }
+            }
+            return uri;
+        }
+    }
+
+    /// <summary>Troca o próprio .exe quando a release traz um launcher mais novo.</summary>
+    static class Atualizador
+    {
+        public static bool MaisNovo(string a, string b)
+        {
+            Version va, vb;
+            return Version.TryParse(a ?? "", out va) && Version.TryParse(b ?? "", out vb) && va > vb;
+        }
+
+        public static void LimparSobras()
+        {
+            try
+            {
+                string velho = Application.ExecutablePath + ".velho";
+                if (File.Exists(velho)) File.Delete(velho);
+            }
+            catch { }
+        }
+
+        public static bool Aplicar(Dictionary<string, object> info, Opcoes op, Action<string> log)
+        {
+            string exe = Application.ExecutablePath;
+            string novo = exe + ".novo", velho = exe + ".velho";
+            try
+            {
+                log("Baixando o launcher " + Json.Str(info, "versao") + "…");
+                Rede.Baixar(Json.Str(info, "url"), novo, Json.Str(info, "sha512"), null);
+                if (File.Exists(velho)) File.Delete(velho);
+                File.Move(exe, velho);
+                File.Move(novo, exe);
+                // --sem-autoatualizar evita laço caso a release traga um exe com versão errada.
+                var psi = new ProcessStartInfo(exe, (op.LinhaOriginal() + " --sem-autoatualizar").Trim());
+                psi.UseShellExecute = false;
+                Process.Start(psi);
+                return true;
+            }
+            catch (Exception e)
+            {
+                log("Não deu para atualizar o launcher agora: " + e.Message);
+                try { if (!File.Exists(exe) && File.Exists(velho)) File.Move(velho, exe); } catch { }
+                try { if (File.Exists(novo)) File.Delete(novo); } catch { }
+                return false;
+            }
+        }
+    }
+
+    /// <summary>Encontra e abre o Minecraft Launcher oficial (Microsoft Store/Xbox ou instalador clássico).</summary>
+    static class MinecraftLauncher
+    {
+        const string Familia = "Microsoft.4297127D64EC6_8wekyb3d8bbwe";
+        static readonly string[] Processos = { "MinecraftLauncher", "Minecraft" };
+
+        public static bool Aberto()
+        {
+            foreach (string n in Processos)
+                if (Process.GetProcessesByName(n).Length > 0) return true;
+            return false;
+        }
+
+        public static void Fechar()
+        {
+            foreach (string n in Processos)
+                foreach (var p in Process.GetProcessesByName(n))
+                {
+                    try
+                    {
+                        p.CloseMainWindow();
+                        if (!p.WaitForExit(6000)) p.Kill();
+                    }
+                    catch { }
+                }
+        }
+
+        /// <returns>null se abriu; senão, a mensagem de erro.</returns>
+        public static string Abrir()
+        {
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (Directory.Exists(Path.Combine(local, "Packages", Familia)))
+            {
+                Process.Start("explorer.exe", "shell:AppsFolder\\" + Familia + "!Minecraft");
+                return null;
+            }
+            var candidatos = new List<string>();
+            foreach (string pf in new[] { Environment.GetEnvironmentVariable("ProgramFiles(x86)"), Environment.GetEnvironmentVariable("ProgramFiles") })
+                if (!string.IsNullOrEmpty(pf)) candidatos.Add(Path.Combine(pf, "Minecraft Launcher", "MinecraftLauncher.exe"));
+            foreach (string c in candidatos)
+                if (File.Exists(c))
+                {
+                    var psi = new ProcessStartInfo(c);
+                    psi.WorkingDirectory = Path.GetDirectoryName(c);
+                    Process.Start(psi);
+                    return null;
+                }
+            return "Não encontrei o Minecraft Launcher. Instale pelo site minecraft.net/download e clique em Jogar de novo.";
+        }
+    }
+}

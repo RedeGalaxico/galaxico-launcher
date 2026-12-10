@@ -1,0 +1,15 @@
+{
+  "repositorio": "RedeGalaxico/galaxico-launcher",
+  "launcher": "1.0.0",
+  "minecraft": "26.3",
+  "fabricLoader": "0.19.5",
+  "nomeInstalacao": "Galáxico",
+  "javaArgs": "-Xms1G -Xmx4G -XX:+UseZGC",
+  "servidor": {"nome": "Galáxico", "endereco": ""},
+  "galaxico": "../../mods/GalaxicoCliente",
+  "mods": [
+    {"id": "fabric-api", "nome": "Fabric API", "versao": "0.166.2+26.3", "modrinth": "Zns5SSRA"},
+    {"id": "sodium", "nome": "Sodium", "versao": "mc26.3-0.9.2-fabric", "modrinth": "bAZQdGpg"},
+    {"id": "iris", "nome": "Iris", "versao": "1.11.7+26.3-fabric", "modrinth": "vTN4NRGW"}
+  ]
+}

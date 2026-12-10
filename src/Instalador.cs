@@ -1,0 +1,260 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+
+namespace Galaxico.Launcher
+{
+    enum Resultado { Ok, Offline, Reiniciar, Falha }
+
+    /// <summary>
+    /// Lê o manifesto da última release no GitHub e deixa o computador igual a ele:
+    /// mods em %APPDATA%\.galaxico\mods, perfil do Fabric em .minecraft\versions
+    /// e a instalação "Galáxico" no Minecraft Launcher oficial.
+    /// </summary>
+    class Instalador
+    {
+        public const int FormatoSuportado = 1;
+
+        readonly Opcoes op;
+        readonly StringBuilder registro = new StringBuilder();
+        DateTime ultimoAviso = DateTime.MinValue;
+        string ultimaEtapa;
+
+        public event Action<string> AoLog;
+        public event Action<string, double> AoEtapa;
+
+        public string Erro;
+        public string Pacote;
+        public string PacoteAnterior;
+        public string Resumo;
+        public string Subtitulo;
+        public int Baixados;
+
+        // Guardados para reescrever o perfil na hora de jogar.
+        string versaoFabric, nomeInstalacao, javaArgs;
+
+        public Instalador(Opcoes op) { this.op = op; }
+
+        string PastaLauncher { get { return Path.Combine(op.Jogo, "launcher"); } }
+
+        void Log(string s)
+        {
+            lock (registro) registro.AppendLine(DateTime.Now.ToString("HH:mm:ss") + "  " + s);
+            var h = AoLog; if (h != null) h(s);
+        }
+
+        void Etapa(string s, double p)
+        {
+            DateTime agora = DateTime.UtcNow;
+            if (s == ultimaEtapa && (agora - ultimoAviso).TotalMilliseconds < 60 && p < 1) return;
+            ultimaEtapa = s; ultimoAviso = agora;
+            var h = AoEtapa; if (h != null) h(s, p);
+        }
+
+        public void SalvarLog()
+        {
+            try
+            {
+                Directory.CreateDirectory(PastaLauncher);
+                lock (registro) File.WriteAllText(Path.Combine(PastaLauncher, "launcher.log"), registro.ToString(), Utf8.SemBom);
+            }
+            catch { }
+        }
+
+        public Resultado Sincronizar()
+        {
+            try
+            {
+                return Executar();
+            }
+            catch (Exception e)
+            {
+                if (Erro == null) Erro = e.Message;
+                Log("ERRO: " + e);
+                return Resultado.Falha;
+            }
+            finally { SalvarLog(); }
+        }
+
+        Resultado Executar()
+        {
+            Directory.CreateDirectory(PastaLauncher);
+            string cache = Path.Combine(PastaLauncher, "manifesto.json");
+            string arqEstado = Path.Combine(PastaLauncher, "estado.json");
+
+            Etapa("Procurando atualizações…", -1);
+            Log("Launcher " + Config.Versao + " · " + op.Manifesto);
+            Log("Pasta do jogo: " + op.Jogo);
+
+            string texto = null;
+            try { texto = Rede.Texto(op.Manifesto); }
+            catch (Exception e) { Log("Sem acesso ao manifesto: " + e.Message); }
+
+            bool offline = texto == null;
+            if (offline)
+            {
+                if (!File.Exists(cache))
+                {
+                    Erro = "Sem conexão com o GitHub e nada instalado ainda. Confira a internet e clique em Verificar.";
+                    return Resultado.Falha;
+                }
+                texto = File.ReadAllText(cache, Encoding.UTF8);
+                Log("Usando o último manifesto salvo.");
+            }
+
+            var m = Json.Objeto(texto);
+            int formato = (int)Json.Long(m, "formato", 1);
+
+            if (!offline && op.Autoatualizar)
+            {
+                var l = Json.Obj(m, "launcher");
+                if (l != null && Atualizador.MaisNovo(Json.Str(l, "versao"), Config.Versao))
+                {
+                    Etapa("Atualizando o launcher para " + Json.Str(l, "versao") + "…", -1);
+                    if (Atualizador.Aplicar(l, op, Log)) return Resultado.Reiniciar;
+                }
+            }
+            if (formato > FormatoSuportado)
+            {
+                Erro = "Este launcher é antigo. Baixe o novo em github.com/" + Config.Repositorio + "/releases/latest";
+                return Resultado.Falha;
+            }
+
+            var estado = Estado.Ler(arqEstado);
+            PacoteAnterior = estado.Pacote;
+            Pacote = Json.Str(m, "pacote", "?");
+
+            // 1. Mods
+            string mods = Path.Combine(op.Jogo, "mods");
+            Directory.CreateDirectory(mods);
+            var lista = Json.Lista(m, "mods");
+            var nomes = new List<string>();
+            var faltam = new List<Dictionary<string, object>>();
+            var rotulos = new List<string>();
+            long total = 0;
+            for (int i = 0; i < lista.Count; i++)
+            {
+                var mod = lista[i];
+                string arq = Json.Str(mod, "arquivo");
+                if (string.IsNullOrEmpty(arq) || Path.GetFileName(arq) != arq || !arq.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
+                    throw new Exception("Manifesto com nome de arquivo inválido: " + arq);
+                nomes.Add(arq);
+                rotulos.Add(Json.Str(mod, "nome", arq));
+                Etapa("Conferindo " + arq, (i + 1) / (double)lista.Count);
+                string destino = Path.Combine(mods, arq);
+                if (File.Exists(destino) && Hash.Sha512(destino) == Json.Str(mod, "sha512", "").ToLowerInvariant()) continue;
+                if (offline) { Erro = "Falta " + arq + " e não há conexão para baixar."; return Resultado.Falha; }
+                faltam.Add(mod);
+                total += Json.Long(mod, "tamanho", 0);
+            }
+
+            long feito = 0;
+            foreach (var mod in faltam)
+            {
+                string arq = Json.Str(mod, "arquivo");
+                long tamanho = Json.Long(mod, "tamanho", 0);
+                Log("Baixando " + arq + " (" + (tamanho / 1048576.0).ToString("0.0") + " MB)");
+                long base0 = feito;
+                string rotulo = "Baixando " + Json.Str(mod, "nome", arq);
+                Rede.Baixar(Json.Str(mod, "url"), Path.Combine(mods, arq), Json.Str(mod, "sha512"),
+                    lidos => Etapa(rotulo, total > 0 ? Math.Min(1, (base0 + lidos) / (double)total) : -1));
+                feito += tamanho;
+                Baixados++;
+            }
+
+            // Tira as versões antigas dos mods que o launcher instalou. Jars que o jogador colocou ficam.
+            var atuais = new HashSet<string>(nomes, StringComparer.OrdinalIgnoreCase);
+            foreach (string velho in estado.Mods)
+                if (!atuais.Contains(velho)) Remover(Path.Combine(mods, velho));
+            foreach (string f in Directory.GetFiles(mods, "galaxico-fabric-*.jar"))
+                if (!atuais.Contains(Path.GetFileName(f))) Remover(f);
+
+            // 2. Fabric
+            string mc = Json.Str(m, "minecraft"), loader = Json.Str(m, "fabricLoader");
+            if (string.IsNullOrEmpty(mc) || string.IsNullOrEmpty(loader)) throw new Exception("Manifesto sem minecraft/fabricLoader.");
+            versaoFabric = "fabric-loader-" + loader + "-" + mc;
+            Etapa("Preparando o Fabric " + loader + "…", -1);
+            Fabric.Garantir(op.Minecraft, versaoFabric, mc, loader, offline, Log);
+
+            // 3. Instalação no Minecraft Launcher
+            nomeInstalacao = Json.Str(m, "nomeInstalacao", "Galáxico");
+            javaArgs = Json.Str(m, "javaArgs");
+            Etapa("Criando a instalação no Minecraft Launcher…", -1);
+            AtualizarPerfil();
+
+            // 4. Servidor na lista de multijogador (só na primeira vez)
+            var sv = Json.Obj(m, "servidor");
+            if (sv != null && !string.IsNullOrEmpty(Json.Str(sv, "endereco")))
+                Servidores.Garantir(op.Jogo, Json.Str(sv, "nome", "Galáxico"), Json.Str(sv, "endereco"), Log);
+
+            estado.Pacote = Pacote;
+            estado.Mods = nomes;
+            estado.Salvar(arqEstado);
+            if (!offline) File.WriteAllText(cache, texto, Utf8.SemBom);
+
+            Resumo = string.Join(" · ", rotulos.ToArray());
+            Subtitulo = "Minecraft " + mc + " · Fabric " + loader + " · pacote " + Pacote;
+            string notas = Json.Str(m, "notas");
+            if (Baixados > 0 && !string.IsNullOrEmpty(notas)) Log("Novidades: " + notas);
+            Log(Baixados > 0 ? "Atualizado para o pacote " + Pacote + "." : "Tudo em dia (pacote " + Pacote + ").");
+            Etapa(offline ? "Sem conexão · usando a versão instalada" : (Baixados > 0 ? "Atualizado para " + Pacote : "Tudo pronto"), 1);
+            return offline ? Resultado.Offline : Resultado.Ok;
+        }
+
+        /// <summary>Grava (ou regrava) a instalação "Galáxico" e a marca como a usada por último.</summary>
+        public void AtualizarPerfil()
+        {
+            if (versaoFabric == null) return;
+            Perfis.Garantir(op.Minecraft, op.Jogo, versaoFabric, nomeInstalacao, javaArgs, Log);
+        }
+
+        void Remover(string arquivo)
+        {
+            if (!File.Exists(arquivo)) return;
+            try
+            {
+                File.Delete(arquivo);
+                Log("Removido " + Path.GetFileName(arquivo));
+            }
+            catch (IOException)
+            {
+                Erro = "Não consegui apagar " + Path.GetFileName(arquivo) + ". Feche o Minecraft e clique em Verificar.";
+                throw;
+            }
+        }
+    }
+
+    /// <summary>O que o launcher instalou da última vez (para remover só os jars dele).</summary>
+    class Estado
+    {
+        public string Pacote;
+        public List<string> Mods = new List<string>();
+
+        public static Estado Ler(string arquivo)
+        {
+            var e = new Estado();
+            try
+            {
+                if (!File.Exists(arquivo)) return e;
+                var d = Json.Objeto(File.ReadAllText(arquivo, Encoding.UTF8));
+                e.Pacote = Json.Str(d, "pacote");
+                object v;
+                if (d.TryGetValue("mods", out v) && v is IEnumerable)
+                    foreach (object o in (IEnumerable)v)
+                        if (o != null) e.Mods.Add(o.ToString());
+            }
+            catch { }
+            return e;
+        }
+
+        public void Salvar(string arquivo)
+        {
+            var d = new Dictionary<string, object>();
+            d["pacote"] = Pacote;
+            d["mods"] = Mods;
+            File.WriteAllText(arquivo, Json.Escrever(d), Utf8.SemBom);
+        }
+    }
+}
