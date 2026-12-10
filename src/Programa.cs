@@ -14,6 +14,7 @@ namespace Galaxico.Launcher
         public string Jogo = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Config.PastaJogo);
         public bool Autoatualizar = true;
         public bool Silencioso;   // --sincronizar: instala/atualiza sem janela e sai (código 0 = ok)
+        public string AtualizadoDe; // posto pelo próprio launcher depois de se trocar por uma versão nova
         public string[] Originais = new string[0];
 
         public static Opcoes Ler(string[] args)
@@ -28,6 +29,7 @@ namespace Galaxico.Launcher
                 else if (a == "--minecraft" && prox != null) { o.Minecraft = Path.GetFullPath(prox); i++; }
                 else if (a == "--jogo" && prox != null) { o.Jogo = Path.GetFullPath(prox); i++; }
                 else if (a == "--sem-autoatualizar") o.Autoatualizar = false;
+                else if (a == "--atualizado-de" && prox != null) { o.AtualizadoDe = prox; i++; }
                 else if (a == "--sincronizar") o.Silencioso = true;
             }
             return o;
@@ -36,8 +38,10 @@ namespace Galaxico.Launcher
         public string LinhaOriginal()
         {
             var sb = new StringBuilder();
-            foreach (string a in Originais)
+            for (int i = 0; i < Originais.Length; i++)
             {
+                string a = Originais[i];
+                if (a == "--atualizado-de" || a == "--sem-autoatualizar") { if (a == "--atualizado-de") i++; continue; }
                 if (sb.Length > 0) sb.Append(' ');
                 sb.Append('"').Append(a.Replace("\"", "\\\"")).Append('"');
             }

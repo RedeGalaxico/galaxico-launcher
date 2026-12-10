@@ -89,6 +89,7 @@ namespace Galaxico.Launcher
         readonly Barra barra;
         readonly TextBox registro;
         readonly Botao jogar, pasta, verificar;
+        readonly ComboBox abrirCom;
         readonly Rectangle cartao, poco, areaLogo;
 
         int S(int v) { return (int)Math.Round(v * k); }
@@ -101,7 +102,7 @@ namespace Galaxico.Launcher
 
             SuspendLayout();
             Text = "Galáxico";
-            ClientSize = new Size(S(560), S(436));
+            ClientSize = new Size(S(560), S(482));
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -131,16 +132,25 @@ namespace Galaxico.Launcher
                 Location = new Point(poco.X + S(14), poco.Y + S(10)), Size = new Size(poco.Width - S(20), poco.Height - S(20))
             };
 
-            jogar = new Botao("JOGAR", true) { Location = new Point(S(24), S(368)), Size = new Size(S(240), S(48)), Font = Fontes.Texto(14F, true) };
-            pasta = new Botao("Abrir pasta", false) { Location = new Point(S(276), S(368)), Size = new Size(S(124), S(48)), Font = Fontes.Texto(10.5F, true) };
-            verificar = new Botao("Verificar", false) { Location = new Point(S(412), S(368)), Size = new Size(S(124), S(48)), Font = Fontes.Texto(10.5F, true) };
+            jogar = new Botao("JOGAR", true) { Location = new Point(S(24), S(414)), Size = new Size(S(240), S(48)), Font = Fontes.Texto(14F, true) };
+            pasta = new Botao("Abrir pasta", false) { Location = new Point(S(276), S(414)), Size = new Size(S(124), S(48)), Font = Fontes.Texto(10.5F, true) };
+            verificar = new Botao("Verificar", false) { Location = new Point(S(412), S(414)), Size = new Size(S(124), S(48)), Font = Fontes.Texto(10.5F, true) };
             jogar.Enabled = false;
 
             jogar.Click += delegate { Jogar(); };
             pasta.Click += delegate { AbrirPasta(); };
             verificar.Click += delegate { Iniciar(); };
 
-            Controls.AddRange(new Control[] { status, barra, detalhe, registro, jogar, pasta, verificar });
+            abrirCom = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, DrawMode = DrawMode.OwnerDrawFixed,
+                BackColor = Cores.Placa, ForeColor = Cores.Marfim, Font = Fontes.Texto(10.5F, false),
+                Location = new Point(S(116), S(368)), Size = new Size(S(420), S(30)), ItemHeight = S(24), Enabled = false
+            };
+            abrirCom.DrawItem += DesenharOpcao;
+            abrirCom.SelectedIndexChanged += delegate { if (abrirCom.Focused) SalvarPreferencia(); };
+
+            Controls.AddRange(new Control[] { status, barra, detalhe, registro, abrirCom, jogar, pasta, verificar });
             ResumeLayout(false);
             Shown += delegate { Iniciar(); };
             KeyPreview = true;
@@ -166,6 +176,7 @@ namespace Galaxico.Launcher
                 g.DrawImage(logo, areaLogo);
             }
             TextRenderer.DrawText(g, subtitulo, fonteSub, new Point(S(26), S(108)), Cores.Secundario);
+            TextRenderer.DrawText(g, "Jogar com", Fontes.Texto(10.5F, true), new Point(S(24), S(372)), Cores.Marfim);
 
             // Régua sob o cabeçalho: espessura verde com o acento âmbar do anel.
             g.SmoothingMode = SmoothingMode.None;
@@ -235,16 +246,62 @@ namespace Galaxico.Launcher
                     barra.Cor = r == Resultado.Offline ? Cores.Ambar : Cores.Menta;
                     barra.Valor = 1;
                     jogar.Enabled = true;
+                    PreencherLaunchers();
                     return;
             }
         }
 
-        void Jogar()
+        string ArquivoPreferencias { get { return Path.Combine(op.Jogo, "launcher", "preferencias.json"); } }
+
+        void PreencherLaunchers()
         {
-            if (ocupado || inst == null) return;
+            string escolhido = "oficial";
             try
             {
-                if (MinecraftLauncher.Aberto())
+                if (File.Exists(ArquivoPreferencias))
+                    escolhido = Json.Str(Json.Objeto(File.ReadAllText(ArquivoPreferencias)), "abrirCom", "oficial");
+            }
+            catch { }
+            abrirCom.Items.Clear();
+            foreach (var a in inst.Alvos)
+                if (a.Presente()) abrirCom.Items.Add(a);
+            abrirCom.SelectedIndex = 0;
+            for (int i = 0; i < abrirCom.Items.Count; i++)
+                if (((Alvo)abrirCom.Items[i]).Id == escolhido) abrirCom.SelectedIndex = i;
+            abrirCom.Enabled = true;
+        }
+
+        void SalvarPreferencia()
+        {
+            var a = abrirCom.SelectedItem as Alvo;
+            if (a == null) return;
+            try
+            {
+                var d = new System.Collections.Generic.Dictionary<string, object>();
+                d["abrirCom"] = a.Id;
+                File.WriteAllText(ArquivoPreferencias, Json.Escrever(d), Utf8.SemBom);
+            }
+            catch { }
+        }
+
+        void DesenharOpcao(object s, DrawItemEventArgs e)
+        {
+            if (e.Index < 0) return;
+            bool marcado = (e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0;
+            using (var b = new SolidBrush(marcado ? Cores.VerdeFundo : Cores.Placa)) e.Graphics.FillRectangle(b, e.Bounds);
+            TextRenderer.DrawText(e.Graphics, abrirCom.Items[e.Index].ToString(), abrirCom.Font,
+                new Rectangle(e.Bounds.X + S(8), e.Bounds.Y, e.Bounds.Width - S(8), e.Bounds.Height),
+                abrirCom.Enabled ? Cores.Marfim : Cores.Inativo, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+        }
+
+        void Jogar()
+        {
+            if (ocupado || inst == null || inst.Ctx == null) return;
+            var alvo = abrirCom.SelectedItem as Alvo ?? new AlvoOficial(op);
+            SalvarPreferencia();
+            try
+            {
+                if (alvo is AlvoOficial && MinecraftLauncher.Aberto())
                 {
                     var resp = MessageBox.Show(this,
                         "O Minecraft Launcher está aberto. Ele só mostra a instalação Galáxico atualizada depois de reaberto.\n\nFechar e abrir de novo agora?",
@@ -255,21 +312,26 @@ namespace Galaxico.Launcher
                     MinecraftLauncher.Fechar();
                     Thread.Sleep(800);
                 }
-                inst.AtualizarPerfil();
-                string erro = MinecraftLauncher.Abrir();
+                string erro = alvo.Abrir(inst.Ctx);
                 if (erro != null)
                 {
-                    status.Text = "Minecraft Launcher não encontrado";
+                    status.Text = "Não deu para abrir o " + alvo.Nome;
                     status.ForeColor = Cores.Ambar;
                     detalhe.Text = erro;
+                    AdicionarLog(erro);
                     return;
                 }
-                status.Text = "Abrindo o Minecraft Launcher…";
-                detalhe.Text = "Se a instalação Galáxico não vier marcada, escolha-a ao lado do botão Jogar.";
-                jogar.Enabled = false;
-                var timer = new System.Windows.Forms.Timer { Interval = 2500 };
-                timer.Tick += delegate { timer.Stop(); Close(); };
-                timer.Start();
+                status.Text = "Abrindo: " + alvo.Nome;
+                detalhe.Text = alvo.Dica(inst.Ctx);
+                AdicionarLog(alvo.Dica(inst.Ctx));
+                // Fecha sozinho só quando o launcher já abre direto na instalação certa.
+                if (alvo is AlvoOficial || alvo is AlvoPrism)
+                {
+                    jogar.Enabled = false;
+                    var timer = new System.Windows.Forms.Timer { Interval = 2500 };
+                    timer.Tick += delegate { timer.Stop(); Close(); };
+                    timer.Start();
+                }
             }
             catch (Exception e)
             {

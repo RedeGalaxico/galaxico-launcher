@@ -11,11 +11,14 @@ Opções:
     --rev N         republica a mesma versão do mod com outra revisão (ex.: trocou o Sodium)
     --local PASTA   não usa o GitHub: grava manifest.json e arquivos na PASTA (teste)
     --novidades     só lista versões novas de Fabric API, Sodium e Iris no Modrinth
+    --mod VERSAO    publica um JAR já gerado em dist (ex.: 2.3.1) em vez do fabric.mod.json atual
+                    (útil para lançar um launcher novo sem levar um mod ainda em teste)
 
 Token do GitHub: variável GITHUB_TOKEN (ou GH_TOKEN), ou `gh auth login` feito antes.
 """
 import argparse
 import hashlib
+import io
 import json
 import os
 import re
@@ -34,6 +37,7 @@ import build
 ROOT = Path(__file__).resolve().parent
 UA = "galaxico-launcher-publicar/1.0"
 API = "https://api.github.com"
+MRPACK = "Galaxico.mrpack"  # nome fixo: releases/latest/download/Galaxico.mrpack
 
 
 # ---------------------------------------------------------------- utilidades
@@ -86,16 +90,17 @@ def token_github():
 
 # ---------------------------------------------------------------- conteúdo
 
-def jar_galaxico(pacote):
+def jar_galaxico(pacote, versao=None):
+    """JAR do mod em GalaxicoCliente/dist. Sem versão, usa a do fabric.mod.json (a última gerada)."""
     pasta = (ROOT / pacote["galaxico"]).resolve()
-    versao = json.loads((pasta / "resources/fabric.mod.json").read_bytes())["version"]
+    versao = versao or json.loads((pasta / "resources/fabric.mod.json").read_bytes())["version"]
     jar = pasta / "dist" / f"galaxico-fabric-{versao}+{pacote['minecraft']}.jar"
     if not jar.exists():
         raise SystemExit(f"{jar} não existe. Rode o build.py do mod antes.")
     with zipfile.ZipFile(jar) as z:
         dentro = json.loads(z.read("fabric.mod.json"))["version"]
     if dentro != versao:
-        raise SystemExit(f"{jar.name} tem versão {dentro}, mas fabric.mod.json diz {versao}. Gere o JAR de novo.")
+        raise SystemExit(f"{jar.name} tem versão {dentro} dentro, não {versao}. Gere o JAR de novo.")
     return versao, jar
 
 
@@ -116,7 +121,7 @@ def mod_modrinth(m, pacote):
     numeros = [n for n in re.findall(r"\d+(?:\.\d+)+", v["version_number"]) if n != pacote["minecraft"]]
     return {
         "id": m["id"], "nome": f"{m['nome']} {numeros[0] if numeros else v['version_number']}", "arquivo": f["filename"],
-        "url": f["url"], "sha512": f["hashes"]["sha512"], "tamanho": f["size"],
+        "url": f["url"], "sha512": f["hashes"]["sha512"], "sha1": f["hashes"]["sha1"], "tamanho": f["size"],
     }
 
 
@@ -136,7 +141,7 @@ def montar_manifesto(pacote, id_pacote, notas, galaxico, exe, url_de):
     versao, jar = galaxico
     mods = [{
         "id": "galaxico", "nome": f"Galáxico {versao}", "arquivo": jar.name,
-        "url": url_de(jar), "sha512": sha512(jar), "tamanho": jar.stat().st_size,
+        "url": url_de(jar), "sha512": sha512(jar), "sha1": hashlib.sha1(jar.read_bytes()).hexdigest(), "tamanho": jar.stat().st_size,
     }]
     mods += [mod_modrinth(m, pacote) for m in pacote["mods"]]
     man = {
@@ -157,6 +162,30 @@ def montar_manifesto(pacote, id_pacote, notas, galaxico, exe, url_de):
     return man
 
 
+def montar_mrpack(man, id_pacote):
+    """Pacote no formato do Modrinth (.mrpack) para quem usa Modrinth App, Prism, ATLauncher, HMCL etc.
+    Não se atualiza sozinho: é a mesma lista de mods do manifesto, para importar à mão."""
+    indice = {
+        "formatVersion": 1,
+        "game": "minecraft",
+        "versionId": id_pacote,
+        "name": "Galáxico",
+        "summary": "Mods do servidor Galáxico: Galáxico, Fabric API, Sodium e Iris.",
+        "files": [{
+            "path": f"mods/{m['arquivo']}",
+            "hashes": {"sha1": m["sha1"], "sha512": m["sha512"]},
+            "env": {"client": "required", "server": "unsupported"},
+            "downloads": [m["url"]],
+            "fileSize": m["tamanho"],
+        } for m in man["mods"]],
+        "dependencies": {"minecraft": man["minecraft"], "fabric-loader": man["fabricLoader"]},
+    }
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("modrinth.index.json", json.dumps(indice, ensure_ascii=False, indent=2))
+    return buf.getvalue()
+
+
 # ---------------------------------------------------------------- destinos
 
 def publicar_local(pasta, pacote, id_pacote, notas, galaxico, exe):
@@ -168,6 +197,9 @@ def publicar_local(pasta, pacote, id_pacote, notas, galaxico, exe):
         shutil.copyfile(arq, destino)
         copias[arq] = destino.as_uri()
     man = montar_manifesto(pacote, id_pacote, notas, galaxico, exe, lambda a: copias[a])
+    mrpack = montar_mrpack(man, id_pacote)
+    (pasta / MRPACK).write_bytes(mrpack)
+    man["mrpack"] = {"url": (pasta / MRPACK).as_uri(), "sha512": hashlib.sha512(mrpack).hexdigest()}
     (pasta / "manifest.json").write_text(json.dumps(man, ensure_ascii=False, indent=2), "utf8")
     print(f"manifesto local: {pasta / 'manifest.json'}")
 
@@ -183,16 +215,21 @@ def publicar_github(pacote, tag, id_pacote, notas, galaxico, exe):
     base = f"https://github.com/{repo}/releases/download/{tag}/"
     man = montar_manifesto(pacote, id_pacote, notas, galaxico, exe, lambda a: base + nome_asset(a.name))
     corpo = (notas or "") + "\n\n" + "\n".join(f"- {m['nome']}" for m in man["mods"])
-    corpo += f"\n\nJogadores: baixe e abra o **GalaxicoLauncher.exe**. Ele instala e atualiza tudo sozinho."
+    corpo += ("\n\nJogadores: baixe e abra o **GalaxicoLauncher.exe**. Ele instala e atualiza tudo sozinho "
+              "(Minecraft Launcher oficial, Prism e outros launchers)."
+              f"\n\nQuem prefere importar à mão no Modrinth App, ATLauncher ou HMCL: **{MRPACK}** (não se atualiza sozinho).")
 
     rel = pedir(f"{API}/repos/{repo}/releases", "POST", {
         "tag_name": tag, "name": f"Galáxico {id_pacote}", "body": corpo.strip(), "draft": True,
     }, token)
     print(f"release {tag} criada como rascunho")
     try:
+        mrpack = montar_mrpack(man, id_pacote)
+        man["mrpack"] = {"url": base + MRPACK, "sha512": hashlib.sha512(mrpack).hexdigest()}
         manifesto_bytes = json.dumps(man, ensure_ascii=False, indent=2).encode("utf8")
         envios = [(nome_asset(galaxico[1].name), galaxico[1].read_bytes(), "application/java-archive"),
                   (exe.name, exe.read_bytes(), "application/vnd.microsoft.portable-executable"),
+                  (MRPACK, mrpack, "application/x-modrinth-modpack+zip"),
                   ("manifest.json", manifesto_bytes, "application/json")]
         for nome, dados, tipo in envios:
             url = f"https://uploads.github.com/repos/{repo}/releases/{rel['id']}/assets?name={urllib.parse.quote(nome)}"
@@ -217,6 +254,7 @@ def main():
     ap.add_argument("--rev", type=int, default=0)
     ap.add_argument("--local")
     ap.add_argument("--novidades", action="store_true")
+    ap.add_argument("--mod", help="versão do mod já gerada em dist (padrão: a do fabric.mod.json)")
     a = ap.parse_args()
 
     pacote = build.ler_pacote()
@@ -226,7 +264,7 @@ def main():
     if not a.local and not pacote["repositorio"]:
         raise SystemExit('Defina "repositorio" (dono/nome) em pacote.json.')
 
-    galaxico = jar_galaxico(pacote)
+    galaxico = jar_galaxico(pacote, a.mod)
     id_pacote = f"{galaxico[0]}+{pacote['minecraft']}" + (f"-r{a.rev}" if a.rev else "")
     tag = f"v{galaxico[0]}-mc{pacote['minecraft']}" + (f"-r{a.rev}" if a.rev else "")
     exe = build.compilar()

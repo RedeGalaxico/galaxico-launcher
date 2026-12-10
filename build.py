@@ -13,7 +13,7 @@ CSC = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Microsoft.NET/Framework64
 
 
 def ler_pacote():
-    return json.loads((ROOT / "pacote.json").read_text("utf8"))
+    return json.loads((ROOT / "pacote.json").read_text("utf-8-sig"))
 
 
 def manifesto_url(repo):

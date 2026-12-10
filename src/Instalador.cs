@@ -32,8 +32,7 @@ namespace Galaxico.Launcher
         public string Subtitulo;
         public int Baixados;
 
-        // Guardados para reescrever o perfil na hora de jogar.
-        string versaoFabric, nomeInstalacao, javaArgs;
+        string versaoFabric;
 
         public Instalador(Opcoes op) { this.op = op; }
 
@@ -86,6 +85,7 @@ namespace Galaxico.Launcher
 
             Etapa("Procurando atualizações…", -1);
             Log("Launcher " + Config.Versao + " · " + op.Manifesto);
+            if (op.AtualizadoDe != null) Log("O launcher se atualizou sozinho: " + op.AtualizadoDe + " → " + Config.Versao + ".");
             Log("Pasta do jogo: " + op.Jogo);
 
             string texto = null;
@@ -178,11 +178,29 @@ namespace Galaxico.Launcher
             Etapa("Preparando o Fabric " + loader + "…", -1);
             Fabric.Garantir(op.Minecraft, versaoFabric, mc, loader, offline, Log);
 
-            // 3. Instalação no Minecraft Launcher
-            nomeInstalacao = Json.Str(m, "nomeInstalacao", "Galáxico");
-            javaArgs = Json.Str(m, "javaArgs");
+            // 3. Instalações nos launchers deste computador
+            var mr = Json.Obj(m, "mrpack");
+            Ctx = new Contexto
+            {
+                Op = op, Mc = mc, Loader = loader, VersaoFabric = versaoFabric, Offline = offline, Log = Log,
+                Nome = Json.Str(m, "nomeInstalacao", "Galáxico"), JavaArgs = Json.Str(m, "javaArgs"),
+                Arquivos = nomes, Pacote = Pacote,
+                MrpackUrl = Json.Str(mr, "url"), MrpackSha512 = Json.Str(mr, "sha512"),
+            };
+            string jsonFabric = Path.Combine(op.Minecraft, "versions", versaoFabric, versaoFabric + ".json");
+            if (File.Exists(jsonFabric)) Ctx.FabricJson = File.ReadAllText(jsonFabric, Encoding.UTF8);
+
             Etapa("Criando a instalação no Minecraft Launcher…", -1);
-            AtualizarPerfil();
+            new AlvoOficial(op).Instalar(Ctx);   // o oficial é o principal: erro aqui para tudo
+            Alvo.GravarVersaoPropria(op.Minecraft, Ctx);
+            Alvos = Alvo.Todos(op);
+            foreach (var alvo in Alvos)
+            {
+                if (alvo is AlvoOficial || !alvo.Presente()) continue;
+                Etapa("Atualizando o " + alvo.Nome + "…", -1);
+                try { alvo.Instalar(Ctx); }
+                catch (Exception e) { Log(alvo.Nome + ": não deu para atualizar (" + e.Message + ")."); }
+            }
 
             // 4. Servidor na lista de multijogador (só na primeira vez)
             var sv = Json.Obj(m, "servidor");
@@ -203,12 +221,10 @@ namespace Galaxico.Launcher
             return offline ? Resultado.Offline : Resultado.Ok;
         }
 
-        /// <summary>Grava (ou regrava) a instalação "Galáxico" e a marca como a usada por último.</summary>
-        public void AtualizarPerfil()
-        {
-            if (versaoFabric == null) return;
-            Perfis.Garantir(op.Minecraft, op.Jogo, versaoFabric, nomeInstalacao, javaArgs, Log);
-        }
+        /// <summary>Contexto da última sincronização (null se falhou antes de chegar aos launchers).</summary>
+        public Contexto Ctx;
+        /// <summary>Todos os launchers conhecidos; a janela mostra os presentes.</summary>
+        public List<Alvo> Alvos = new List<Alvo>();
 
         void Remover(string arquivo)
         {

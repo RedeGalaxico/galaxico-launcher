@@ -195,6 +195,41 @@ namespace Galaxico.Launcher
         }
     }
 
+    /// <summary>
+    /// Memória das instalações. O manifesto manda (hoje -Xmx9G): o -Xmx é sempre trocado pelo do pacote,
+    /// e os outros argumentos que o jogador colocou ficam.
+    /// </summary>
+    static class Memoria
+    {
+        static readonly System.Text.RegularExpressions.Regex Xmx = new System.Text.RegularExpressions.Regex(@"(^|\s)-Xmx\S+");
+
+        /// <summary>Valor do -Xmx do pacote, ex. "9G"; null se não houver.</summary>
+        public static string Maxima(string javaArgsPacote)
+        {
+            var m = Xmx.Match(javaArgsPacote ?? "");
+            return m.Success ? m.Value.Trim().Substring("-Xmx".Length) : null;
+        }
+
+        /// <summary>Megabytes de um valor como "9G", "9216M" ou "9216m".</summary>
+        public static int Megabytes(string valor)
+        {
+            if (string.IsNullOrEmpty(valor)) return 0;
+            char u = char.ToUpperInvariant(valor[valor.Length - 1]);
+            int n;
+            if (!int.TryParse(char.IsDigit(u) ? valor : valor.Substring(0, valor.Length - 1), out n)) return 0;
+            return u == 'G' ? n * 1024 : u == 'K' ? n / 1024 : char.IsDigit(u) ? n / (1024 * 1024) : n;
+        }
+
+        public static string Aplicar(string atuais, string pacote)
+        {
+            if (string.IsNullOrWhiteSpace(atuais)) return pacote ?? "";
+            string max = Maxima(pacote);
+            if (max == null) return atuais;
+            if (Xmx.IsMatch(atuais)) return Xmx.Replace(atuais, m => m.Groups[1].Value + "-Xmx" + max, 1).Trim();
+            return (atuais.Trim() + " -Xmx" + max).Trim();
+        }
+    }
+
     /// <summary>Cria ou atualiza a instalação "Galáxico" no launcher_profiles.json do Minecraft Launcher.</summary>
     static class Perfis
     {
@@ -232,10 +267,10 @@ namespace Galaxico.Launcher
             {
                 p = new Dictionary<string, object>();
                 p["created"] = agora;
-                if (!string.IsNullOrEmpty(javaArgs)) p["javaArgs"] = javaArgs;
                 perfis[Config.PerfilId] = p;
                 log("Instalação \"" + nome + "\" criada no Minecraft Launcher.");
             }
+            p["javaArgs"] = Memoria.Aplicar(Json.Str(p, "javaArgs"), javaArgs);
             p["name"] = nome;
             p["type"] = "custom";
             p["lastVersionId"] = versao;
@@ -360,7 +395,7 @@ namespace Galaxico.Launcher
                 File.Move(exe, velho);
                 File.Move(novo, exe);
                 // --sem-autoatualizar evita laço caso a release traga um exe com versão errada.
-                var psi = new ProcessStartInfo(exe, (op.LinhaOriginal() + " --sem-autoatualizar").Trim());
+                var psi = new ProcessStartInfo(exe, (op.LinhaOriginal() + " --sem-autoatualizar --atualizado-de " + Config.Versao).Trim());
                 psi.UseShellExecute = false;
                 Process.Start(psi);
                 return true;

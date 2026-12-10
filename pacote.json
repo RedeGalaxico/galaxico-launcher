@@ -1,10 +1,10 @@
 {
   "repositorio": "RedeGalaxico/galaxico-launcher",
-  "launcher": "1.0.0",
+  "launcher": "1.1.0",
   "minecraft": "26.3",
   "fabricLoader": "0.19.5",
   "nomeInstalacao": "Galáxico",
-  "javaArgs": "-Xms1G -Xmx4G -XX:+UseZGC",
+  "javaArgs": "-Xms2G -Xmx9G -XX:+UseZGC",
   "servidor": {"nome": "Galáxico", "endereco": ""},
   "galaxico": "../../mods/GalaxicoCliente",
   "mods": [
