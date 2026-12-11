@@ -2,7 +2,16 @@
 
 Programa para Windows que instala o Galáxico no **Minecraft Launcher oficial** e mantém tudo atualizado sozinho.
 
-O jogador baixa `GalaxicoLauncher.exe` e abre. O launcher:
+O jogador baixa `GalaxicoLauncher.exe` e abre. Na primeira vez, o `.exe` baixado **se instala no PC**, sem pedir administrador:
+
+- se copia para `%LOCALAPPDATA%\Programs\Galaxico Launcher\GalaxicoLauncher.exe`;
+- cria atalhos "Galáxico Launcher" no Menu Iniciar e na Área de Trabalho;
+- entra em **Configurações → Aplicativos instalados** (`HKCU\...\Uninstall\GalaxicoLauncher`), com desinstalação;
+- abre a cópia instalada e fecha. O arquivo baixado pode ser apagado.
+
+A desinstalação (`--desinstalar`) tira o programa, os atalhos e o registro. Mods, mundos e as instalações nos launchers ficam. Um `.exe` baixado mais antigo nunca rebaixa a versão instalada. `--portatil` roda sem instalar.
+
+Depois disso, o launcher:
 
 1. lê o `manifest.json` da última release deste repositório;
 2. baixa para `%APPDATA%\.galaxico\mods` o mod Galáxico, o Fabric API, o Sodium e o Iris, conferindo o SHA-512 de cada arquivo;
