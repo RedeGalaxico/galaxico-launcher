@@ -85,6 +85,7 @@ namespace Galaxico.Launcher
 
             Etapa("Procurando atualizações…", -1);
             Log("Launcher " + Config.Versao + " · " + op.Manifesto);
+            if (op.RecemInstalado) Log("Galáxico Launcher instalado em " + Instalacao.Pasta + ", com atalhos no Menu Iniciar e na Área de Trabalho.");
             if (op.AtualizadoDe != null) Log("O launcher se atualizou sozinho: " + op.AtualizadoDe + " → " + Config.Versao + ".");
             Log("Pasta do jogo: " + op.Jogo);
 

@@ -15,6 +15,8 @@ namespace Galaxico.Launcher
         public bool Autoatualizar = true;
         public bool Silencioso;   // --sincronizar: instala/atualiza sem janela e sai (código 0 = ok)
         public string AtualizadoDe; // posto pelo próprio launcher depois de se trocar por uma versão nova
+        public bool Portatil;       // --portatil: roda de onde estiver, sem se instalar no PC
+        public bool RecemInstalado; // --instalado: posto pelo .exe baixado ao abrir a cópia instalada
         public string[] Originais = new string[0];
 
         public static Opcoes Ler(string[] args)
@@ -31,6 +33,8 @@ namespace Galaxico.Launcher
                 else if (a == "--sem-autoatualizar") o.Autoatualizar = false;
                 else if (a == "--atualizado-de" && prox != null) { o.AtualizadoDe = prox; i++; }
                 else if (a == "--sincronizar") o.Silencioso = true;
+                else if (a == "--portatil") o.Portatil = true;
+                else if (a == "--instalado") o.RecemInstalado = true;
             }
             return o;
         }
@@ -41,7 +45,7 @@ namespace Galaxico.Launcher
             for (int i = 0; i < Originais.Length; i++)
             {
                 string a = Originais[i];
-                if (a == "--atualizado-de" || a == "--sem-autoatualizar") { if (a == "--atualizado-de") i++; continue; }
+                if (a == "--atualizado-de" || a == "--sem-autoatualizar" || a == "--instalado") { if (a == "--atualizado-de") i++; continue; }
                 if (sb.Length > 0) sb.Append(' ');
                 sb.Append('"').Append(a.Replace("\"", "\\\"")).Append('"');
             }
@@ -57,6 +61,19 @@ namespace Galaxico.Launcher
             ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
             Atualizador.LimparSobras();
             Opcoes op = Opcoes.Ler(args);
+
+            if (Array.IndexOf(args, "--desinstalar") >= 0)
+            {
+                Nativo.DpiAware();
+                Application.EnableVisualStyles();
+                Instalacao.Desinstalar(Array.IndexOf(args, "--silencioso") >= 0);
+                return 0;
+            }
+
+            // O .exe baixado se instala no PC e abre a cópia instalada.
+            if (!op.Silencioso && !op.Portatil && !Instalacao.RodandoInstalado && Instalacao.InstalarEAbrir(op))
+                return 0;
+            if (Instalacao.RodandoInstalado) Instalacao.Registrar(op.RecemInstalado);
 
             if (op.Silencioso)
             {
