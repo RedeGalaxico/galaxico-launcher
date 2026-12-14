@@ -33,7 +33,7 @@ public final class GalaxicoCliente implements ClientModInitializer {
         @Override public Type<Ola> type() { return TYPE; }
     }
 
-    @Override public void onInitializeClient() {
+    @Override public void onInitializeClient() { br.com.galaxico.cliente.anim.FerrumFX.init();
         Opcoes.carregar();
         JetpackClient.register();
         br.com.galaxico.cliente.jetpack.AgulhaCliente.register();

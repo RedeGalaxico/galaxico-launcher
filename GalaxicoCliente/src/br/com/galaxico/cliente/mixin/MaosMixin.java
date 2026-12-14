@@ -53,6 +53,7 @@ abstract class MaosMixin {
         if(!principal && br.com.galaxico.cliente.itens.Itens3D.ocupaOutra(jogador.avatarRenderState.id,maos.mainHandItem)){
             ci.cancel();return;
         }
+        if(PrimeiraPessoa.manopla(jogador.avatarRenderState,principal,item,golpe,escondido,pilha,fila,luz)){ci.cancel();return;}
         if (item.isEmpty()) {
             if(br.com.galaxico.cliente.Opcoes.primeiraPessoa) ci.cancel();
         } else if (PrimeiraPessoa.comMao(jogador.avatarRenderState, item)) {

@@ -63,6 +63,8 @@ public final class Esqueleto {
         }
         if (pose != null && pose.peso > 0) corpo(m, s, pose);
         bracosDoItem(m, s);
+        gancho(m,s,FerrumFX.pull(s.id));
+        gestoFerrum(m,s,GestoFerrum.pose(s));
         if(m instanceof PlayerModel){
             var tubo=((br.com.galaxico.cliente.itens.Luneta.Dados)s).galaxico$luneta();
             tubo.calcular(m,s);
@@ -125,6 +127,98 @@ public final class Esqueleto {
         por(parte,origem,giro,w);
         if(d!=null)dobrar(parte,d.xRot+(flexao-d.xRot)*w);
     }
+
+    private static void gancho(HumanoidModel<?> m,AvatarRenderState s,FerrumFX.Pull g){
+        if(g==null)return;
+        boolean right=s.mainArm==HumanoidArm.RIGHT;
+        if(!ManoplaVestida.corresponde(right?s.rightHandItemStack:s.leftHandItemStack))return;
+        float sign=right?1:-1,w=g.weight(),hold=g.brace(),over=g.over(),pull=g.light();
+        boolean free=(right?s.leftHandItemStack:s.rightHandItemStack).isEmpty();
+        var delta=g.target().subtract(s.x,s.y+1.38,s.z);
+        double yaw=Math.toRadians(s.bodyRot);
+        float side=(float)(delta.x*Math.cos(yaw)+delta.z*Math.sin(yaw));
+        float front=(float)(-delta.x*Math.sin(yaw)+delta.z*Math.cos(yaw));
+        float angle=(float)Math.atan2(side,front);
+        float reachYaw=Math.clamp(angle,-1.34f,1.34f);
+        float elevation=(float)Math.atan2(delta.y,Math.max(.18,Math.hypot(side,front)));
+        float load=g.tension(),flow=g.drift(),press=g.push(),body=g.body();
+        float dip=hold*(1-over*.71f);
+        float lead=body*(.90f+.10f*w);
+        float lean=(.41f-.28f*pull+.30f*dip-.21f*over+.10f*press+.082f*load+.047f*flow)*Math.clamp(1-elevation*.5f,.5f,1.2f);
+        var base=new Quaternionf().rotationZYX(m.body.zRot,m.body.yRot,m.body.xRot);
+        var hip=base.transform(new Vector3f(0,12,0)).add(m.body.x,m.body.y,m.body.z);
+        var twist=new Quaternionf().rotationYXZ(-reachYaw*.66f-sign*(.22f*(1-hold)+.085f*flow-.13f*press),lean,sign*(.10f-.17f*hold+.12f*load-.055f*flow));
+        var neck=twist.transform(new Vector3f(0,-12,0)).add(hip);
+        por(m.body,neck,twist,lead);
+        m.head.x+=(neck.x-m.head.x)*lead;m.head.y+=(neck.y-m.head.y)*lead;m.head.z+=(neck.z-m.head.z)*lead;
+        var arm=right?m.rightArm:m.leftArm;
+        var helper=right?m.leftArm:m.rightArm;
+        for(int i=0;i<2;i++){
+            var part=i==0?arm:helper;
+            var shoulder=twist.transform(new Vector3f(-5*(i==0?sign:-sign),-10,0)).add(hip);
+            part.x+=(shoulder.x-part.x)*lead;part.y+=(shoulder.y-part.y)*lead;part.z+=(shoulder.z-part.z)*lead;
+        }
+        float pitch=Math.clamp(elevation,-.81f,1.22f)*(1-hold)-.65f*hold-.53f*over+.09f*load-.08f*press+.033f*flow;
+        float len=10.88f-2.65f*dip-1.56f*over-1.9f*pull-.85f*load-.26f*flow;
+        var dir=new Vector3f(sin(reachYaw)*cos(pitch),-sin(pitch),-cos(reachYaw)*cos(pitch));
+        var palm=dir.mul(len).add(arm.x+sign*.68f,arm.y,arm.z);
+        alcancar(arm,palm,(int)sign,w,10.94f);
+        // O cabo parte do dorso da luva no mesmo referencial do braço articulado.
+        double x=palm.x/16.,z=palm.z/16.;
+        FerrumFX.wrist(s.id,s.x+x*Math.cos(yaw)+z*Math.sin(yaw),s.y+1.53-palm.y/16.,s.z+x*Math.sin(yaw)-z*Math.cos(yaw));
+        if(free){
+            var hand=new Vector3f(sign*(2.25f-2*hold+.76f*load+.52f*flow),6.4f-5.6f*hold+8.3f*over+.92f*flow-1.4f*press,5.7f-15.6f*hold+7.3f*over+1.35f*load-1.13f*flow);
+            hand.rotateY(-reachYaw*.65f).add(helper.x,helper.y,helper.z);
+            alcancar(helper,hand,(int)-sign,lead,10.85f);
+        }
+        if(pull<.5f){
+            for(int i=0;i<2;i++){
+                var leg=((i==0)==right)?m.rightLeg:m.leftLeg;
+                float swing=i==0?.37f-.32f*hold+.12f*flow+.19f*load-.38f*press:-.23f-1.08f*dip-.14f*flow+.12f*load;
+                float knee=i==0?.44f+.19f*hold+.12f*flow+.22f*press:.53f+.69f*dip-.09f*flow;
+                leg.xRot+=(swing-leg.xRot)*lead;
+                var joint=dobra(leg);if(joint!=null)dobrar(leg,joint.xRot+(knee-joint.xRot)*lead);
+            }
+        }
+    }
+
+    private static void gestoFerrum(HumanoidModel<?> m,AvatarRenderState s,GestoFerrum g){
+        if(g==null)return;
+        boolean right=s.mainArm==HumanoidArm.RIGHT;
+        int sign=right?1:-1;
+        boolean free=(right?s.leftHandItemStack:s.rightHandItemStack).isEmpty();
+        double yaw=Math.toRadians(s.bodyRot);
+        float dx=(float)(g.mira.x*Math.cos(yaw)+g.mira.z*Math.sin(yaw));
+        float dz=(float)(-g.mira.x*Math.sin(yaw)+g.mira.z*Math.cos(yaw));
+        float ang=Math.clamp((float)Math.atan2(dx,dz),-1.27f,1.27f)*g.direcao;
+        float pitch=Math.clamp((float)Math.asin(Math.clamp(g.mira.y,-1.,1.)),-1.2f,1.24f)*g.direcao;
+        // Mantém o quadril na pose de locomoção. As duas clavículas seguem o mesmo eixo do tórax.
+        var base=new Quaternionf().rotationZYX(m.body.zRot,m.body.yRot,m.body.xRot);
+        var hip=base.transform(new Vector3f(0,12,0)).add(m.body.x,m.body.y,m.body.z);
+        var twist=new Quaternionf().rotationYXZ(-ang*.48f-sign*g.gira,g.inclina-.16f*pitch,sign*g.lado);
+        var neck=twist.transform(new Vector3f(0,-12,0)).add(hip);
+        float w=g.corpo;
+        float nx=(neck.x-m.body.x)*w,ny=(neck.y-m.body.y)*w,nz=(neck.z-m.body.z)*w;
+        por(m.body,neck,twist,w);
+        m.head.x+=nx;m.head.y+=ny;m.head.z+=nz;
+        for(int i=0;i<2;i++){
+            boolean main=i==0;
+            int side=main?sign:-sign;
+            var arm=side>0?m.rightArm:m.leftArm;
+            var shoulder=twist.transform(new Vector3f(-5*side,-10,0)).add(hip);
+            arm.x+=(shoulder.x-arm.x)*w;arm.y+=(shoulder.y-arm.y)*w;arm.z+=(shoulder.z-arm.z)*w;
+            if(!main&&!free)continue;
+            float px=main?g.x:g.apoioX,py=main?g.y:g.apoioY,pz=main?g.z:g.apoioZ;
+            var offset=new Vector3f((.374f-px)*19f*side,(-py-.19f)*19f,-Math.clamp((-pz-.53f)*13.4f,3.5f,10.88f));
+            offset.rotateX(main?-pitch:-pitch*.32f).rotateY(main?-ang:-ang*.38f);
+            alcancar(arm,offset.add(arm.x,arm.y,arm.z),side,main?g.peso:g.livre,10.91f);
+            var leg=side>0?m.rightLeg:m.leftLeg;
+            float bend=g.joelho*w*(main?.57f:1f);
+            var joint=dobra(leg);
+            if(joint!=null){leg.xRot-=bend*.52f;dobrar(leg,joint.xRot+bend);}
+        }
+    }
+
 
     private static void bracosDoItem(HumanoidModel<?> m, AvatarRenderState s) {
         var b = ((br.com.galaxico.cliente.armadura.Vestido) s).galaxico$bracos();

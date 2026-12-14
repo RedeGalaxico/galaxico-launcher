@@ -17,6 +17,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class ItemResolverMixin {
     @Inject(method = "appendItemLayers", at = @At("HEAD"), cancellable = true)
     private void galaxico$itens3d(ItemStackRenderState estado, ItemStack pilha, ItemDisplayContext ctx, Level mundo, ItemOwner dono, int semente, CallbackInfo ci) {
+        if((ctx==ItemDisplayContext.THIRD_PERSON_LEFT_HAND||ctx==ItemDisplayContext.THIRD_PERSON_RIGHT_HAND)
+            &&br.com.galaxico.cliente.anim.ManoplaVestida.corresponde(pilha)
+            &&dono!=null&&dono.asLivingEntity() instanceof net.minecraft.world.entity.player.Player){ci.cancel();return;}
         if (Itens3D.substituir((ItemModelResolver) (Object) this, estado, pilha, ctx, mundo, dono, semente)) ci.cancel();
     }
 }

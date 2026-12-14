@@ -72,6 +72,7 @@ public final class Desenho {
         partes[6+lado]=partes[8+lado]=m;
     }
     public static void vestir(HumanoidModel<?> boneco, PoseStack pilha, SubmitNodeCollector fila, int claridade, HumanoidRenderState estado) {
+        br.com.galaxico.cliente.anim.ManoplaVestida.corpo(boneco,pilha,fila,claridade,estado);
         var vestido = (Vestido) estado;
         var pecas = vestido.galaxico$pecas();
         var itens = vestido.galaxico$itens();
