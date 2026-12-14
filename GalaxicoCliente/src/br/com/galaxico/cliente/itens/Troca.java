@@ -32,7 +32,7 @@ public final class Troca {
 
     public static boolean posePropria(ItemStack item) {
         return switch(Itens3D.idModelo(item)){
-            case "arco_de_paralaxe","arco_oficina","besta_inducao","crossbow_oficina","corte_ion" -> true;
+            case "arco_de_paralaxe","arco_oficina","besta_inducao","crossbow_oficina","corte_ion","espada_vanilla" -> true;
             default -> false;
         };
     }

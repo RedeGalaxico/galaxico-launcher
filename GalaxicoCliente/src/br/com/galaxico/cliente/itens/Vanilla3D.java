@@ -15,6 +15,10 @@ final class Vanilla3D {
             case "vanilla_wooden_axe", "vanilla_stone_axe", "vanilla_copper_axe", "vanilla_iron_axe", "vanilla_golden_axe", "vanilla_diamond_axe", "vanilla_netherite_axe" -> "machado_oficina";
             case "vanilla_wooden_hoe", "vanilla_stone_hoe", "vanilla_copper_hoe", "vanilla_iron_hoe", "vanilla_golden_hoe", "vanilla_diamond_hoe", "vanilla_netherite_hoe" -> "enxada_oficina";
             case "vanilla_wooden_shovel", "vanilla_stone_shovel", "vanilla_copper_shovel", "vanilla_iron_shovel", "vanilla_golden_shovel", "vanilla_diamond_shovel", "vanilla_netherite_shovel" -> "pa_oficina";
+            case "vanilla_bow" -> "arco_oficina";
+            case "vanilla_crossbow" -> "crossbow_oficina";
+            case "vanilla_wooden_sword", "vanilla_stone_sword", "vanilla_copper_sword", "vanilla_iron_sword",
+                 "vanilla_golden_sword", "vanilla_diamond_sword", "vanilla_netherite_sword" -> "espada_vanilla";
             case "vanilla_mace" -> "mace_forja_ignea";
             case "vanilla_trident" -> "trident_ressonancia_abissal";
             case "vanilla_shield" -> "shield_oficina";

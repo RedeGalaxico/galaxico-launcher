@@ -74,6 +74,10 @@ final class Contexto {
             usando = dono.isUsingItem() && dono.getUsedItemHand() == mao2;
             if (usando) {
                 tiquesUso = dono.getTicksUsingItem(parcial);
+                // Antes de o jogo preencher CHARGED_PROJECTILES, a outra mão indica o foguete.
+                if(!carregada && pilha.is(net.minecraft.world.item.Items.CROSSBOW)
+                    && (maoPrincipal?dono.getOffhandItem():dono.getMainHandItem()).is(net.minecraft.world.item.Items.FIREWORK_ROCKET))
+                    tipoCarga="rocket";
                 int carga = net.minecraft.world.item.CrossbowItem.getChargeDuration(pilha, dono);
                 puxaBesta = carga > 0 ? Math.min(1, tiquesUso / carga) : 0;
             }

@@ -181,7 +181,12 @@ public final class Desenhista implements SpecialModelRenderer<Quadro> {
             var alvo=locator(g,q.ossos,pose,outro,new Vector3f());
             if(g.id.equals("arco_de_paralaxe")||g.id.equals("arco_oficina"))
                 alvo.add(PrimeiraPessoa.poseBase().pose().transformDirection(new Vector3f(.027f,-.035f,-.006f)));
-            if(Pegada.besta(g.id))alvo.add(PrimeiraPessoa.poseBase().pose().transformDirection(new Vector3f(-.065f,-.048f,0)));
+            if(g.modelo.equals("vanilla_crossbow")){
+                // No encaixe do projétil os dedos seguem a peça. Na volta o punho passa por baixo.
+                int contato=g.locOsso[outro];
+                float curso=contato<0?0:Pegada.curva(q.inst.fim[9*contato+5]/3.5f);
+                alvo.add(PrimeiraPessoa.poseBase().pose().transformDirection(new Vector3f(-.055f+.08f*curso,-.078f+.057f*curso,0)));
+            }else if(Pegada.besta(g.id))alvo.add(PrimeiraPessoa.poseBase().pose().transformDirection(new Vector3f(-.065f,-.048f,0)));
             float u=q.inst.apoio;
             if(Pegada.arco(g.id))u*=Pegada.curva((q.inst.levantar-.32f)/.55f);
             if(Pegada.propria(g.id))u*=1-Troca.principal.baixa;

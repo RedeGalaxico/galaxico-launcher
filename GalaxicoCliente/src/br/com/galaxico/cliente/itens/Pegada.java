@@ -9,7 +9,7 @@ import org.joml.Quaternionf;
 final class Pegada {
     static boolean arco(String id){return id.equals("arco_de_paralaxe")||id.equals("arco_oficina");}
     static boolean besta(String id){return id.equals("besta_inducao")||id.equals("crossbow_oficina");}
-    static boolean propria(String id){return arco(id)||besta(id)||id.equals("corte_ion");}
+    static boolean propria(String id){return arco(id)||besta(id)||id.equals("corte_ion")||id.equals("espada_vanilla");}
     static float curva(float x){x=Math.clamp(x,0,1);return x*x*(3-2*x);}
 
     private static int palma(Gxi g){
@@ -57,12 +57,13 @@ final class Pegada {
             float a=curva(f[fp+4]/(tec?4.08605f:4.65331f));
             PrimeiraPessoa.passo(p,lado,(1-.82f*a)*(1-baixa));
             p.translate(lado*(.342f+.024f*4*a*(1-a)+.067f*baixa+f[fp+3]*.063f),
-                -.354f+.069f*a-.46f*baixa,-.845f+.018f*a+.037f*f[fp+5]+.108f*baixa);
+                -.354f+(g.modelo.equals("vanilla_crossbow")?.031f:.069f)*a-.46f*baixa,-.845f+.018f*a+.037f*f[fp+5]+.108f*baixa);
             rot.rotationXYZ(f[fp]*Gxi.RAD-.81f*baixa,lado*f[fp+1]*Gxi.RAD,lado*(f[fp+2]*Gxi.RAD+.17f*baixa))
                .rotateXYZ(-86.909f*Gxi.RAD,lado*16.676f*Gxi.RAD,lado*12.872f*Gxi.RAD);
             escala=tec?.78f:.822f;
         }else{
-            PrimeiraPessoa.passo(p,lado,(1-i.corte.gesto)*(1-baixa));
+            float gesto=id.equals("espada_vanilla")?i.espada.gesto:i.corte.gesto;
+            PrimeiraPessoa.passo(p,lado,(1-gesto)*(1-baixa));
             p.translate(lado*(.375f+f[fp+3]/16+.11f*baixa),-.316f+f[fp+4]/16-.57f*baixa,-.83f+f[fp+5]/16+.12f*baixa);
             rot.rotationZYX(lado*(f[fp+2]*Gxi.RAD-.77f*baixa),lado*f[fp+1]*Gxi.RAD,f[fp]*Gxi.RAD-.95f*baixa);
             escala=.89f;

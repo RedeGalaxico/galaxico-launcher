@@ -45,6 +45,7 @@ final class Instancia {
     float apoio, direcao;
     float levantar;
     boolean encaixou;
+    final EspadaVanilla espada=new EspadaVanilla();
     final CorteIon corte=new CorteIon();
     private float escudo,tempoRespira;
     private int guardaFisica=-1;
@@ -58,6 +59,7 @@ final class Instancia {
     private void preparar(Gxi novo) {
         levantar=0;encaixou=false;corte.reiniciar();apoio=0;anteriorBimanual=-1;maoD=maoE=duasMaos=bracoEsquerdoTem=false;
         g = novo;
+        espada.reiniciar(novo);
         guardaFisica=g.estado("guarda_1p");
         escudo=tempoRespira=0;
         int n = novo.ossoNome.length;
@@ -107,8 +109,10 @@ final class Instancia {
         if(g.id.equals("mapa")&&c.pilha.has(net.minecraft.core.component.DataComponents.MAP_ID)){
             quer=g.estado(c.maoPrincipal&&!outraOcupada?"leitura":"lateral");
         }
+        boolean espadachim=g.id.equals("espada_vanilla")&&c.comCorpo;
+        if(espadachim)quer=espada.escolher(this,c,dt);
         // golpe repetido: recomeça o estado
-        boolean recomeca = quer >= 0 && quer == alvo && c.golpe && c.progressoGolpe + .2f < golpeAntes;
+        boolean recomeca = !espadachim && quer >= 0 && quer == alvo && c.golpe && c.progressoGolpe + .2f < golpeAntes;
         golpeAntes = c.golpe ? c.progressoGolpe : 0;
         if (estado == -2) { trocar(quer, true); }
         else if (quer != alvo || recomeca) trocar(quer, false);
@@ -157,6 +161,7 @@ final class Instancia {
             levantar=Math.clamp(levantar+dt*(subindo?1/.416f:-1/.434f),0,1);
         }
         if(g.id.equals("corte_ion"))corte.avancar(this,c,dt);
+        if(espadachim)espada.pose(this,dt);
         efeitos(c, dt, es);
         // A animação de saída ainda utiliza os pontos de contato do estado anterior.
         var pose=fase==SAIDA&&anteriorBimanual>=0?g.estados[anteriorBimanual]:es;

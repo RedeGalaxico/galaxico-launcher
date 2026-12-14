@@ -153,8 +153,10 @@ public final class Itens3D {
         if (!Opcoes.itens3d || POR_MODELO.isEmpty() || pilha == desvio || pilha.isEmpty()) return false;
         var modelo = pilha.get(DataComponents.ITEM_MODEL);
         var espada = Vanilla3D.espada(modelo);
-        if (espada != null) {
-            // Só o desenho muda. A pilha do jogador conserva dados, atributos e animação nativa.
+        boolean naMao = ctx == ItemDisplayContext.FIRST_PERSON_LEFT_HAND || ctx == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND
+            || ctx == ItemDisplayContext.THIRD_PERSON_LEFT_HAND || ctx == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
+        if (espada != null && (!naMao || dono == null || !POR_MODELO.containsKey(modelo))) {
+            // Conserva o modelo estático da 2.8.0 na interface, nas molduras e no chão.
             var visual = pilha.copy();
             visual.set(DataComponents.ITEM_MODEL, espada);
             resolvedor.appendItemLayers(estado, visual, ctx, mundo, dono, semente);
@@ -325,14 +327,19 @@ public final class Itens3D {
     public static org.joml.Vector4fc maoLivreIon(int id){
         if(!Opcoes.itens3d||!Opcoes.animacoes)return null;
         var inst=naMao(id);
-        if(inst==null||inst.g==null||!"corte_ion".equals(inst.g.id)||inst.outraOcupada
-            ||inst.corte.livre.w<.0001f||System.nanoTime()-inst.visto>160_000_000L)return null;
-        return inst.corte.livre;
+        if(inst==null||inst.g==null||inst.outraOcupada||System.nanoTime()-inst.visto>160_000_000L)return null;
+        var livre=switch(inst.g.id){
+            case "espada_vanilla" -> inst.espada.livre;
+            case "corte_ion" -> inst.corte.livre;
+            default -> null;
+        };
+        return livre==null||livre.w<.0001f?null:livre;
     }
     public static float pesoLivreIon(int id){
         var i=naMao(id);
         var p=net.minecraft.client.Minecraft.getInstance().player;
-        return i.corte.disponibilidade()*(p!=null&&id==p.getId()?1-Troca.principal.baixa:1);
+        float peso=i.g.id.equals("espada_vanilla")?i.espada.disponivel:i.corte.disponibilidade();
+        return peso*(p!=null&&id==p.getId()?1-Troca.principal.baixa:1);
     }
     public static boolean bracos(int entidade, HumanoidArm mestra, float[] saida) {
         java.util.Arrays.fill(saida, 0);
