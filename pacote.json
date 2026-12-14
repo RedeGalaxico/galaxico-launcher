@@ -6,7 +6,7 @@
   "nomeInstalacao": "Galáxico",
   "javaArgs": "-Xms2G -Xmx9G -XX:+UseZGC",
   "servidor": {"nome": "Galáxico", "endereco": ""},
-  "galaxico": "../../mods/GalaxicoCliente",
+  "galaxico": "F:/⬜ IA/⬜ GALAXICO/⬜ PLUGINS E MODS DESCOMPILADOS/mods/GalaxicoCliente",
   "mods": [
     {"id": "fabric-api", "nome": "Fabric API", "versao": "0.166.2+26.3", "modrinth": "Zns5SSRA"},
     {"id": "sodium", "nome": "Sodium", "versao": "mc26.3-0.9.2-fabric", "modrinth": "bAZQdGpg"},

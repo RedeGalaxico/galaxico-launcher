@@ -3,15 +3,18 @@
 O launcher dos jogadores lê   https://github.com/<repo>/releases/latest/download/manifest.json
 e baixa o que mudou. Então, para os jogadores receberem uma versão nova do mod:
 
-    1. gere o JAR do mod:      python ..\\..\\mods\\GalaxicoCliente\\build.py
-    2. publique:               python publicar.py --notas "o que mudou"
+    1. gere o JAR do mod:      python "F:/⬜ IA/⬜ GALAXICO/⬜ PLUGINS E MODS DESCOMPILADOS/mods/GalaxicoCliente/build.py"
+    2. prepare:                python publicar.py --preparar
+    3. revise, faça commit das fontes e de versao.json e envie para main
+    4. publique:               python publicar.py --notas "o que mudou"
 
 Opções:
+    --preparar      sincroniza as fontes para revisão e commit, sem publicar
     --notas TEXTO   texto da release, mostrado no registro do launcher após atualizar
     --rev N         republica a mesma versão do mod com outra revisão (ex.: trocou o Sodium)
     --local PASTA   não usa o GitHub: grava manifest.json e arquivos na PASTA (teste)
     --novidades     só lista versões novas de Fabric API, Sodium e Iris no Modrinth
-    --mod VERSAO    publica um JAR já gerado em dist (ex.: 2.3.1) em vez do fabric.mod.json atual
+    --mod VERSAO    reutiliza o mod versionado e o JAR em dist (ex.: 2.7.2) em vez das fontes em teste
                     (útil para lançar um launcher novo sem levar um mod ainda em teste)
 
 Token do GitHub: variável GITHUB_TOKEN (ou GH_TOKEN), ou `gh auth login` feito antes.
@@ -33,6 +36,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import build
+import versionar
 
 ROOT = Path(__file__).resolve().parent
 UA = "galaxico-launcher-publicar/1.0"
@@ -204,7 +208,15 @@ def publicar_local(pasta, pacote, id_pacote, notas, galaxico, exe):
     print(f"manifesto local: {pasta / 'manifest.json'}")
 
 
-def publicar_github(pacote, tag, id_pacote, notas, galaxico, exe):
+def conferir_destino(repo, tag, sha, token):
+    ref = pedir(f"{API}/repos/{repo}/git/ref/heads/main", token=token)
+    if not ref or ref["object"]["sha"] != sha:
+        raise SystemExit("O commit local difere de main no GitHub. Confira o repositório e o push.")
+    if pedir(f"{API}/repos/{repo}/git/ref/tags/{tag}", token=token):
+        raise SystemExit(f"A tag {tag} já existe. Use outra versão ou --rev.")
+
+
+def publicar_github(pacote, tag, id_pacote, notas, galaxico, exe, sha):
     repo = pacote["repositorio"]
     token = token_github()
     if pedir(f"{API}/repos/{repo}", token=token) is None:
@@ -219,8 +231,14 @@ def publicar_github(pacote, tag, id_pacote, notas, galaxico, exe):
               "(Minecraft Launcher oficial, Prism e outros launchers)."
               f"\n\nQuem prefere importar à mão no Modrinth App, ATLauncher ou HMCL: **{MRPACK}** (não se atualiza sozinho).")
 
+    conferir_destino(repo, tag, sha, token)
+    if versionar.REGISTRO.read_text("utf8") != versionar.registro(pacote, tag, galaxico):
+        raise SystemExit("Registro da versão alterado durante a preparação.")
+    if versionar.git("rev-parse", "HEAD") != sha or versionar.git("status", "--porcelain", "--untracked-files=all"):
+        raise SystemExit("O clone mudou durante a preparação. Confira o Git e tente novamente.")
+    corpo += f"\n\n[Código desta versão](https://github.com/{repo}/commit/{sha})"
     rel = pedir(f"{API}/repos/{repo}/releases", "POST", {
-        "tag_name": tag, "name": f"Galáxico {id_pacote}", "body": corpo.strip(), "draft": True,
+        "tag_name": tag, "target_commitish": sha, "name": f"Galáxico {id_pacote}", "body": corpo.strip(), "draft": True,
     }, token)
     print(f"release {tag} criada como rascunho")
     try:
@@ -231,17 +249,28 @@ def publicar_github(pacote, tag, id_pacote, notas, galaxico, exe):
                   (exe.name, exe.read_bytes(), "application/vnd.microsoft.portable-executable"),
                   (MRPACK, mrpack, "application/x-modrinth-modpack+zip"),
                   ("manifest.json", manifesto_bytes, "application/json")]
+        if (hashlib.sha512(envios[0][1]).hexdigest() != man["mods"][0]["sha512"]
+                or hashlib.sha512(envios[1][1]).hexdigest() != man["launcher"]["sha512"]
+                or hashlib.sha256(envios[0][1]).hexdigest() != json.loads(versionar.REGISTRO.read_bytes())["jar_sha256"]):
+            raise SystemExit("Os arquivos mudaram durante a publicação.")
         for nome, dados, tipo in envios:
             url = f"https://uploads.github.com/repos/{repo}/releases/{rel['id']}/assets?name={urllib.parse.quote(nome)}"
             a = pedir(url, "POST", dados, token, tipo)
             if a["name"] != nome:
                 raise SystemExit(f"O GitHub renomeou {nome} para {a['name']}; o manifesto ficaria errado.")
             print(f"  enviado {nome} ({len(dados)} bytes)")
-        pedir(f"{API}/repos/{repo}/releases/{rel['id']}", "PATCH", {"draft": False, "make_latest": "true"}, token)
+        conferir_destino(repo, tag, sha, token)
     except BaseException:
         print("Falhou no meio: apagando o rascunho para não deixar release quebrada.")
         pedir(f"{API}/repos/{repo}/releases/{rel['id']}", "DELETE", None, token)
         raise
+    # Após o PATCH, uma falha de rede pode ocultar uma publicação bem-sucedida.
+    # Nunca apagar uma release que já pode estar pública.
+    pedir(f"{API}/repos/{repo}/releases/{rel['id']}", "PATCH", {"draft": False, "make_latest": "true"}, token)
+    ref = pedir(f"{API}/repos/{repo}/git/ref/tags/{tag}", token=token)
+    if not ref or ref["object"]["sha"] != sha:
+        raise SystemExit(f"Confira a release {tag} no GitHub. Não foi possível confirmar a tag em {sha}.")
+    print(f"Commit confirmado: {sha}")
     print(f"\nPublicado: https://github.com/{repo}/releases/tag/{tag}")
     print(f"Link fixo do launcher: https://github.com/{repo}/releases/latest/download/GalaxicoLauncher.exe")
 
@@ -252,8 +281,10 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--notas", default="")
     ap.add_argument("--rev", type=int, default=0)
-    ap.add_argument("--local")
-    ap.add_argument("--novidades", action="store_true")
+    modo = ap.add_mutually_exclusive_group()
+    modo.add_argument("--preparar", action="store_true")
+    modo.add_argument("--local")
+    modo.add_argument("--novidades", action="store_true")
     ap.add_argument("--mod", help="versão do mod já gerada em dist (padrão: a do fabric.mod.json)")
     a = ap.parse_args()
 
@@ -267,12 +298,17 @@ def main():
     galaxico = jar_galaxico(pacote, a.mod)
     id_pacote = f"{galaxico[0]}+{pacote['minecraft']}" + (f"-r{a.rev}" if a.rev else "")
     tag = f"v{galaxico[0]}-mc{pacote['minecraft']}" + (f"-r{a.rev}" if a.rev else "")
+    if a.preparar:
+        versionar.preparar(pacote, tag, galaxico, reutilizar=a.mod is not None)
+        return
+    if not a.local:
+        sha = versionar.validar(pacote, tag, galaxico)
     exe = build.compilar()
 
     if a.local:
         publicar_local(a.local, pacote, id_pacote, a.notas, galaxico, exe)
     else:
-        publicar_github(pacote, tag, id_pacote, a.notas, galaxico, exe)
+        publicar_github(pacote, tag, id_pacote, a.notas, galaxico, exe, sha)
 
 
 if __name__ == "__main__":

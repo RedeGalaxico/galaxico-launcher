@@ -65,17 +65,39 @@ Detalhes que vieram da pesquisa (dez/2026):
 
 O visual segue a identidade do Galáxico: fundo petróleo, texto marfim, menta e verdes do bloco, âmbar no botão Jogar e Bahnschrift, com Consolas no registro. A paleta fica em `Cores`, em `src\Janela.cs`. Se a identidade mudar, copie os PNGs de novo, rode `recursos\gerar_icone.py`, suba `"launcher"` e publique.
 
-## Publicar uma versão nova do mod
+## Código e publicação
+
+[GalaxicoCliente/](GalaxicoCliente/) contém o código Java, o script de compilação e os recursos do mod que acompanham o launcher. [versao.json](versao.json) identifica a tag, as versões e o SHA-256 do JAR. As [fontes da 2.7.2](https://github.com/RedeGalaxico/galaxico-launcher/tree/f6e514dbb61c69f8ca5da3d49cfaf29e6360d24b/GalaxicoCliente) foram recuperadas depois da publicação. As tags anteriores à adoção deste fluxo continuam nos commits originais.
+
+O desenvolvimento do mod ocorre no projeto externo indicado em `pacote.json`. O script de compilação depende do ambiente do Galáxico, com Java 25, ECJ, Fabric API, perfis locais do Minecraft e ferramentas dos plugins. A cópia neste repositório é para revisão e histórico. Faça as alterações no projeto de origem. Use Python 3.12 ou mais recente.
+
+### Preparar, revisar e enviar
+
+Compile e teste a versão escolhida. Na pasta do launcher, execute os comandos abaixo. O preparo usa o classpath da compilação local, recompila em pasta temporária, compara classes e recursos com o JAR e atualiza a cópia pública. Revise também os arquivos novos antes de adicioná-los ao Git. Inclua as mudanças do próprio launcher quando houver.
 
 ```powershell
-python ..\..\mods\GalaxicoCliente\build.py
+python "F:/⬜ IA/⬜ GALAXICO/⬜ PLUGINS E MODS DESCOMPILADOS/mods/GalaxicoCliente/build.py"
+python publicar.py --preparar
+git status --short
+git diff
+git add -A -- GalaxicoCliente versao.json
+git diff --cached --stat
+git commit -m "Descreva a mudança e a versão"
+git push origin main
+```
+
+### Publicar a entrega aprovada
+
+Use os mesmos argumentos de versão nas duas etapas. O publicador exige a árvore limpa, o registro correspondente ao JAR e o mesmo commit em `main` no GitHub. Ele cria a release nesse SHA, inclui o link do código e confere a tag. Em caso de falha depois do envio, confira o estado no GitHub antes de repetir.
+
+```powershell
 python publicar.py --notas "O que mudou nesta versão"
 ```
 
 O `publicar.py` pega o JAR de `GalaxicoCliente\dist` cuja versão está no `fabric.mod.json`. Ele cria a release `v<versão>-mc<minecraft>` com o JAR, o `GalaxicoLauncher.exe` e o `manifest.json`. Os jogadores recebem a versão nova na próxima vez que abrirem o launcher.
 
-- **Mesma versão do mod, outra mudança** (por exemplo, Sodium novo): `python publicar.py --rev 2 --notas "..."`.
-- **Launcher novo sem levar um mod ainda em teste:** `python publicar.py --mod 2.3.1 --rev N --notas "..."`. Ele usa um JAR já gerado em `GalaxicoCliente\dist`.
+- **Mesma versão do mod, outra mudança** (por exemplo, Sodium novo). Passe `--rev 2` tanto ao preparar quanto ao publicar. Cada revisão gera um novo registro e commit.
+- **Launcher novo sem levar um mod em teste**. Passe `--mod 2.7.2 --rev 1` nas duas etapas, ajustando a versão e a revisão. O preparo reutiliza a cópia versionada e exige o JAR correspondente em `dist`.
 - Cada release leva `GalaxicoLauncher.exe`, o JAR do mod, `manifest.json` e `Galaxico.mrpack`. Os links fixos usam `releases/latest/download/<arquivo>`.
 - **Mods de terceiros:** `python publicar.py --novidades` lista as versões novas no Modrinth. Para usar uma delas, troque `versao` e `modrinth` em `pacote.json`, teste na instância e publique.
 - **Mudou o código do launcher:** suba `"launcher"` em `pacote.json` (por exemplo, `1.0.1`). Os launchers instalados se atualizam sozinhos.
@@ -85,7 +107,7 @@ O token do GitHub vem de `GITHUB_TOKEN`/`GH_TOKEN` ou do `gh auth login`. Ele pr
 
 ## Regras
 
-- O repositório precisa ser **público**, porque o launcher baixa sem login. A release só pode ser publicada depois que o repositório tiver pelo menos um commit.
+- O repositório precisa ser **público**, porque o launcher baixa sem login. Cada release deve apontar para o commit enviado com suas fontes e seu registro de versão.
 - Não mude `PastaJogo` nem `PerfilId` em `build.py`. Isso deixaria para trás as instalações dos jogadores.
 - Não mude o formato do `manifest.json` sem subir `formato` e o launcher. Um launcher antigo que recebe um formato maior pede ao jogador para baixar o novo.
 - Fabric API, Sodium e Iris são baixados direto do CDN do Modrinth e não ficam nas releases, para respeitar as licenças.
