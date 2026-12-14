@@ -73,13 +73,14 @@ final class Piloto {
         var mc=Minecraft.getInstance();int id=h.latest.pilot();
         if(!(mc.level.getEntity(id) instanceof AbstractClientPlayer player))return;
         boolean first=player==mc.player&&mc.options.getCameraType().isFirstPerson();
+        int luz=LuzesNaves.ocupante(root,ctx.levelState().cameraRenderState.pos,body.transformPosition(new Vector3f()));
         var skin=player.getSkin();boolean slim=skin.model()==PlayerModelType.SLIM;
         // Topos dos comandos, com seletor de tração à esquerda e compensador à direita.
         var mode=RenderTypes.entityCutout(WHITE);
         int light=switch(h.id){case 2->0xffff9a2b;case 3->0xffda98ff;case 4->0xff83c8ff;default->0xff43fcf5;};
         float thrust=h.throttle,bank=h.stick,brake=h.contra;
         ctx.submitNodeCollector().submitCustomGeometry(ctx.poseStack(),mode,(pose,out)->{
-            var d=new Skin(pose.pose().mul(root,new Matrix4f()),out);
+            var d=new Skin(pose.pose().mul(root,new Matrix4f()),out,luz);
             for(int i=0;i<2;i++){
                 var grip=handles[i];
                 d.block(grip,0,.66f,0,.72f,1.34f,.72f,0xff232631);
@@ -87,13 +88,15 @@ final class Piloto {
                 d.block(grip,0,1.43f,0,1.14f,.38f,1.05f,0xff272d38);
                 d.block(grip,0,1.58f,0,.95f,.18f,.89f,0xff3c4450);
                 d.block(grip,0,1.44f,.54f,.78f,.14f,.055f,0xff10131a);
+                d.led=true;
                 d.block(grip,(i==0?-thrust:bank)*.24f,1.44f,.575f,.25f,.093f,.024f,i==0&&brake>.2f?0xffff5937:light);
                 d.block(grip,i==0?.17f:-.17f,1.735f,0,.32f,.145f,.43f,i==0?0xffff9237:light);
+                d.led=false;
                 d.block(grip,i==0?-.25f:.25f,1.705f,0,.17f,.092f,.36f,0xff181a22);
             }
         });
         ctx.submitNodeCollector().submitCustomGeometry(ctx.poseStack(),RenderTypes.entityCutout(skin.body().texturePath()),(pose,out)->{
-            var draw=new Skin(pose.pose().mul(root,new Matrix4f()),out);
+            var draw=new Skin(pose.pose().mul(root,new Matrix4f()),out,luz);
             for(int layer=0;layer<2;layer++){
                 float e=.07f*layer;
                 if(!first){
@@ -118,7 +121,9 @@ final class Piloto {
     static final class Skin {
         final Matrix4f root,m=new Matrix4f();final VertexConsumer out;
         final Vector3f n=new Vector3f(),p=new Vector3f();
-        Skin(Matrix4f root,VertexConsumer out){this.root=root;this.out=out;}
+        final int ambiente;
+        Skin(Matrix4f root,VertexConsumer out,int luz){this.root=root;this.out=out;this.ambiente=luz;}
+        boolean led;
         int color=-1;
         void block(Matrix4f frame,float x,float y,float z,float w,float h,float d,int rgb){
             color=rgb;box(new Matrix4f(frame).translate(x,y,z),w,h,d,0,0,8,8,8,0,8);
@@ -134,7 +139,7 @@ final class Piloto {
         }
         void vertex(float x,float y,float z,float u,float v){
             m.transformPosition(p.set(x,y,z));
-            out.addVertex(p.x,p.y,p.z,color,u/64,v/64,OverlayTexture.NO_OVERLAY,LightCoordsUtil.FULL_BRIGHT,n.x,n.y,n.z);
+            out.addVertex(p.x,p.y,p.z,color,u/64,v/64,OverlayTexture.NO_OVERLAY,led?LightCoordsUtil.FULL_BRIGHT:ambiente,n.x,n.y,n.z);
         }
         void face(float x,float y,float z,float a,float b,float c,float d,float e,float f,int u,int v,int w,int h){
             m.transformDirection(n.set(d,e,f).cross(a,b,c)).normalize();

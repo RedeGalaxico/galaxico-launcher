@@ -306,7 +306,7 @@ final class Instancia {
     }
     private void equipamento(Contexto c) {
         if(g.id.equals("balde_oficina")||g.id.equals("balde_abissal")){
-            comAgua=c.pilha.is(net.minecraft.world.item.Items.WATER_BUCKET);
+            comAgua=Vanilla3D.cheio(g,c.pilha);
             float nivel=comAgua?1:0;
             if(estado>=0&&chave>=0){
                 String nome=g.estados[estado].nome;
@@ -318,11 +318,28 @@ final class Instancia {
                  else fim[i*9+4]-=(1-nivel)*(g.id.equals("balde_oficina")?4.3f:.1f);}
             return;
         }
+        if ("vanilla_clock".equals(g.modelo)) {
+            var mundo=net.minecraft.client.Minecraft.getInstance().level;
+            if(mundo==null)return;
+            // Amanhecer às 6h. Cada mil ticks representa uma hora no mostrador.
+            float hora=(Math.floorMod(mundo.getOverworldClockTime(),24000L)+6000)/1000f;
+            if(!mundo.dimension().equals(net.minecraft.world.level.Level.OVERWORLD))
+                hora=(mundo.getGameTime()%120)/10f;
+            for(int i=0;i<g.ossoNome.length;i++){
+                if("horas".equals(g.ossoNome[i]))fim[i*9+2]=net.minecraft.util.Mth.wrapDegrees(-58f-hora*30f);
+                if("minutos".equals(g.ossoNome[i]))fim[i*9+2]=net.minecraft.util.Mth.wrapDegrees(25f-hora*360f);
+            }
+            return;
+        }
         boolean rec=g.id.equals("recuperacao");
         if(!rec&&!g.id.equals("bussola"))return;
         var p=c.dono instanceof net.minecraft.world.entity.player.Player dono?dono:net.minecraft.client.Minecraft.getInstance().player;
         if(p==null)return;
         var dest=rec?p.getLastDeathLocation().orElse(null):p.level().getRespawnData().globalPos();
+        if ("vanilla_compass".equals(g.modelo)) {
+            var magnetita=c.pilha.get(net.minecraft.core.component.DataComponents.LODESTONE_TRACKER);
+            if(magnetita!=null)dest=magnetita.target().orElse(null);
+        }
         double dx=dest==null?0:dest.pos().getX()+.5-p.getX(),dz=dest==null?0:dest.pos().getZ()+.5-p.getZ();
         float alvo=dest==null||!p.level().dimension().equals(dest.dimension())||dx*dx+dz*dz<.00001?
             ((p.tickCount+Itens3D.parcial())*12f)%360f:

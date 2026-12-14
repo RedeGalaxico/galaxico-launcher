@@ -6,7 +6,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.entity.player.PlayerModelType;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -65,9 +64,10 @@ final class PilotoVaga {
         var mc=Minecraft.getInstance();
         if(!(mc.level.getEntity(id) instanceof AbstractClientPlayer player))return;
         boolean first=player==mc.player&&mc.options.getCameraType().isFirstPerson();
+        int luz=LuzesNaves.ocupante(root,ctx.levelState().cameraRenderState.pos,body.transformPosition(new Vector3f()));
         var skin=player.getSkin();boolean slim=skin.model()==PlayerModelType.SLIM;
         ctx.submitNodeCollector().submitCustomGeometry(ctx.poseStack(),RenderTypes.entityCutout(skin.body().texturePath()),(pose,out)->{
-            var draw=new Skin(pose.pose().mul(root,new Matrix4f()),out);
+            var draw=new Skin(pose.pose().mul(root,new Matrix4f()),out,luz);
             for(int layer=0;layer<2;layer++){
                 float e=.07f*layer;
                 if(!first){
@@ -92,7 +92,8 @@ final class PilotoVaga {
     static final class Skin {
         final Matrix4f root,m=new Matrix4f();final VertexConsumer out;
         final Vector3f n=new Vector3f(),p=new Vector3f();
-        Skin(Matrix4f root,VertexConsumer out){this.root=root;this.out=out;}
+        final int ambiente;
+        Skin(Matrix4f root,VertexConsumer out,int luz){this.root=root;this.out=out;this.ambiente=luz;}
         int color=-1;
         void block(Matrix4f frame,float x,float y,float z,float w,float h,float d,int rgb){
             color=rgb;box(new Matrix4f(frame).translate(x,y,z),w,h,d,0,0,8,8,8,0,8);
@@ -108,7 +109,7 @@ final class PilotoVaga {
         }
         void vertex(float x,float y,float z,float u,float v){
             m.transformPosition(p.set(x,y,z));
-            out.addVertex(p.x,p.y,p.z,color,u/64,v/64,OverlayTexture.NO_OVERLAY,LightCoordsUtil.FULL_BRIGHT,n.x,n.y,n.z);
+            out.addVertex(p.x,p.y,p.z,color,u/64,v/64,OverlayTexture.NO_OVERLAY,ambiente,n.x,n.y,n.z);
         }
         void face(float x,float y,float z,float a,float b,float c,float d,float e,float f,int u,int v,int w,int h){
             m.transformDirection(n.set(d,e,f).cross(a,b,c)).normalize();

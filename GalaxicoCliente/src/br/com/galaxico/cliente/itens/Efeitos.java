@@ -246,7 +246,7 @@ final class Efeitos {
         double maximo = f.alcance * f.alcance;
         acertou[0] = false;
         if(acertou.length>1)acertou[1]=false;
-        boolean entidades=p.equals("arrow")||p.equals("crossbow");
+        boolean entidades=p.equals("arrow")||p.equals("crossbow")||p.equals("trident");
         PONTOS[n++] = x; PONTOS[n++] = y; PONTOS[n++] = z;
         for (int t = 0; t < 72 && n < PONTOS.length; t++) {
             var de = new Vec3(x, y, z);
@@ -292,7 +292,7 @@ final class Efeitos {
         if(mc.player==null||inst.entidade!=mc.player.getId())return false;
         String id=inst.g.id;
         if("arco_oficina".equals(id)||"crossbow_oficina".equals(id))return false;
-        boolean tecnologico="arco_de_paralaxe".equals(id)||"besta_inducao".equals(id);
+        boolean tecnologico="arco_de_paralaxe".equals(id)||"besta_inducao".equals(id)||"tridente_corrente_v2".equals(id);
         if(!tecnologico)return !"parallax".equals(fx.estilo)&&!"arrow".equals(fx.projetil)&&!"crossbow".equals(fx.projetil);
         var jogador=mc.player;
         if(jogador.isUsingItem()){
@@ -442,7 +442,8 @@ final class Efeitos {
         var p = mc.player;
         Vec3 alvo = null;
         boolean mob=false;
-        boolean indicador="arrow".equals(f.projetil)||"crossbow".equals(f.projetil);
+        boolean indicador="arrow".equals(f.projetil)||"crossbow".equals(f.projetil)||
+            ("trident".equals(f.projetil)&&"parallax".equals(f.estilo));
         if(indicador&&mc.options.getCameraType()==net.minecraft.client.CameraType.THIRD_PERSON_FRONT)return;
         var oficial=indicador?Marcador.atual(mc):null;
         if(oficial!=null){

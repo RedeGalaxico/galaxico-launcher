@@ -152,6 +152,14 @@ public final class Itens3D {
                                      Level mundo, ItemOwner dono, int semente) {
         if (!Opcoes.itens3d || POR_MODELO.isEmpty() || pilha == desvio || pilha.isEmpty()) return false;
         var modelo = pilha.get(DataComponents.ITEM_MODEL);
+        var espada = Vanilla3D.espada(modelo);
+        if (espada != null) {
+            // Só o desenho muda. A pilha do jogador conserva dados, atributos e animação nativa.
+            var visual = pilha.copy();
+            visual.set(DataComponents.ITEM_MODEL, espada);
+            resolvedor.appendItemLayers(estado, visual, ctx, mundo, dono, semente);
+            return true;
+        }
         if (modelo == null || !POR_MODELO.containsKey(modelo)) return false;
         Entity ent = dono instanceof Entity e ? e : dono != null ? dono.asLivingEntity() : null;
         boolean voo = ctx == ItemDisplayContext.NONE && modelo.getPath().startsWith("voo/");

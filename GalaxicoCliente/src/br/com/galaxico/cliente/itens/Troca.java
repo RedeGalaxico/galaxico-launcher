@@ -42,7 +42,8 @@ public final class Troca {
         String id=Itens3D.idModelo(a);
         // Balde cheio, mapa preenchido e modos de ferramenta mantêm a mesma empunhadura.
         if (id.equals("corte_ion")) return Objects.equals(a.get(DataComponents.ITEM_MODEL),b.get(DataComponents.ITEM_MODEL));
-        if (!id.isEmpty()) return id.equals(Itens3D.idModelo(b));
+        if (!id.isEmpty()) return id.equals(Itens3D.idModelo(b)) &&
+            !Vanilla3D.outraVariante(a.get(DataComponents.ITEM_MODEL),b.get(DataComponents.ITEM_MODEL),id);
         return ItemStack.isSameItem(a,b) && !Itens3D.temModelo(b)
             && Objects.equals(a.get(DataComponents.ITEM_MODEL),b.get(DataComponents.ITEM_MODEL))
             && Objects.equals(a.get(DataComponents.CUSTOM_MODEL_DATA),b.get(DataComponents.CUSTOM_MODEL_DATA));

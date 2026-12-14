@@ -90,7 +90,7 @@ public final class Gxi {
 
     record Vestir(int lugar, Matrix4f ajuste) {}
 
-    public final String id, origem;
+    public final String id, origem, modelo;
     public final List<Regra> regras = new ArrayList<>();
     final Identifier textura, emissiva;
     final float tw, th;
@@ -178,7 +178,9 @@ public final class Gxi {
     Gxi(JsonObject j, String origem) {
         this.origem = origem;
         if (!"gxi/1".equals(s(j, "format"))) throw new IllegalArgumentException("format diferente de gxi/1");
-        id = s(j, "id") == null ? origem : s(j, "id");
+        modelo = s(j, "id") == null ? origem : s(j, "id");
+        id = Vanilla3D.perfil(modelo);
+        if ("tridente_corrente_v2".equals(id)) Vanilla3D.reticula(j);
         textura = recurso(s(j, "texture"));
         if (textura == null) throw new IllegalArgumentException("texture ausente");
         emissiva = recurso(s(j, "emissive"));

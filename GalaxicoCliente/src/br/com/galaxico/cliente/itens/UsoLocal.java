@@ -224,10 +224,11 @@ Map.entry("escudo_de_ferrita", new String[]{"guarda_1p","impacto_1p"}));
     }
     int avancar(Gxi g,Contexto c,long agora,boolean previa) {
         if(!c.comCorpo||c.vestido||c.voo||!c.maoPrincipal||c.dono==null)return -1;
-        boolean novaPilha=anterior!=g || agora-ultimoQuadro>320000000L;
+        boolean novaPilha=(anterior!=g && !(Vanilla3D.balde(anterior)&&Vanilla3D.balde(g))) || agora-ultimoQuadro>320000000L;
+        anterior=g;
         ultimoQuadro=agora;
         if(novaPilha){golpeAnterior=false;ultimaAcao=0;ergueu=0;ultimoUso=0;}
-        boolean agua=c.pilha.is(net.minecraft.world.item.Items.WATER_BUCKET);
+        boolean agua=Vanilla3D.cheio(g,c.pilha);
         if(novaPilha){anterior=g;antes=direita=pendente=false;inicio=0;cheia=agua;linha=c.pescando;}
         var mc=Minecraft.getInstance();
         int n=numero(g.id);

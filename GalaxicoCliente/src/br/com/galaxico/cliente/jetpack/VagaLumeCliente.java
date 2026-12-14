@@ -11,7 +11,6 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.LightCoordsUtil;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Quaternionf;
@@ -137,6 +136,7 @@ public final class VagaLumeCliente {
     static final class Model {
         final int id;final Identifier texture,gray;
         final float[][][] skin=new float[3][N+4][];
+        final LuzesNaves.Malha malha;
         final JatoModelo.Fogo flame=new JatoModelo.Fogo();
         Model(int i)throws IOException{
             id=i;gray=id("textures/vagalumes/paint"+i+".png");texture=id("textures/vagalumes/"+i+".png");
@@ -147,6 +147,7 @@ public final class VagaLumeCliente {
                 }
             }
             Instrumentos.encaixarVaga(skin);
+            malha=new LuzesNaves.Malha(id,skin,Hull::slot,true);
             if(id!=3&&id!=7)return;
             int[] palette=id==3?new int[]{0xffffcf,0xffb522,0xff4b0b,0xae1203}:new int[]{0xf3ffff,0x60d9ff,0x106cff,0x2021ca};
             flame.cores=new int[4][3];
@@ -164,6 +165,7 @@ public final class VagaLumeCliente {
         int id;
         final int[] parts=new int[10];
         final int[][] paint=new int[10][3];
+        final LuzesNaves luzes=new LuzesNaves();
         Instrumentos.Leitura instrumentos;
         Pose latest,cur;final Pose[] hist=new Pose[8];long clock,frame;
         float prevSpeed,prevLift,boost,surge,load,lean,stick,pitch,throttle,flap;
@@ -290,11 +292,14 @@ public final class VagaLumeCliente {
                 int bit=1<<parts[i];sources|=bit;
                 for(int rgb:paint[i])if(rgb!=-1)dyed|=bit;
             }
+            luzes.iniciar(bones,cam,paint,dist,now);
             for(Model model:models){
                 int bit=1<<model.id;
                 if((sources&bit)==0)continue;
-                submit(ctx,bones,model,false);
-                if((dyed&bit)!=0)submit(ctx,bones,model,true);
+                luzes.incluir(model.malha,parts);
+                var ambiente=model.malha.amostrar(bones,cam,parts,dist>64*64);
+                submit(ctx,bones,model,false,ambiente);
+                if((dyed&bit)!=0)submit(ctx,bones,model,true,ambiente);
             }
             if(own){
                 // Um tick da simulação dura 50 ms. A velocidade vertical já vem sem
@@ -368,14 +373,14 @@ public final class VagaLumeCliente {
             var up=m.transformDirection(new Vector3f(0,1,0));
             jets.desenhar(new FogoJato.Bico(centre,right,aft,up,new Vector3f(),largura,largura,id==3?10:12,comp*strength/jetpack,seed));
         }
-        void submit(LevelRenderContext ctx,Matrix4f[] bones,Model model,boolean painted){
+        void submit(LevelRenderContext ctx,Matrix4f[] bones,Model model,boolean painted,LuzesNaves.Quadro ambiente){
             var queue=ctx.submitNodeCollector();var stack=ctx.poseStack();
             var texture=painted?model.gray:model.texture;
-            queue.submitCustomGeometry(stack,RenderTypes.entityCutout(texture),(pose,out)->geometry(pose.pose(),out,bones,0,model,painted));
-            queue.order(1).submitCustomGeometry(stack,RenderTypes.eyes(texture),(pose,out)->geometry(pose.pose(),out,bones,1,model,painted));
-            queue.order(2).submitCustomGeometry(stack,RenderTypes.entityTranslucent(texture),(pose,out)->geometry(pose.pose(),out,bones,2,model,painted));
+            queue.submitCustomGeometry(stack,RenderTypes.entityCutout(texture),(pose,out)->geometry(pose.pose(),out,bones,0,model,painted,ambiente));
+            queue.order(1).submitCustomGeometry(stack,RenderTypes.eyes(texture),(pose,out)->geometry(pose.pose(),out,bones,1,model,painted,ambiente));
+            queue.order(2).submitCustomGeometry(stack,RenderTypes.entityTranslucent(texture),(pose,out)->geometry(pose.pose(),out,bones,2,model,painted,ambiente));
         }
-        void geometry(Matrix4f pose,VertexConsumer out,Matrix4f[] bones,int side,Model model,boolean painted){
+        void geometry(Matrix4f pose,VertexConsumer out,Matrix4f[] bones,int side,Model model,boolean painted,LuzesNaves.Quadro ambiente){
             var m=new Matrix4f();
             for(int b=0;b<N+4;b++){
                 int slot=slot(b);if(parts[slot]!=model.id)continue;
@@ -395,9 +400,10 @@ public final class VagaLumeCliente {
                     float ax=m.m00()*nx+m.m10()*ny+m.m20()*nz,ay=m.m01()*nx+m.m11()*ny+m.m21()*nz,az=m.m02()*nx+m.m12()*ny+m.m22()*nz;
                     float len=1f/(float)Math.sqrt(ax*ax+ay*ay+az*az+1e-12f);
                     int color=(side==2?0xbd000000:0xff000000)|(rgb&0xffffff);
+                    int luz=ambiente.face(side,b,j/24);
                     for(int v=j+4;v<j+24;v+=5){
                         float px=data[v],py=data[v+1],pz=data[v+2];
-                        out.addVertex(m.m00()*px+m.m10()*py+m.m20()*pz+m.m30(),m.m01()*px+m.m11()*py+m.m21()*pz+m.m31(),m.m02()*px+m.m12()*py+m.m22()*pz+m.m32(),color,data[v+3],data[v+4],OverlayTexture.NO_OVERLAY,LightCoordsUtil.FULL_BRIGHT,ax*len,ay*len,az*len);
+                        out.addVertex(m.m00()*px+m.m10()*py+m.m20()*pz+m.m30(),m.m01()*px+m.m11()*py+m.m21()*pz+m.m31(),m.m02()*px+m.m12()*py+m.m22()*pz+m.m32(),color,data[v+3],data[v+4],OverlayTexture.NO_OVERLAY,luz,ax*len,ay*len,az*len);
                     }
                 }
             }

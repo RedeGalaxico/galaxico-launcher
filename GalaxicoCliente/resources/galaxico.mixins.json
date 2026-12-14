@@ -25,6 +25,7 @@
     "ParallaxCameraMixin",
     "PartDefinitionAccessor",
     "PilotoMixin",
+    "IluminacaoNavesMixin",
     "RecarregarMixin",
     "TransicaoMixin",
     "ArcoEsquerdoMixin",
