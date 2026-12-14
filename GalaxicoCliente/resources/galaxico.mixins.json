@@ -1,0 +1,39 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "br.com.galaxico.cliente.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "ArmorLayerMixin",
+    "AvatarRendererMixin",
+    "BloqueioMixin",
+    "AvatarStateMixin",
+    "CubeDefinitionAccessor",
+    "CubeDeformationAccessor",
+    "CubeListBuilderAccessor",
+    "DobraMixin",
+    "HumanoidModelMixin",
+    "HumanoidStateMixin",
+    "ItemLayerAccessor",
+    "ItemResolverMixin",
+    "ItemStateAccessor",
+    "LivingRendererMixin",
+    "MaoDoItemMixin",
+    "MaosMixin",
+    "PainelMixin",
+    "CabineMixin",
+    "ParallaxCameraMixin",
+    "PartDefinitionAccessor",
+    "PilotoMixin",
+    "RecarregarMixin",
+    "TransicaoMixin",
+    "ArcoEsquerdoMixin",
+    "LinhaMixin",
+    "LunetaMixin",
+    "TextoMarcadorMixin",
+    "MarcadorMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

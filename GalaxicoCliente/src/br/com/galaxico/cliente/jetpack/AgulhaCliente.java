@@ -1,0 +1,392 @@
+package br.com.galaxico.cliente.jetpack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.*;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.level.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.LightCoordsUtil;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.joml.Quaternionf;
+import java.io.*;
+import java.util.*;
+
+public final class AgulhaCliente {
+    static final Identifier WHITE=id("textures/jetpacks/branco.png");
+    static Identifier id(String s){return Identifier.fromNamespaceAndPath("galaxico",s);}
+    static final int N=35;
+    static final Matrix4f[][] GEAR=new Matrix4f[61][N];
+    static final Vector3f[] ORIGIN=new Vector3f[N];
+    static final Model[] models=new Model[5];
+    static final Map<UUID,Hull> fleet=new LinkedHashMap<>();
+    static final int BYTES=16+6*13+90;
+    static Object world;
+    static boolean sent,ready;
+    static long last,start;
+    static record Hello() implements CustomPacketPayload {
+        static final Type<Hello> TYPE=new Type<>(Identifier.fromNamespaceAndPath("galaxiconaves","agulha_ola4"));
+        static final StreamCodec<FriendlyByteBuf,Hello> CODEC=new StreamCodec<>(){
+            public Hello decode(FriendlyByteBuf b){b.readByte();return new Hello();}
+            public void encode(FriendlyByteBuf b,Hello h){b.writeByte(4);}
+        };
+        public Type<Hello> type(){return TYPE;}
+    }
+    static record Packet(byte[] data) implements CustomPacketPayload {
+        static final Type<Packet> TYPE=new Type<>(Identifier.fromNamespaceAndPath("galaxiconaves","agulha_v4"));
+        static final StreamCodec<FriendlyByteBuf,Packet> CODEC=new StreamCodec<>(){
+            public Packet decode(FriendlyByteBuf b){if(b.readableBytes()>8+BYTES*128)throw new IllegalArgumentException();byte[] data=new byte[b.readableBytes()];b.readBytes(data);return new Packet(data);}
+            public void encode(FriendlyByteBuf b,Packet p){b.writeBytes(p.data);}
+        };
+        public Type<Packet> type(){return TYPE;}
+    }
+    static DataInputStream input(String file){
+        return new DataInputStream(new BufferedInputStream(Objects.requireNonNull(AgulhaCliente.class.getResourceAsStream("/assets/galaxico/"+file)),65536));
+    }
+    static void load(){
+        if(ready)return;
+        try(var d=input("agulha-rig.bin")){
+            var a=new float[16];
+            for(int i=0;i<61;i++)for(int j=0;j<N;j++){
+                for(int k=0;k<16;k++)a[k]=d.readFloat();
+                GEAR[i][j]=new Matrix4f().set(a);
+            }
+            for(int j=0;j<N;j++)ORIGIN[j]=new Vector3f(d.readFloat(),d.readFloat(),d.readFloat());
+            for(int i=0;i<5;i++)models[i]=new Model(i);
+            ready=true;
+        }catch(IOException ex){throw new UncheckedIOException(ex);}
+    }
+    public static void register(){
+        VagaLumeCliente.register();
+        PayloadTypeRegistry.serverboundPlay().register(Hello.TYPE,Hello.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(Packet.TYPE,Packet.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(Packet.TYPE,(p,ctx)->receive(p.data));
+        ClientPlayConnectionEvents.DISCONNECT.register((h,c)->c.execute(()->{
+            sent=false;last=0;epoch=0;cursor=0;
+            fleet.clear();world=null;
+        }));
+        ClientTickEvents.END_CLIENT_TICK.register(mc->{
+            if(world!=mc.level){fleet.clear();world=mc.level;last=0;}
+            if(!sent&&mc.player!=null&&ClientPlayNetworking.canSend(Hello.TYPE)){
+                load();sent=true;start=System.nanoTime();ClientPlayNetworking.send(new Hello());
+            }
+        });
+        LevelRenderEvents.COLLECT_SUBMITS.register(AgulhaCliente::render);
+    }
+
+    static final float RAD=(float)Math.PI/180;
+    static long epoch;
+    static double cursor;
+    record Pose(long tick,double x,double y,double z,Quaternionf q,int phase,float time,float speed,float tilt,boolean turbo,int pilot,float velocity,float turn,float climb,float lift,float gas,float brake,float reverse,float suspension){
+        Pose mix(Pose b,float a){
+            return new Pose(tick,x+(b.x-x)*a,y+(b.y-y)*a,z+(b.z-z)*a,new Quaternionf(q).slerp(b.q,a).normalize(),
+                b.phase,phase==b.phase?lerp(time,b.time,a):b.time,lerp(speed,b.speed,a),lerp(tilt,b.tilt,a),b.turbo,b.pilot,
+                lerp(velocity,b.velocity,a),lerp(turn,b.turn,a),lerp(climb,b.climb,a),lerp(lift,b.lift,a),lerp(gas,b.gas,a),lerp(brake,b.brake,a),lerp(reverse,b.reverse,a),lerp(suspension,b.suspension,a));
+        }
+    }
+    static float lerp(float a,float b,float t){return a+(b-a)*t;}
+    static float sat(float x){return Math.clamp(x,-1,1);}
+    static void receive(byte[] data){
+        if(!sent||data.length<8||(data.length-8)%BYTES!=0)return;
+        try(var d=new DataInputStream(new ByteArrayInputStream(data))){
+            long now=System.nanoTime(),tick=d.readLong();
+            long origin=now-tick*50000000L;
+            if(last==0||now-last>400000000L||Math.abs(origin-epoch)>180000000L){epoch=origin;cursor=tick-2;}
+            // Absorve atrasos de entrega sem reiniciar o movimento a cada pacote.
+            else epoch+=Math.clamp((origin-epoch)/52,-165000L,165000L);
+            while(d.available()>0){
+                UUID key=new UUID(d.readLong(),d.readLong());
+                Hull ship=fleet.computeIfAbsent(key,k->new Hull());
+                for(int i=0;i<6;i++){
+                    int v=d.readUnsignedByte();if(v>=5){fleet.clear();return;}
+                    ship.parts[i]=v;
+                    for(int k=0;k<3;k++)ship.paint[i][k]=d.readInt();
+                }
+                ship.id=ship.parts[1];
+                Pose pose=new Pose(tick,d.readDouble(),d.readDouble(),d.readDouble(),new Quaternionf(d.readFloat(),d.readFloat(),d.readFloat(),d.readFloat()).normalize(),
+                    d.readUnsignedByte(),d.readFloat(),d.readFloat(),d.readFloat(),d.readBoolean(),d.readInt(),
+                    d.readFloat(),d.readFloat(),d.readFloat(),d.readFloat(),d.readFloat(),d.readFloat(),d.readFloat(),d.readFloat());
+                ship.accept(pose);
+            }
+            fleet.values().removeIf(h->h.latest==null||h.latest.tick!=tick);
+            if(last==0)System.out.println("Agulha • modelos visíveis="+fleet.size());
+            last=now;
+        }catch(IOException e){throw new UncheckedIOException(e);}
+    }
+    static boolean live(){return sent&&last!=0&&System.nanoTime()-last<5000000000L;}
+    static Hull find(int id){
+        if(live()&&id>=0)for(Hull h:fleet.values())if(h.latest!=null&&h.latest.pilot==id)return h;
+        return null;
+    }
+    public static boolean pilotando(int id){return find(id)!=null||VagaLumeCliente.pilotando(id);}
+    public static boolean local(){var p=Minecraft.getInstance().player;return p!=null&&p.isPassenger()&&pilotando(p.getId());}
+    static void render(LevelRenderContext ctx){
+        if(!live())return;
+        long now=System.nanoTime();
+        cursor=Math.max(cursor,(now-epoch)/50000000.0-2.15);
+        var mc=Minecraft.getInstance();
+        Hull localHull=local()?find(mc.player.getId()):null;
+        for(Hull h:fleet.values())if(h.latest!=null){
+            // Mesmo instante da câmera para quem pilota, histórico mais longo à distância.
+            boolean own=h==localHull;
+            var quadro=own?Cabine.quadro(h):null;
+            double time=quadro!=null?quadro.tempo():own?Cabine.tempo(h.latest.tick,last,now):cursor;
+            h.sample(time,now);
+            h.draw(ctx,now,own,time);
+        }
+    }
+    static final class Model {
+        final int id;final Identifier texture,gray;
+        final float[][][] skin=new float[3][N+2][];
+        final JatoModelo.Fogo flame=new JatoModelo.Fogo();
+        Model(int i)throws IOException{
+            id=i;gray=id("textures/agulhas/paint"+i+".png");texture=id("textures/agulhas/"+i+".png");
+            try(var data=input("agulha"+id+".bin")){
+                for(float[][] side:skin)for(int b=0;b<N+2;b++){
+                    int size=data.readInt();float[] buf=side[b]=new float[size];
+                    for(int k=0;k<size;k++)buf[k]=data.readFloat();
+                }
+            }
+            Instrumentos.ajustar(id,skin);
+            int[][] palette={{0xfffadb,0xffc479,0x28edff,0x0873ab},{0xf6ffff,0x8effed,0x12cdde,0x025eae},{0xfff7bf,0xffb323,0xff5515,0xc0200a},{0xfff2ff,0xe798ff,0x9f43ff,0x4410ac},{0xf8fdff,0xadfaff,0x278aff,0x213be1}};
+            flame.cores=new int[4][3];
+            for(int j=0;j<4;j++){int c=palette[id][j];flame.cores[j]=new int[]{c>>16,c>>8&255,c&255};}
+            flame.raio=new float[]{.86f,.95f,1,.78f,.9f}[id];
+            flame.capa=id==2?.95f:.52f;flame.halo=.52f;
+            flame.comp=new float[]{28,30,34,31,36}[id];flame.vel=id==2?1.35f:1;
+            flame.rasga=id==2?.82f:.26f;flame.losangos=id==0?3:id==3?2:0;
+            flame.aneis=id==4?4:id==1?1:0;flame.helice=id==1?2:id==3?1:0;
+        }
+    }
+    static final class Hull {
+        // Slots on the wire: chassis, cockpit, fins, regulator, port and starboard.
+        static int slot(int b){
+            return switch(b){
+                case 2,16,35,36 -> 1;
+                case 3,8,12 -> 2;
+                case 4 -> 3;
+                case 5,6,7,17,18,19 -> 4;
+                case 9,10,11,20,21,22 -> 5;
+                default -> 0;
+            };
+        }
+        int id;
+        final int[] parts=new int[6];
+        final int[][] paint=new int[6][3];
+        Instrumentos.Leitura instrumentos;
+        Pose latest,cur;final Pose[] hist=new Pose[8];long clock,frame;
+        float prevSpeed,prevLift,boost,surge,load,lean,stick,pitch,throttle,flap,contra;
+        float gear;
+        final ImpulsoVisual impulso=new ImpulsoVisual(true);
+        boolean planted;
+        void accept(Pose p){
+            if(latest==null||System.nanoTime()-last>400000000L||p.tick-latest.tick>7||p.tick<=latest.tick||Math.abs(p.x-latest.x)+Math.abs(p.y-latest.y)+Math.abs(p.z-latest.z)>12){
+                Arrays.fill(hist,null);cur=p;prevSpeed=p.velocity;prevLift=p.lift;
+                gear=p.phase==2?1:0;planted=p.phase==0;clock=0;
+            }
+            hist[(int)p.tick&7]=latest=p;
+        }
+        Pose pose(double at){
+            double t=Math.min(at,latest.tick);
+            long index=(long)Math.floor(t);
+            var a=hist[(int)index&7];var b=hist[(int)(index+1)&7];
+            return a!=null&&a.tick==index&&b!=null&&b.tick==index+1?a.mix(b,(float)(t-index)):latest;
+        }
+        void sample(double at,long now){
+            cur=pose(at);
+            float dt=clock==0?.05f:Math.clamp((now-clock)*1e-9f,.0001f,.1f);clock=now;
+            float response=1-(float)Math.exp(-dt*10);
+            float acc=sat((cur.velocity-prevSpeed)/(dt*10));prevSpeed=cur.velocity;
+            float vert=sat((cur.lift-prevLift)/(dt*28));prevLift=cur.lift;
+            boost+=((cur.turbo?1:0)-boost)*response;
+            surge+=(-acc-surge)*response;load+=(vert-load)*response;
+            lean+=(sat(cur.turn/60)*Math.clamp(Math.abs(cur.velocity)/17,.2f,1)-lean)*response;
+            stick+=(sat(cur.turn/64)-stick)*response;
+            pitch+=(sat(cur.climb/53+cur.lift*.055f)-pitch)*response;
+            throttle+=(sat(cur.gas*.78f+boost*.22f-cur.brake*.84f-.16f*cur.reverse)-throttle)*response;
+            float braking=Math.max(cur.brake,cur.reverse*.48f);
+            flap+=(Math.max(braking*(cur.velocity>1?1:.38f),surge*.68f)-flap)*response;
+            impulso.amostra(dt,cur.phase,cur.time,cur.speed>=0,cur.velocity,cur.lift,cur.gas,boost,cur.brake,cur.reverse);
+            contra=impulso.frente;
+        }
+        // Pivôs originais de cada perna, em unidades do modelo. O eixo superior
+        // acompanha o casco. O olhal inferior acompanha a sapata nivelada.
+        static void suspension(Matrix4f root,Matrix4f[] bones,float travel){
+            for(int arm=23;arm<=31;arm+=4){
+                var top=ORIGIN[arm];var shoe=ORIGIN[arm+3];
+                double rest=top.y-shoe.y;
+                double run=Math.copySign(Math.sqrt(Math.max(0,rest*rest-5.4*5.4)),arm==23?1:-1);
+                double height=5.4+travel;
+                float shortBy=(float)(rest-Math.hypot(run,height));
+                float angle=(float)Math.atan2(run,height);
+                var axis=new Matrix4f(root).translate(top).rotateX(angle);
+                for(int k=0;k<3;k++)
+                    bones[arm+k]=new Matrix4f(axis).translate(-top.x,-top.y+shortBy*.5f*k,-top.z);
+                bones[arm+3]=new Matrix4f(root).translate(top.x-shoe.x,1.1f-travel-shoe.y,top.z-(float)run-shoe.z);
+            }
+        }
+        void draw(LevelRenderContext ctx,long now,boolean own,double sampledTick){
+            var cam=ctx.levelState().cameraRenderState.pos;
+            float x=(float)(cur.x-cam.x),y=(float)(cur.y-cam.y),z=(float)(cur.z-cam.z);
+            if(own){
+                // Inverso de Rig.riderSeat no mesmo instante da câmera.
+                var mc=Minecraft.getInstance();
+                var quadro=Cabine.quadro(this);
+                var p=quadro!=null?quadro.pes():mc.player.getPosition(mc.getDeltaTracker().getGameTimeDeltaPartialTick(true));
+                final float scale=1.95f,center=Cabine.CENTRO,hip=(1.501f-.75f)*.9375f;
+                var seat=cur.q.transform(new Vector3f(0,(.525f-1)*scale+center-hip,-.21875f*scale));
+                x=(float)(p.x-cam.x)-seat.x;
+                y=(float)(p.y-cam.y)-seat.y-scale+center;
+                z=(float)(p.z-cam.z)-seat.z;
+            }
+            float dist=x*x+y*y+z*z;if(dist>208*208)return;
+            if(dist>12*12){
+                var axis=Minecraft.getInstance().gameRenderer.mainCamera().forwardVector();
+                if(axis.x()*x+axis.y()*y+axis.z()*z < -12)return;
+            }
+            float dt=frame==0?.05f:Math.clamp((now-frame)*1e-9f,0,.1f);frame=now;
+            float time=(now-start)*1e-9f;
+            float goal=cur.phase==2||cur.phase==1&&cur.time>1.35f?1:0;
+            gear+=Math.clamp(goal-gear,-dt*.95f,dt*.95f);
+            boolean onFloor=latest.phase==0;
+            if(onFloor)gear=0;else planted=false;
+            var q=onFloor?latest.q:cur.q;
+            var root=new Matrix4f().translation(x,y+1.95f,z).rotate(q).scale(1.95f/16).translate(0,-16,0);
+            int base=Math.min(59,(int)(gear*60));float fraction=gear*60-base;
+            Matrix4f[] bones=new Matrix4f[N+2];
+            for(int b=0;b<N;b++)bones[b]=root.mul(GEAR[base][b].lerp(GEAR[base+1][b],fraction,new Matrix4f()),new Matrix4f());
+            if(gear==0){
+                // Terrain.ground reserva 0,015 bloco. A sola fica 0,002 acima do piso.
+                // Medir no referencial desenhado, inclusive ao interpolar o passageiro.
+                double floor=latest.y-latest.suspension-.015;
+                double delta=onFloor?cam.y+y-floor-.002:
+                    cur.phase==1?.013*Math.clamp(1-4*cur.time,0,1):0;
+                // O servidor pode detectar o pouso antes do último quadro de
+                // descida do passageiro. Só alongar para o retorno após o toque.
+                if(onFloor&&!planted){
+                    if(delta<=.015)planted=true;
+                    else delta=.013;
+                }
+                suspension(root,bones,(float)(Math.clamp(delta,-.26,.19)*16/1.95));
+            }
+            float tilt=cur.tilt*RAD;
+            for(int b:new int[]{5,9}){
+                Vector3f o=ORIGIN[b];var v=new Matrix4f(root).translate(o).rotateX(tilt).translate(-o.x,-o.y,-o.z);
+                bones[b]=bones[b+3]=v;
+                int brake=b==5?17:20;var p=ORIGIN[brake];
+                float opening=Math.clamp(flap+.22f*Math.max(0,(b==5?-1:1)*stick),0,1);
+                bones[brake]=new Matrix4f(v).translate(p).rotateX(-.48f*opening).translate(-p.x,-p.y,-p.z);
+                var rotor=ORIGIN[b+1];
+                bones[b+1]=new Matrix4f(v).translate(rotor).rotateZ((b==5?-1:1)*impulso.giro(parts[slot(b)])).translate(-rotor.x,-rotor.y,-rotor.z);
+            }
+            if(latest.pilot>=0){
+                var actor=new Piloto(this,root,bones);actor.submit(ctx,root,this);
+            }else bones[35]=bones[36]=root;
+            var queue=ctx.submitNodeCollector();var stack=ctx.poseStack();
+            int sources=0,dyed=0;
+            for(int i=0;i<6;i++){
+                int bit=1<<parts[i];sources|=bit;
+                for(int rgb:paint[i])if(rgb!=-1)dyed|=bit;
+            }
+            for(Model model:models){
+                int bit=1<<model.id;
+                if((sources&bit)==0)continue;
+                submit(ctx,bones,model,false);
+                if((dyed&bit)!=0)submit(ctx,bones,model,true);
+            }
+            if(own){
+                // Um tick da simulação dura 50 ms. A velocidade vertical já vem sem
+                // a oscilação decorativa e a suspensão não entra na leitura.
+                var a=hist[(int)(latest.tick-1)&7];
+                double v=a!=null&&a.tick==latest.tick-1
+                        ?Math.hypot(latest.x-a.x,latest.z-a.z)*20
+                        :Math.abs(latest.velocity)*Math.hypot(q.transform(new Vector3f(0,0,-1)).x,q.transform(new Vector3f(0,0,-1)).z);
+                instrumentos=Instrumentos.ler(q,latest.phase,v,latest.lift,latest.velocity,instrumentos==null?0:instrumentos.rumo());
+                Instrumentos.desenhar(ctx,root,instrumentos,false,id,0);
+            }
+            final float drive=impulso.cauda,reverse=impulso.frente;
+            if(Math.max(drive,reverse)<.003f)return;
+            final float steer=stick,deflect=pitch,turbo=boost;
+            final int lod=dist<38*38?1:dist<72*72?2:3;
+            for(int b:new int[]{5,9}){
+                final int id=parts[slot(b)],lado=b==5?-1:1;
+                // Geometria da boca de cada Agulha. A hélice tem pivô recuado.
+                final float inletZ=switch(id){case 0->-27.38f;case 1->-30.65f;case 2->-29.08f;case 3->-29.52f;default->-31.2f;};
+                final int perfil=switch(id){case 0->0;case 1->2;case 2->3;case 3->4;default->7;};
+                if(id==2){
+                    queue.order(3).submitCustomGeometry(stack,RenderTypes.eyes(WHITE),(pose,out)->{
+                        Matrix4f m=pose.pose().mul(bones[b],new Matrix4f());
+                        if(reverse>.003f){
+                            var o=ORIGIN[b+1];
+                            for(int k=-1;k<=1;k+=2)
+                                fogo(out,m,id,o.x+k*1.059f,o.y+.126f,inletZ,.175f*k,.035f,-1,reverse,2.6f,.32f,time,lod,b*10+k);
+                        }else{
+                            var o=ORIGIN[b+2];
+                            fogo(out,m,id,o.x,o.y,o.z,-steer*.08f,-deflect*.07f,1,drive,5.85f,(1+.13f*turbo)*(1+.12f*lado*steer),time,lod,b*10);
+                        }
+                    });
+                }
+                queue.order(4).submitCustomGeometry(stack,RenderTypes.entityTranslucent(WHITE),(pose,out)->{
+                    boolean re=reverse>.003f;
+                    Vector3f o=ORIGIN[re?b+1:b+2];
+                    var frameJet=pose.pose().mul(bones[b],new Matrix4f()).translate(o.x,o.y,re?inletZ:o.z);
+                    float radius=switch(id){case 0->.90f;case 1->.76f;case 2->.71f;case 3->.79f;default->.92f;};
+                    frameJet.scale(radius,radius,re?1.08f:1.06f);
+                    var fx=new RastroPlanetario(out,frameJet,perfil,lado,time,re?reverse:drive,re?0:turbo,re?0:steer,re?0:deflect,lod);
+                    if(id==4)fx.farol(re);
+                    else if(re)fx.reverso(perfil,lado);
+                    else fx.desenhar(perfil);
+                });
+            }
+        }
+        static void fogo(VertexConsumer out,Matrix4f m,int id,float x,float y,float z,float dx,float dy,int dz,
+                         float strength,float diam,float comp,float time,int lod,int seed){
+            if(strength<=.003f)return;
+            // Desfazer apenas o comprimento mínimo embutido no efeito dos jetpacks.
+            // A curva da nave governa a extensão, inclusive nos primeiros quadros.
+            float luz=.09f+.91f*strength;
+            float jetpack=.13f+.87f*(float)Math.pow(luz,.85);
+            float largura=diam*ImpulsoVisual.largura(strength);
+            var jets=new FogoJato(out,models[id].flame,luz,0,time,lod);
+            var centre=m.transformPosition(new Vector3f(x,y,z));
+            var right=m.transformDirection(new Vector3f(dz,0,0));
+            var aft=m.transformDirection(new Vector3f(dx,dy,dz));
+            var up=m.transformDirection(new Vector3f(0,1,0));
+            jets.desenhar(new FogoJato.Bico(centre,right,aft,up,new Vector3f(),largura,largura,id==3?10:12,comp*strength/jetpack,seed));
+        }
+        void submit(LevelRenderContext ctx,Matrix4f[] bones,Model model,boolean painted){
+            var queue=ctx.submitNodeCollector();var stack=ctx.poseStack();
+            var texture=painted?model.gray:model.texture;
+            queue.submitCustomGeometry(stack,RenderTypes.entityCutout(texture),(pose,out)->geometry(pose.pose(),out,bones,0,model,painted));
+            queue.order(1).submitCustomGeometry(stack,RenderTypes.eyes(texture),(pose,out)->geometry(pose.pose(),out,bones,1,model,painted));
+            queue.order(2).submitCustomGeometry(stack,RenderTypes.entityTranslucent(texture),(pose,out)->geometry(pose.pose(),out,bones,2,model,painted));
+        }
+        void geometry(Matrix4f pose,VertexConsumer out,Matrix4f[] bones,int side,Model model,boolean painted){
+            var m=new Matrix4f();
+            for(int b=0;b<N+2;b++){
+                int slot=slot(b);if(parts[slot]!=model.id)continue;
+                var data=model.skin[side][b];if(data.length==0)continue;
+                pose.mul(bones[b],m);
+                for(int j=0;j<data.length;j+=24){
+                    int ch=(int)data[j+3];
+                    int rgb=ch<0?-1:paint[slot][ch];
+                    if(painted!=(rgb!=-1))continue;
+                    float nx=data[j],ny=data[j+1],nz=data[j+2];
+                    float ax=m.m00()*nx+m.m10()*ny+m.m20()*nz,ay=m.m01()*nx+m.m11()*ny+m.m21()*nz,az=m.m02()*nx+m.m12()*ny+m.m22()*nz;
+                    float len=1f/(float)Math.sqrt(ax*ax+ay*ay+az*az+1e-12f);
+                    int color=(side==2?0xbd000000:0xff000000)|(rgb&0xffffff);
+                    for(int v=j+4;v<j+24;v+=5){
+                        float px=data[v],py=data[v+1],pz=data[v+2];
+                        out.addVertex(m.m00()*px+m.m10()*py+m.m20()*pz+m.m30(),m.m01()*px+m.m11()*py+m.m21()*pz+m.m31(),m.m02()*px+m.m12()*py+m.m22()*pz+m.m32(),color,data[v+3],data[v+4],OverlayTexture.NO_OVERLAY,LightCoordsUtil.FULL_BRIGHT,ax*len,ay*len,az*len);
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,12 @@
+{
+  "key.category.galaxico.jetpack": "Galáxico · Jetpack",
+  "key.category.galaxico.visual": "Galáxico · Visual",
+  "key.galaxico.jetpack_motor": "Ligar ou desligar o motor",
+  "key.galaxico.jetpack_hover": "Alternar o modo Pairar",
+  "key.galaxico.animacoes": "Ligar ou desligar animações do corpo",
+  "key.galaxico.primeira_pessoa": "Ligar ou desligar mãos animadas",
+  "galaxico.opcao.animacoes.sim": "Animações do corpo ligadas",
+  "galaxico.opcao.animacoes.nao": "Animações do corpo desligadas",
+  "galaxico.opcao.primeira_pessoa.sim": "Mãos animadas ligadas",
+  "galaxico.opcao.primeira_pessoa.nao": "Mãos animadas desligadas"
+}

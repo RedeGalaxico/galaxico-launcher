@@ -1,0 +1,12 @@
+{
+  "key.category.galaxico.jetpack": "Galáxico · Jetpack",
+  "key.category.galaxico.visual": "Galáxico · Visuals",
+  "key.galaxico.jetpack_motor": "Toggle jetpack motor",
+  "key.galaxico.jetpack_hover": "Toggle hover mode",
+  "key.galaxico.animacoes": "Toggle body animations",
+  "key.galaxico.primeira_pessoa": "Toggle animated hands",
+  "galaxico.opcao.animacoes.sim": "Body animations on",
+  "galaxico.opcao.animacoes.nao": "Body animations off",
+  "galaxico.opcao.primeira_pessoa.sim": "Animated hands on",
+  "galaxico.opcao.primeira_pessoa.nao": "Animated hands off"
+}
