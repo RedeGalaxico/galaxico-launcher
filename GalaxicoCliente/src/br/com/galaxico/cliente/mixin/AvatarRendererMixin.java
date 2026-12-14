@@ -29,6 +29,7 @@ abstract class AvatarRendererMixin extends LivingEntityRenderer<Avatar, AvatarRe
 
     @Inject(method = "<init>", at = @At("RETURN"))
     private void galaxico$addJetpack(EntityRendererProvider.Context context, boolean slim, CallbackInfo ci) {
+        br.com.galaxico.cliente.jetpack.Ocupante.iniciar(context.getEquipmentRenderer());
         addLayer(new JetpackLayer(this));
     }
 

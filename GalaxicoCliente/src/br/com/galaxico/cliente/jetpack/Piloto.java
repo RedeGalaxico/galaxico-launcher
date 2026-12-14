@@ -7,7 +7,6 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.util.LightCoordsUtil;
-import net.minecraft.world.entity.player.PlayerModelType;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Quaternionf;
@@ -74,7 +73,6 @@ final class Piloto {
         if(!(mc.level.getEntity(id) instanceof AbstractClientPlayer player))return;
         boolean first=player==mc.player&&mc.options.getCameraType().isFirstPerson();
         int luz=LuzesNaves.ocupante(root,ctx.levelState().cameraRenderState.pos,body.transformPosition(new Vector3f()));
-        var skin=player.getSkin();boolean slim=skin.model()==PlayerModelType.SLIM;
         // Topos dos comandos, com seletor de tração à esquerda e compensador à direita.
         var mode=RenderTypes.entityCutout(WHITE);
         int light=switch(h.id){case 2->0xffff9a2b;case 3->0xffda98ff;case 4->0xff83c8ff;default->0xff43fcf5;};
@@ -95,28 +93,7 @@ final class Piloto {
                 d.block(grip,i==0?-.25f:.25f,1.705f,0,.17f,.092f,.36f,0xff181a22);
             }
         });
-        ctx.submitNodeCollector().submitCustomGeometry(ctx.poseStack(),RenderTypes.entityCutout(skin.body().texturePath()),(pose,out)->{
-            var draw=new Skin(pose.pose().mul(root,new Matrix4f()),out,luz);
-            for(int layer=0;layer<2;layer++){
-                float e=.07f*layer;
-                if(!first){
-                    draw.box(head,3.88f+.29f*layer,3.88f+.29f*layer,3.88f+.29f*layer,32*layer,0,8,8,8,0,8);
-                    draw.box(body,3.95f+e,5.66f+e,1.95f+e,16,16+16*layer,8,12,4,0,12);
-                }
-                for(int i=0;i<2;i++){
-                    int u=i==0?32+16*layer:40,v=i==0?48:16+16*layer;
-                    var a=arms[i];var leg=legs[i];int w=slim?3:4;
-                    float width=(slim?1.42f:1.74f)+e;
-                    draw.box(a.upper,width,a.a+.19f+e,1.76f+e,u,v,w,12,4,0,6);
-                    draw.box(a.lower,width,a.b+.13f+e,1.74f+e,u,v,w,12,4,6,5);
-                    var palm=new Matrix4f(a.lower).translate(0,-a.b*.5f,0);
-                    draw.box(palm,width+.04f,1.17f+e,1.76f+e,u,v,w,12,4,9,3);
-                    u=i==0?16-16*layer:0;v=i==0?48:16+16*layer;
-                    draw.box(leg.upper,1.91f+e,leg.a+.14f+e,1.88f+e,u,v,4,12,4,0,6);
-                    draw.box(leg.lower,1.91f+e,leg.b+.21f+e,1.85f+e,u,v,4,12,4,6,6);
-                }
-            }
-        });
+        Ocupante.desenhar(ctx,root,player,first,luz,body,head,arms,legs);
     }
     static final class Skin {
         final Matrix4f root,m=new Matrix4f();final VertexConsumer out;

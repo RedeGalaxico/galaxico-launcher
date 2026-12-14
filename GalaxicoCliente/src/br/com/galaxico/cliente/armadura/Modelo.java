@@ -160,6 +160,11 @@ public final class Modelo {
      * juntas: cotovelo, joelho e tornozelo (D/E) em radianos (valor de xRot); pano: 4 valores por tecido (x, y, z, estufa).
      */
     public Matrix4f[] matrizes(int peca, Matrix4f[] partes, float[] juntas, float[] pano, float tempo) {
+        return matrizes(peca, partes, juntas, pano, tempo, null);
+    }
+
+    /** No assento a dobra também tem rotação lateral e comprimentos próprios. */
+    public Matrix4f[] matrizes(int peca, Matrix4f[] partes, float[] juntas, float[] pano, float tempo, Matrix4f[] articulacoes) {
         var saida = new Matrix4f[ossos.length];
         for (int i = 0; i < ossos.length; i++) {
             var osso = ossos[i];
@@ -170,7 +175,8 @@ public final class Modelo {
             float rx = 0, ry = 0, rz = 0, sx = 1, sy = 1;
             if (osso.junta != Junta.NENHUMA) {
                 int j = osso.junta.ordinal() - 1;
-                rx = j < 6 ? juntas[j] : juntas[j - 6] / 2;
+                if (articulacoes != null) base = articulacoes[j];
+                else rx = j < 6 ? juntas[j] : juntas[j - 6] / 2;
             }
             if (t >= 0 && pano != null) {
                 rx += pano[t * 4];

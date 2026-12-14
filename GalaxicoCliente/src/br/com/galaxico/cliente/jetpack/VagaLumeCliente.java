@@ -279,12 +279,12 @@ public final class VagaLumeCliente {
                 bones[b-2]=joint(root,b-2,tilt,0,0);
                 bones[b-1]=joint(bones[b-2],b-1,.21f*pitch+.32f*stick*s-.32f*opening,0,0);
             }
-            if(latest.pilot>=0)new PilotoVaga(this,root,bones,false).submit(ctx,root,this,latest.pilot);
+            if(latest.pilot>=0)new PilotoVaga(this,root,bones,false,latest.pilot).submit(ctx,root,this,latest.pilot);
             for(int i=0;i<2;i++){
                 int id=i==0?pass1:pass2;
                 if(id<0)continue;
                 var seatRoot=new Matrix4f(root).translate(i==0?-3.9f:3.9f,0,9);
-                new PilotoVaga(this,seatRoot,bones,true).submit(ctx,seatRoot,this,id);
+                new PilotoVaga(this,seatRoot,bones,true,id).submit(ctx,seatRoot,this,id);
             }
             var queue=ctx.submitNodeCollector();var stack=ctx.poseStack();
             int sources=0,dyed=0;
