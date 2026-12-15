@@ -21,6 +21,13 @@ abstract class ReentradaMixin {
         Identifier.fromNamespaceAndPath("galaxico_atmosferas","bruma3"),
         Identifier.fromNamespaceAndPath("galaxico_atmosferas","bruma6")
     };
+    // Não modifique as preferências salvas nem as nuvens de outros servidores.
+    @Redirect(method="extractOptions",at=@At(value="INVOKE",target="Lnet/minecraft/client/Options;getCloudStatus()Lnet/minecraft/client/CloudStatus;"))
+    private net.minecraft.client.CloudStatus galaxico$nuvens(net.minecraft.client.Options opcoes){
+        if(minecraft.level!=null&&br.com.galaxico.atmosferas.Planeta.resolver(minecraft.level.dimension().identifier())!=null)
+            return net.minecraft.client.CloudStatus.OFF;
+        return opcoes.getCloudStatus();
+    }
     // Só a cena 3D. O painel de voo, os menus e a mira permanecem legíveis.
     @Inject(method="renderLevel",at=@At("RETURN"))
     private void galaxico$entrada(CallbackInfo ci){

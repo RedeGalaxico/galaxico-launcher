@@ -6,6 +6,9 @@ import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(SkyRenderState.class)
 abstract class EstadoMixin implements Estado {
+    @Unique private Nuvens.Clima galaxico$nuvens;
+    public Nuvens.Clima galaxico$clima(){return galaxico$nuvens;}
+    public void galaxico$clima(Nuvens.Clima clima){galaxico$nuvens=clima;}
     @Unique private float galaxico$segundos;
     public float galaxico$tempo(){return galaxico$segundos;}
     public void galaxico$tempo(float tempo){galaxico$segundos=tempo;}
