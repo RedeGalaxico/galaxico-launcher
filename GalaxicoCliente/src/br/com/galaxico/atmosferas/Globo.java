@@ -6,6 +6,11 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.BindGroupLayouts;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import br.com.galaxico.atmosferas.mixin.PipelineMixin;
 import net.minecraft.client.renderer.texture.*;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
@@ -14,6 +19,18 @@ import org.joml.Vector4f;
 
 public final class Globo implements AutoCloseable {
     private static final int LONG=80,LAT=40,FACES=LONG*LAT,BANDAS=5;
+    private static RenderPipeline solido;
+    public static void inicializar(){
+        solido=PipelineMixin.galaxico$registrar(RenderPipeline.builder()
+            .withLocation(Identifier.fromNamespaceAndPath("galaxico","pipeline/esfera"))
+            .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+            .withVertexShader("core/position_tex").withFragmentShader("core/position_tex")
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+            .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+            .withVertexBinding(0,DefaultVertexFormat.POSITION_TEX)
+            .withPrimitiveTopology(PrimitiveTopology.QUADS).withCull(true).build());
+    }
     private final TextureAtlas atlas;
     private final GpuBuffer vertices;
     private final Vector3f cor;
@@ -77,10 +94,15 @@ public final class Globo implements AutoCloseable {
         pass.setUniform("Sampler0",atlas.getTextureView(),atlas.getSampler());
         pass.setVertexBuffer(0,vertices.slice());
         pass.setIndexBuffer(indices.getBuffer(6*FACES),indices.type());
-        if(vista.mundo()==Planeta.FERRUM){
-            anel(pass,esfera,vista);
-        }
+        // Standard alpha masks the stars and nebula under the globe.
+        pass.setPipeline(RenderSystem.getCompiledPipeline(solido));
+        RenderSystem.bindDefaultUniforms(pass);
+        pass.setUniform("Sampler0",atlas.getTextureView(),atlas.getSampler());
         parte(pass,esfera,new Vector4f(1,1,1,vista.luz()),0,FACES);
+        pass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.CELESTIAL));
+        RenderSystem.bindDefaultUniforms(pass);
+        pass.setUniform("Sampler0",atlas.getTextureView(),atlas.getSampler());
+        if(vista.mundo()==Planeta.FERRUM)anel(pass,esfera,vista);
         var normal=new Vector3f(-vista.x(),-vista.y(),-vista.z()).normalize();
         var up=Math.abs(normal.y)>.98f?new Vector3f(1,0,0):new Vector3f(0,1,0);
         float angular=1.22f*vista.raio()/(float)Math.sqrt(1-vista.raio()*vista.raio()/8100);

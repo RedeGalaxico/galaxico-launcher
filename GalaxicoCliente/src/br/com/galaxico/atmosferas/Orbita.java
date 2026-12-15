@@ -67,6 +67,7 @@ public final class Orbita implements ClientModInitializer {
         public Type<Pacote> type(){return TYPE;}
     }
     @Override public void onInitializeClient(){
+        Globo.inicializar();
         PayloadTypeRegistry.serverboundPlay().register(Ola.TYPE,Ola.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(Pacote.TYPE,Pacote.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(Pacote.TYPE,(p,ctx)->receber(p.bytes));
