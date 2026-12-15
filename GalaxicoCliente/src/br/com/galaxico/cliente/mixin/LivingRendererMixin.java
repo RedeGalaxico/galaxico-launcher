@@ -15,5 +15,16 @@ abstract class LivingRendererMixin {
         at = @At("TAIL"))
     private void galaxico$equipamento(LivingEntity entidade, LivingEntityRenderState estado, float parcial, CallbackInfo ci) {
         Desenho.extrair(entidade, estado);
+        var modelo=((LivingEntityRenderer<?,?,?>)(Object)this).getModel();
+        br.com.galaxico.cliente.anim.mobs.Passada.extrair(entidade,estado,modelo.root());
+    }
+
+    // A mão precisa da mesma pose final usada depois pelo ModelFeatureRenderer.
+    @Inject(method="submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V",
+        at=@At(value="INVOKE",target="Lnet/minecraft/client/model/EntityModel;setupAnim(Ljava/lang/Object;)V",shift=At.Shift.AFTER))
+    private void galaxico$passada(LivingEntityRenderState estado,com.mojang.blaze3d.vertex.PoseStack pose,
+        net.minecraft.client.renderer.SubmitNodeCollector fila,net.minecraft.client.renderer.state.level.CameraRenderState camera,CallbackInfo ci) {
+        var modelo=((LivingEntityRenderer<?,?,?>)(Object)this).getModel();
+        br.com.galaxico.cliente.anim.mobs.Bones.finalizar(modelo.root(),estado);
     }
 }

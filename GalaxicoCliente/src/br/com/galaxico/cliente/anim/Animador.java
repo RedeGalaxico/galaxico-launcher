@@ -146,7 +146,7 @@ public final class Animador {
     }
 
     /** Três chaves de um salto: impulso, ápice e chegada ao chão. */
-    private static float salto(float u, float impulso, float apice, float chegada) {
+    public static float salto(float u, float impulso, float apice, float chegada) {
         // parábola pelas três chaves: o membro não para no meio do salto
         return impulso + u * (4 * apice - 3 * impulso - chegada) + u * u * (2 * impulso - 4 * apice + 2 * chegada);
     }

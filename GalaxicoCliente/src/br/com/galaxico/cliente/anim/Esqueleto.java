@@ -108,21 +108,32 @@ public final class Esqueleto {
         alcancar(parte,alvo,lado,w,10.95f);
     }
     private static void alcancar(ModelPart parte,Vector3f alvo,int lado,float w,float limite){
+        alcancar(parte,alvo,lado,w,limite,5,6);
+    }
+
+    /** O ombro do esqueleto fica 2 px abaixo do topo do braço. A mão ocupa a ponta do antebraço. */
+    public static void alcanceOsseo(ModelPart parte,Vector3f alvo,int lado,float w){
+        alcancar(parte,alvo,lado,w,9.6498f,4,5.65f);
+    }
+
+    private static void alcancar(ModelPart parte,Vector3f alvo,int lado,float w,float limite,float a,float b){
         if(w<.0001f)return;
         var origem=new Vector3f(parte.x,parte.y,parte.z);
         var u=new Vector3f(alvo).sub(origem);
-        float distancia=Math.clamp(u.length(),1.2f,limite);
+        if(u.lengthSquared()<1e-6f)return;
+        float distancia=Math.clamp(u.length(),Math.abs(a-b)+.2f,limite);
         u.normalize();
+        // A ombreira rígida acompanha o segmento superior, mesmo sem ter um cotovelo.
         var polo=new Vector3f(-.85f*lado,1,.15f);
         polo.fma(-u.dot(polo),u);
         if(polo.lengthSquared()<1e-5f)return;
         polo.normalize();
-        float meio=(distancia*distancia+5*5-6*6)/(2*distancia);
-        var y=new Vector3f(u).mul(meio).fma((float)Math.sqrt(Math.max(0,25-meio*meio)),polo).normalize();
+        float meio=(distancia*distancia+a*a-b*b)/(2*distancia);
+        var y=new Vector3f(u).mul(meio).fma((float)Math.sqrt(Math.max(0,a*a-meio*meio)),polo).normalize();
         var x=new Vector3f(u).cross(y).normalize();
         var z=new Vector3f(x).cross(y).normalize();
         var giro=new Quaternionf().setFromNormalized(new org.joml.Matrix3f(x,y,z));
-        float flexao=-(float)Math.acos(Math.clamp((distancia*distancia-61)/60f,-1f,1f));
+        float flexao=-(float)Math.acos(Math.clamp((distancia*distancia-a*a-b*b)/(2*a*b),-1f,1f));
         var d=dobra(parte);
         por(parte,origem,giro,w);
         if(d!=null)dobrar(parte,d.xRot+(flexao-d.xRot)*w);
@@ -299,7 +310,7 @@ public final class Esqueleto {
         pilha.translate(-d.x / 16, -d.y / 16, -d.z / 16);
     }
 
-    private static void dobrar(ModelPart membro, float angulo) {
+    public static void dobrar(ModelPart membro, float angulo) {
         var d = dobra(membro);
         if (d == null) return;
         d.xRot = angulo;

@@ -45,6 +45,15 @@ final class Instancia {
     float apoio, direcao;
     float levantar;
     boolean encaixou;
+    private int ocultarAte=-1;
+
+    void soltarFlechaMob(int tick) {
+        ocultarAte=tick+3;
+        if (encaixou) {
+            encaixou=false;
+            montar();
+        }
+    }
     final EspadaVanilla espada=new EspadaVanilla();
     final CorteIon corte=new CorteIon();
     private float escudo,tempoRespira;
@@ -57,6 +66,7 @@ final class Instancia {
     Instancia(long chave) { this.chave = chave; }
 
     private void preparar(Gxi novo) {
+        ocultarAte=-1;
         levantar=0;encaixou=false;corte.reiniciar();apoio=0;anteriorBimanual=-1;maoD=maoE=duasMaos=bracoEsquerdoTem=false;
         g = novo;
         espada.reiniciar(novo);
@@ -170,7 +180,8 @@ final class Instancia {
         apoio=duasMaos?Math.min(1,apoio+dt*7.8f):Math.max(0,apoio-dt*7.2f);
         if(Pegada.arco(g.id)){
             // Primeiro a mão alcança o ponto de contato, depois surge a flecha.
-            encaixou=c.usando && duasMaos && apoio>.985f && levantar>=.947f;
+            if(!c.usando)ocultarAte=-1;
+            encaixou=c.usando && duasMaos && apoio>.985f && levantar>=.947f && c.dono.tickCount>ocultarAte;
         }
         equipamento(c);
         montar();

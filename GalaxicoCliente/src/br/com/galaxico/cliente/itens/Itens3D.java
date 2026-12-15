@@ -5,6 +5,7 @@ import br.com.galaxico.cliente.mixin.ItemLayerAccessor;
 import br.com.galaxico.cliente.mixin.ItemStateAccessor;
 import com.google.gson.JsonParser;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
@@ -56,6 +57,13 @@ public final class Itens3D {
         ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(Identifier.fromNamespaceAndPath("galaxico", "itens3d"),
             (ResourceManagerReloadListener) Itens3D::recarregar);
         ClientTickEvents.END_CLIENT_TICK.register(Efeitos::tick);
+        // O pacote da flecha pode chegar antes do fim do uso sincronizado pelo servidor.
+        ClientEntityEvents.ENTITY_LOAD.register((entidade, mundo) -> {
+            if (!(entidade instanceof net.minecraft.world.entity.projectile.arrow.AbstractArrow flecha)
+                    || !(flecha.getOwner() instanceof net.minecraft.world.entity.monster.skeleton.AbstractSkeleton dono)) return;
+            var i=naMao(dono.getId());
+            if (i!=null && i.emUso && i.g!=null && Pegada.arco(i.g.id)) i.soltarFlechaMob(dono.tickCount);
+        });
         ClientPlayConnectionEvents.DISCONNECT.register((rede, cliente) -> cliente.execute(Itens3D::limpar));
         LevelRenderEvents.COLLECT_SUBMITS.register(Efeitos::coletar);
         HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, Identifier.fromNamespaceAndPath("galaxico", "mira_itens"), Efeitos::hud);
@@ -230,7 +238,12 @@ public final class Itens3D {
         camada.clear();
         camada.setParticleMaterial(particula);
         camada.setUsesBlockLight(true);
-        camada.setItemTransform(c.primeira || (q.terceira&&((q.maoPrincipal&&(g.id.equals("luneta")||Troca.arco(pilha)))||g.id.equals("mapa")||Folha.instrumento(pilha))) || transformacao == null ? ItemTransform.NO_TRANSFORM : transformacao);
+        boolean arco = q.terceira && q.maoPrincipal && Pegada.arco(g.id);
+        q.usarArcoMob = arco && Opcoes.animacoes && ent instanceof net.minecraft.world.entity.monster.skeleton.AbstractSkeleton
+            && c.dono.getOffhandItem().isEmpty() && g.ossoBracoD >= 0;
+        if (q.usarArcoMob && q.arcoMob == null) q.arcoMob = new ArcoVisual();
+        boolean poseArco = q.usarArcoMob || arco && ent instanceof net.minecraft.world.entity.player.Player;
+        camada.setItemTransform(c.primeira || poseArco || (q.terceira&&((q.maoPrincipal&&g.id.equals("luneta"))||g.id.equals("mapa")||Folha.instrumento(pilha))) || transformacao == null ? ItemTransform.NO_TRANSFORM : transformacao);
         camada.setExtents(() -> g.extremos);
         if (pilha.hasFoil()) camada.setFoilType(ItemStackRenderState.FoilType.STANDARD);
         camada.setupSpecialModel(Desenhista.INSTANCIA, q);

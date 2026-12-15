@@ -7,5 +7,6 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(ItemStackRenderState.LayerRenderState.class)
 public interface ItemLayerAccessor {
+    @Accessor("argumentForSpecialRendering") Object galaxico$argumento();
     @Accessor("particleMaterial") Material.Baked galaxico$particula();
 }

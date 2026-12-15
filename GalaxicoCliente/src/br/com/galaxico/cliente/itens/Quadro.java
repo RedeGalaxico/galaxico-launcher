@@ -5,6 +5,8 @@ import org.joml.Matrix4f;
 
 /** Argumento do desenho de um item .gxi: pose pronta dos ossos e o que o desenhista precisa saber do contexto. */
 public final class Quadro {
+    ArcoVisual arcoMob;
+    boolean usarArcoMob;
     Gxi g;
     net.minecraft.client.renderer.item.ItemStackRenderState modeloIon;
     CorteIon.Rastro rastro;
