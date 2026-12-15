@@ -26,13 +26,16 @@ abstract class CeuMixin {
     @Shadow protected abstract Matrix4f applyCelestialBodyTransform(PoseStack pose,float altura,float escala);
     @Unique private final EnumMap<Planeta,Firmamento> galaxico$malhas=new EnumMap<>(Planeta.class);
     @Unique private Firmamento galaxico$ativo;
-    @Unique private float galaxico$luz;
+    @Unique private float galaxico$luz,galaxico$tempo;
+    @Unique private Bruma galaxico$bruma;
     @Unique private final EnumMap<Planeta,Globo> galaxico$globos=new EnumMap<>(Planeta.class);
     @Unique private Orbita.Vista galaxico$orbita;
 
     @Inject(method="extractRenderState",at=@At("RETURN"))
     private void galaxico$extrair(ClientLevel level,float t,Camera cam,SkyRenderState s,CallbackInfo ci){
         var id=level.dimension().identifier();
+        float tempo=(Math.floorMod(level.getGameTime(),24000)+t)/20f;
+        ((Estado)(Object)s).galaxico$tempo(tempo);
         ((Estado)(Object)s).galaxico$orbita(Orbita.extrair(id,cam.position()));
         Planeta p=Planeta.resolver(id);
         ((Estado)(Object)s).galaxico$planeta(p);
@@ -49,7 +52,14 @@ abstract class CeuMixin {
             s.moonPhase=MoonPhase.FULL_MOON;
             s.shouldRenderDarkDisc=false;
         }else if(s.skybox==Skybox.OVERWORLD){
-            if(p==Planeta.ASTER||p==Planeta.UMBRA)s.skyColor=cor.lerp(s.skyColor,.14f);
+            if(p==Planeta.ASTER||p==Planeta.UMBRA){
+                // O ciclo de luz é fixo. Apenas os ângulos visuais oscilam no hemisfério visível.
+                float ciclo=(float)(tempo*Math.PI/600);
+                s.starAngle+=ciclo;
+                if(p==Planeta.ASTER)s.sunAngle+=.94f*(float)Math.sin(2*ciclo);
+                else s.moonAngle+=1.03f*(float)Math.sin(3*ciclo);
+                s.skyColor=cor.lerp(s.skyColor,.14f);
+            }
             else {
                 float dia=(float)Math.max(0,Math.cos(s.sunAngle));
                 cor.mul(.065f+.935f*dia);
@@ -60,9 +70,11 @@ abstract class CeuMixin {
 
     @Inject(method="render",at=@At("HEAD"))
     private void galaxico$preparar(GpuBufferSlice fog,SkyRenderState s,CallbackInfo ci){
+        galaxico$tempo=((Estado)(Object)s).galaxico$tempo();
         galaxico$orbita=((Estado)(Object)s).galaxico$orbita();
         Planeta p=((Estado)(Object)s).galaxico$planeta();
         galaxico$ativo=null;
+        Transicao.atualizar(galaxico$orbita,p);
         if(p==null||s.skybox!=Skybox.OVERWORLD)return;
         galaxico$ativo=galaxico$malhas.get(p);
         if(galaxico$ativo==null){
@@ -75,12 +87,22 @@ abstract class CeuMixin {
     }
     @Inject(method="renderSkyDisc",at=@At("RETURN"))
     private void galaxico$ceu(RenderPass pass,Vector3fc base,CallbackInfo ci){
-        if(galaxico$ativo!=null)galaxico$ativo.ceu(pass,galaxico$luz);
+        if(galaxico$ativo!=null)galaxico$ativo.ceu(pass,galaxico$luz,galaxico$tempo,base);
+    }
+    @Inject(method="renderSunMoonAndStars",at=@At("RETURN"))
+    private void galaxico$espaco(RenderPass pass,PoseStack pose,float sol,float lua,float estrelas,MoonPhase fase,float chuva,float brilho,CallbackInfo ci){
         if(galaxico$orbita!=null){
+            if(galaxico$bruma==null)galaxico$bruma=new Bruma(celestialsAtlas);
             Planeta alvo=galaxico$orbita.mundo();
+            if(alvo==null||galaxico$orbita.distancia()>=862){galaxico$bruma.desenhar(pass,galaxico$orbita,galaxico$tempo);return;}
             Globo corpo=galaxico$globos.get(alvo);
             if(corpo==null){corpo=new Globo(celestialsAtlas,alvo);galaxico$globos.put(alvo,corpo);}
             corpo.desenhar(pass,galaxico$orbita);
+            galaxico$bruma.desenhar(pass,galaxico$orbita,galaxico$tempo);
+            galaxico$bruma.imersao(pass,alvo,galaxico$tempo);
+        }else if(galaxico$ativo!=null&&Transicao.intensidade()>0){
+            if(galaxico$bruma==null)galaxico$bruma=new Bruma(celestialsAtlas);
+            galaxico$bruma.imersao(pass,galaxico$ativo.mundo,galaxico$tempo);
         }
     }
     @Inject(method="renderSun",at=@At("HEAD"),cancellable=true)
@@ -101,8 +123,10 @@ abstract class CeuMixin {
     private void galaxico$liberar(CallbackInfo ci){
         galaxico$malhas.values().forEach(Firmamento::close);
         galaxico$malhas.clear();
+        Transicao.limpar();
         galaxico$globos.values().forEach(Globo::close);
         galaxico$globos.clear();
+        if(galaxico$bruma!=null){galaxico$bruma.close();galaxico$bruma=null;}
         galaxico$ativo=null;
     }
 }

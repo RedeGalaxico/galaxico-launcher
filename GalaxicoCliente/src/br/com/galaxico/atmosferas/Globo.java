@@ -20,16 +20,23 @@ import org.joml.Vector4f;
 public final class Globo implements AutoCloseable {
     private static final int LONG=80,LAT=40,FACES=LONG*LAT,BANDAS=5;
     private static RenderPipeline solido;
+    static RenderPipeline veu;
     public static void inicializar(){
-        solido=PipelineMixin.galaxico$registrar(RenderPipeline.builder()
-            .withLocation(Identifier.fromNamespaceAndPath("galaxico","pipeline/esfera"))
+        solido=criar("esfera",true);
+        veu=criar("nevoa",false);
+    }
+    private static RenderPipeline criar(String nome,boolean profundidade){
+        var builder=RenderPipeline.builder()
+            .withLocation(Identifier.fromNamespaceAndPath("galaxico","pipeline/"+nome))
             .withBindGroupLayout(BindGroupLayouts.PROJECTION)
             .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
             .withVertexShader("core/position_tex").withFragmentShader("core/position_tex")
             .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
             .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
             .withVertexBinding(0,DefaultVertexFormat.POSITION_TEX)
-            .withPrimitiveTopology(PrimitiveTopology.QUADS).withCull(true).build());
+            .withPrimitiveTopology(PrimitiveTopology.QUADS).withCull(true);
+        if(profundidade)builder.withDepthStencilState(com.mojang.renderpearl.api.pipeline.DepthStencilState.DEFAULT);
+        return PipelineMixin.galaxico$registrar(builder.build());
     }
     private final TextureAtlas atlas;
     private final GpuBuffer vertices;
@@ -82,31 +89,34 @@ public final class Globo implements AutoCloseable {
         return atlas.getSprite(Identifier.fromNamespaceAndPath("galaxico_atmosferas",key));
     }
     private static void uv(VertexConsumer v,TextureAtlasSprite s,float u,float t){
-        v.setUv(s.getU0()+(s.getU1()-s.getU0())*(.001f+.998f*u),s.getV0()+(s.getV1()-s.getV0())*(.002f+.996f*t));
+        v.setUv(s.getU0()+(s.getU1()-s.getU0())*(.00051f+.99898f*u),s.getV0()+(s.getV1()-s.getV0())*(.00102f+.99796f*t));
     }
     public void desenhar(RenderPass pass,Orbita.Vista vista){
-        if(vertices==null||vista.luz()<.001f)return;
+        if(vertices==null)return;
         var matriz=new Matrix4f(RenderSystem.getModelViewStack()).translate(vista.x(),vista.y(),vista.z());
-        var esfera=new Matrix4f(matriz).scale(vista.raio());
+        // Conserve a distância real de naves à frente da superfície até o limite da projeção.
+        var esfera=new Matrix4f(RenderSystem.getModelViewStack()).scale(vista.profundidade())
+            .translate(vista.x(),vista.y(),vista.z()).scale(vista.raio());
         var indices=RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
         pass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.CELESTIAL));
         RenderSystem.bindDefaultUniforms(pass);
         pass.setUniform("Sampler0",atlas.getTextureView(),atlas.getSampler());
         pass.setVertexBuffer(0,vertices.slice());
         pass.setIndexBuffer(indices.getBuffer(6*FACES),indices.type());
-        // Standard alpha masks the stars and nebula under the globe.
+        // A profundidade escrita no passe do céu oclui a casca que chega nos chunks.
         pass.setPipeline(RenderSystem.getCompiledPipeline(solido));
         RenderSystem.bindDefaultUniforms(pass);
         pass.setUniform("Sampler0",atlas.getTextureView(),atlas.getSampler());
-        parte(pass,esfera,new Vector4f(1,1,1,vista.luz()),0,FACES);
+        pass.setUniform("Sampler0",atlas.getTextureView(),RenderSystem.getSamplerCache().getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.LINEAR));
+        parte(pass,esfera,new Vector4f(1,1,1,1),0,FACES);
         pass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.CELESTIAL));
         RenderSystem.bindDefaultUniforms(pass);
         pass.setUniform("Sampler0",atlas.getTextureView(),atlas.getSampler());
-        if(vista.mundo()==Planeta.FERRUM)anel(pass,esfera,vista);
+        if(vista.mundo()==Planeta.FERRUM)anel(pass,new Matrix4f(matriz).scale(vista.raio()),vista);
         var normal=new Vector3f(-vista.x(),-vista.y(),-vista.z()).normalize();
         var up=Math.abs(normal.y)>.98f?new Vector3f(1,0,0):new Vector3f(0,1,0);
         float angular=1.22f*vista.raio()/(float)Math.sqrt(1-vista.raio()*vista.raio()/8100);
-        parte(pass,matriz.rotateTowards(normal,up).scale(angular),new Vector4f(cor,vista.luz()),FACES,1);
+        parte(pass,matriz.rotateTowards(normal,up).scale(angular),new Vector4f(cor,1),FACES,1);
     }
     // Cut out the far arc below the tangent cone of the globe. The sky's additive
     // pipeline has no opaque planet depth, so split at most two arcs per band.
@@ -115,7 +125,7 @@ public final class Globo implements AutoCloseable {
         double a=x*.87+z*.493,b=.91*(-x*.493+y*.415+z*.87);
         double proj=Math.hypot(a,b),dist2=x*x+y*y+z*z;
         double centro=Math.atan2(b,a)*LONG/(2*Math.PI);
-        var tom=new Vector4f(1,1,1,v.luz());
+        var tom=new Vector4f(1,1,1,1);
         for(int j=0;j<BANDAS;j++){
             double r=1+(30+34*(j+.5)/BANDAS)/96.;
             double corte=(1-Math.sqrt((dist2-1)*(r*r-1)))/(r*Math.max(proj,1e-6));

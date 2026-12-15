@@ -1,5 +1,5 @@
 {
   "required":true, "package":"br.com.galaxico.atmosferas.mixin",
-  "compatibilityLevel":"JAVA_25", "client":["EstadoMixin","CeuMixin","PipelineMixin"],
+  "compatibilityLevel":"JAVA_25", "client":["EstadoMixin","CeuMixin","PipelineMixin","ReentradaMixin"],
   "injectors":{"defaultRequire":1}
 }

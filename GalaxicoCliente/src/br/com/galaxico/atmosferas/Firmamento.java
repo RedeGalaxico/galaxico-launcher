@@ -25,9 +25,10 @@ public final class Firmamento implements AutoCloseable {
             return;
         }
         var formato=DefaultVertexFormat.POSITION_TEX;
-        try(var memoria=ByteBufferBuilder.exactlySized(14*4*formato.getVertexSize())){
+        try(var memoria=ByteBufferBuilder.exactlySized(19*4*formato.getVertexSize())){
             var b=new BufferBuilder(memoria,PrimitiveTopology.QUADS,formato);
             for(int i=0;i<5;i++)face(b,"ceu"+i,i);
+            for(int i=0;i<5;i++)face(b,"horizonte",i);
             if(mundo.sol>0)face(b,"sol",-1);
             if(mundo.lua>0){
                 if(mundo==Planeta.UMBRA)face(b,"lua/full_moon",-1);
@@ -42,9 +43,10 @@ public final class Firmamento implements AutoCloseable {
 
     // The same three-dimensional directions are used in the texture generator.
     private TextureAtlasSprite sprite(String nome){
-        return atlas.getSprite(Identifier.fromNamespaceAndPath("galaxico_atmosferas",mundo.nome+"/"+nome));
+        return atlas.getSprite(Identifier.fromNamespaceAndPath("galaxico_atmosferas",nome.equals("horizonte")?nome:mundo.nome+"/"+nome));
     }
     private boolean completo(){
+        if(sprite("horizonte")==atlas.missingSprite())return false;
         for(int i=0;i<5;i++)if(sprite("ceu"+i)==atlas.missingSprite())return false;
         if(mundo.sol>0&&sprite("sol")==atlas.missingSprite())return false;
         if(mundo.lua>0)for(var f:MoonPhase.values()){
@@ -66,21 +68,30 @@ public final class Firmamento implements AutoCloseable {
                 case 4 -> b.addVertex(-1,-v,u);
                 default -> b.addVertex(u,0,v);
             };
+            if(face==0&&nome.equals("horizonte"))v=-1;
             vertice.setUv(u<0?spr.getU0():spr.getU1(),v<0?spr.getV0():spr.getV1());
         }
     }
-    public void ceu(RenderPass pass,float luz){
-        desenhar(pass,new Matrix4f(RenderSystem.getModelViewStack()).scale(100f),luz,0,30);
+    public void ceu(RenderPass pass,float luz,float tempo,Vector3fc base){
+        var horizonte=new Matrix4f(RenderSystem.getModelViewStack()).scale(55f);
+        desenhar(pass,horizonte,new Vector4f(base,1),20,30,Globo.veu);
+        float ciclo=tempo*(float)(2*java.lang.Math.PI/1200);
+        float giro=switch(mundo){
+            case UMBRA,IGNEA -> 3*ciclo;
+            case ASTER,PELAGIA -> -2*ciclo;
+            default -> 2*ciclo;
+        };
+        desenhar(pass,horizonte.rotateY(giro).rotateX(.058f*org.joml.Math.sin(3*ciclo)),new Vector4f(1,1,1,luz),0,30,RenderPipelines.CELESTIAL);
     }
-    public void sol(RenderPass pass,Matrix4f matriz,float luz){desenhar(pass,matriz,luz,20,6);}
+    public void sol(RenderPass pass,Matrix4f matriz,float luz){desenhar(pass,matriz,new Vector4f(1,1,1,luz),40,6,mundo==Planeta.VIRIDIA?Globo.veu:RenderPipelines.CELESTIAL);}
     public void lua(RenderPass pass,Matrix4f matriz,float luz,MoonPhase fase){
-        desenhar(pass,matriz,luz,mundo==Planeta.UMBRA?20:24+4*fase.index(),6);
+        desenhar(pass,matriz,new Vector4f(1,1,1,luz),mundo==Planeta.UMBRA?40:44+4*fase.index(),6,RenderPipelines.CELESTIAL);
     }
-    private void desenhar(RenderPass pass,Matrix4f matriz,float luz,int inicio,int n){
-        if(luz<=0.001f)return;
-        var transform=RenderSystem.getDynamicUniforms().writeTransform(matriz,new Vector4f(1,1,1,luz));
+    private void desenhar(RenderPass pass,Matrix4f matriz,Vector4f tom,int inicio,int n,com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline){
+        if(tom.w<=0.001f)return;
+        var transform=RenderSystem.getDynamicUniforms().writeTransform(matriz,tom);
         var indices=RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
-        pass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.CELESTIAL));
+        pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
         RenderSystem.bindDefaultUniforms(pass);
         pass.setUniform("DynamicTransforms",transform);
         pass.setUniform("Sampler0",atlas.getTextureView(),atlas.getSampler());

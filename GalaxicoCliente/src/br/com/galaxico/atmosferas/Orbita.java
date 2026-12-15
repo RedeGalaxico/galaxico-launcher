@@ -17,20 +17,26 @@ public final class Orbita implements ClientModInitializer {
     private static volatile Corpo atual;
     private static boolean inscrito;
     record Corpo(Planeta mundo,int x,int y,int z,int raio,long recebido){}
-    public record Vista(Planeta mundo,float x,float y,float z,float raio,float luz){}
+    public record Vista(Planeta mundo,float x,float y,float z,float raio,float distancia,float desvio,float profundidade){}
     public static Vista extrair(Identifier id,Vec3 pos){
         if(!ESPACO.equals(id))return null;
+        float desvio=(float)Math.IEEEremainder(pos.x*.0012+pos.z*.00086+pos.y*.001,Math.PI*2);
         Corpo c=atual;
-        if(c==null||System.nanoTime()-c.recebido>3_000_000_000L)return null;
-        double x=c.x+.5-pos.x,y=c.y+.5-pos.y,z=c.z+.5-pos.z;
-        double d=Math.sqrt(x*x+y*y+z*z),dist=d-c.raio;
-        if(dist>=900||dist<=18)return null;
-        // Draw behind terrain: loaded chunks naturally occlude the corresponding part of the globe.
-        float l=suave((900-dist)/180)*suave((dist-18)/46);
-        float escala=(float)(90/d);
-        return new Vista(c.mundo,(float)x*escala,(float)y*escala,(float)z*escala,c.raio*escala,l);
+        if(c!=null&&System.nanoTime()-c.recebido<=3_000_000_000L){
+            double x=c.x+.5-pos.x,y=c.y+.5-pos.y,z=c.z+.5-pos.z;
+            double d=Math.sqrt(x*x+y*y+z*z),dist=d-c.raio;
+            if(dist<900&&d>.001){
+                // Comprime o espaço aparente até a superfície. O raio físico, a nave e o TP não mudam.
+                double raioVisual=90*(c.raio+1.25)/(c.raio+1.25+.61*Math.max(0,dist));
+                float escala=(float)(90/d);
+                int alcance=net.minecraft.client.Minecraft.getInstance().options.getEffectiveRenderDistance();
+                float profundidade=(float)(Math.min(d,Math.max(90,alcance*38))/90);
+                return new Vista(c.mundo,(float)x*escala,(float)y*escala,(float)z*escala,
+                    (float)Math.min(89.7,raioVisual),(float)dist,desvio,profundidade);
+            }
+        }
+        return new Vista(null,0,0,0,0,900,desvio,1);
     }
-    private static float suave(double t){float x=(float)Math.clamp(t,0,1);return x*x*(3-2*x);}
     public static void receber(byte[] msg){
         atual=null;
         if(msg.length<18||msg.length>32)return;
