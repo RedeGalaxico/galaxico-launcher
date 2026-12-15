@@ -58,6 +58,8 @@ public final class Firmamento implements AutoCloseable {
     private void face(BufferBuilder b,String nome,int face){
         var spr=sprite(nome);
 
+        float du=.5f*(spr.getU1()-spr.getU0())/spr.contents().width();
+        float dv=.5f*(spr.getV1()-spr.getV0())/spr.contents().height();
         for(int i=0;i<4;i++){
             int u=(i==1||i==2)?1:-1, v=i>=2?1:-1;
             var vertice=switch(face){
@@ -69,7 +71,7 @@ public final class Firmamento implements AutoCloseable {
                 default -> b.addVertex(u,0,v);
             };
             if(face==0&&nome.equals("horizonte"))v=-1;
-            vertice.setUv(u<0?spr.getU0():spr.getU1(),v<0?spr.getV0():spr.getV1());
+            vertice.setUv(u<0?spr.getU0()+du:spr.getU1()-du,v<0?spr.getV0()+dv:spr.getV1()-dv);
         }
     }
     public void ceu(RenderPass pass,float luz,float tempo,Vector3fc base){
@@ -94,7 +96,7 @@ public final class Firmamento implements AutoCloseable {
         pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
         RenderSystem.bindDefaultUniforms(pass);
         pass.setUniform("DynamicTransforms",transform);
-        pass.setUniform("Sampler0",atlas.getTextureView(),atlas.getSampler());
+        pass.setUniform("Sampler0",atlas.getTextureView(),RenderSystem.getSamplerCache().getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.LINEAR));
         pass.setVertexBuffer(0,geometria.slice());
         pass.setIndexBuffer(indices.getBuffer(n),indices.type());
         pass.drawIndexed(n,1,0,inicio,0);

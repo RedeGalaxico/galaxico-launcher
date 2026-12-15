@@ -24,8 +24,11 @@ abstract class ReentradaMixin {
     // Não modifique as preferências salvas nem as nuvens de outros servidores.
     @Redirect(method="extractOptions",at=@At(value="INVOKE",target="Lnet/minecraft/client/Options;getCloudStatus()Lnet/minecraft/client/CloudStatus;"))
     private net.minecraft.client.CloudStatus galaxico$nuvens(net.minecraft.client.Options opcoes){
-        if(minecraft.level!=null&&br.com.galaxico.atmosferas.Planeta.resolver(minecraft.level.dimension().identifier())!=null)
-            return net.minecraft.client.CloudStatus.OFF;
+        if(minecraft.level!=null){
+            var id=minecraft.level.dimension().identifier();
+            if(br.com.galaxico.atmosferas.Orbita.espaco(id)||br.com.galaxico.atmosferas.Planeta.resolver(id)!=null)
+                return net.minecraft.client.CloudStatus.OFF;
+        }
         return opcoes.getCloudStatus();
     }
     // Só a cena 3D. O painel de voo, os menus e a mira permanecem legíveis.

@@ -20,21 +20,25 @@ import org.joml.Vector4f;
 public final class Globo implements AutoCloseable {
     private static final int LONG=80,LAT=40,FACES=LONG*LAT,BANDAS=5;
     private static RenderPipeline solido;
-    static RenderPipeline veu;
+    static RenderPipeline veu,nuvens;
     public static void inicializar(){
         solido=criar("esfera",true);
         veu=criar("nevoa",false);
+        nuvens=criar("nuvens",false);
     }
     private static RenderPipeline criar(String nome,boolean profundidade){
+        boolean vento=nome.equals("nuvens");
+        var shader=vento?Identifier.fromNamespaceAndPath("galaxico_atmosferas","core/nuvens"):Identifier.withDefaultNamespace("core/position_tex");
         var builder=RenderPipeline.builder()
             .withLocation(Identifier.fromNamespaceAndPath("galaxico","pipeline/"+nome))
             .withBindGroupLayout(BindGroupLayouts.PROJECTION)
             .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-            .withVertexShader("core/position_tex").withFragmentShader("core/position_tex")
+            .withVertexShader(shader).withFragmentShader(shader)
             .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
             .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-            .withVertexBinding(0,DefaultVertexFormat.POSITION_TEX)
-            .withPrimitiveTopology(PrimitiveTopology.QUADS).withCull(true);
+            .withVertexBinding(0,vento?DefaultVertexFormat.POSITION:DefaultVertexFormat.POSITION_TEX)
+            .withPrimitiveTopology(PrimitiveTopology.QUADS).withCull(!vento);
+        if(vento)builder.withDepthStencilState(new com.mojang.renderpearl.api.pipeline.DepthStencilState(com.mojang.renderpearl.api.pipeline.CompareOp.GREATER_THAN_OR_EQUAL,false));
         if(profundidade)builder.withDepthStencilState(com.mojang.renderpearl.api.pipeline.DepthStencilState.DEFAULT);
         return PipelineMixin.galaxico$registrar(builder.build());
     }

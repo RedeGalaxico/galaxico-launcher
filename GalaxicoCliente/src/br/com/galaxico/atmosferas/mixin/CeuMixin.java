@@ -28,8 +28,6 @@ abstract class CeuMixin {
     @Unique private Firmamento galaxico$ativo;
     @Unique private float galaxico$luz,galaxico$tempo;
     @Unique private Bruma galaxico$bruma;
-    @Unique private Nuvens galaxico$nuvens;
-    @Unique private Nuvens.Clima galaxico$clima;
     @Unique private final EnumMap<Planeta,Globo> galaxico$globos=new EnumMap<>(Planeta.class);
     @Unique private Orbita.Vista galaxico$orbita;
 
@@ -41,11 +39,14 @@ abstract class CeuMixin {
         ((Estado)(Object)s).galaxico$orbita(Orbita.extrair(id,cam.position()));
         Planeta p=Planeta.resolver(id);
         ((Estado)(Object)s).galaxico$planeta(p);
-        if(p==null)return;
+        if(p==null){
+            if(Orbita.espaco(id))s.shouldRenderDarkDisc=false;
+            return;
+        }
         var pos=cam.position();
         var modo=net.minecraft.client.Minecraft.getInstance().options.getCloudStatus();
-        ((Estado)(Object)s).galaxico$clima(new Nuvens.Clima(modo,(float)pos.y,
-            (float)Math.IEEEremainder(pos.x*.0023+pos.z*.00124,4*Math.PI),(float)Math.cos(s.sunAngle),level.getRainLevel(t)));
+        ((Estado)(Object)s).galaxico$clima(new Nuvens.Clima(modo,pos.x,pos.y,pos.z,
+            (level.getGameTime()+ (double)t)/20,(float)Math.cos(s.sunAngle),level.getRainLevel(t)));
         int rgb=p.cor;
         var cor=new Vector3f((rgb>>16)/255f,((rgb>>8)&255)/255f,(rgb&255)/255f);
         if(p==Planeta.IGNEA){
@@ -77,7 +78,6 @@ abstract class CeuMixin {
     @Inject(method="render",at=@At("HEAD"))
     private void galaxico$preparar(GpuBufferSlice fog,SkyRenderState s,CallbackInfo ci){
         galaxico$tempo=((Estado)(Object)s).galaxico$tempo();
-        galaxico$clima=((Estado)(Object)s).galaxico$clima();
         galaxico$orbita=((Estado)(Object)s).galaxico$orbita();
         Planeta p=((Estado)(Object)s).galaxico$planeta();
         galaxico$ativo=null;
@@ -89,8 +89,6 @@ abstract class CeuMixin {
             galaxico$malhas.put(p,galaxico$ativo);
         }
         if(!galaxico$ativo.disponivel()){galaxico$ativo=null;return;}
-        if(galaxico$nuvens==null)galaxico$nuvens=new Nuvens();
-        galaxico$nuvens.preparar(p,galaxico$clima);
         galaxico$luz=(.24f+.76f*s.rainBrightness)*(p==Planeta.IGNEA||p==Planeta.ASTER||p==Planeta.UMBRA?1f:
             .70f+.30f*(float)Math.max(0,Math.cos(s.sunAngle)));
     }
@@ -100,22 +98,18 @@ abstract class CeuMixin {
     }
     @Inject(method="renderSunMoonAndStars",at=@At("RETURN"))
     private void galaxico$espaco(RenderPass pass,PoseStack pose,float sol,float lua,float estrelas,MoonPhase fase,float chuva,float brilho,CallbackInfo ci){
-        if(galaxico$ativo!=null){
-
-            galaxico$nuvens.desenhar(pass,galaxico$ativo.mundo,galaxico$clima,galaxico$tempo);
-        }
         if(galaxico$orbita!=null){
-            if(galaxico$bruma==null)galaxico$bruma=new Bruma(celestialsAtlas);
             Planeta alvo=galaxico$orbita.mundo();
-            if(alvo==null||galaxico$orbita.distancia()>=862){galaxico$bruma.desenhar(pass,galaxico$orbita,galaxico$tempo);return;}
+            if(alvo==null||galaxico$orbita.raio()<.01f)return;
             Globo corpo=galaxico$globos.get(alvo);
             if(corpo==null){corpo=new Globo(celestialsAtlas,alvo);galaxico$globos.put(alvo,corpo);}
             corpo.desenhar(pass,galaxico$orbita);
-            galaxico$bruma.desenhar(pass,galaxico$orbita,galaxico$tempo);
-            galaxico$bruma.imersao(pass,alvo,galaxico$tempo);
+            if(Transicao.intensidade()==0)return;
+            if(galaxico$bruma==null)galaxico$bruma=new Bruma(celestialsAtlas);
+            galaxico$bruma.imersao(pass,alvo);
         }else if(galaxico$ativo!=null&&Transicao.intensidade()>0){
             if(galaxico$bruma==null)galaxico$bruma=new Bruma(celestialsAtlas);
-            galaxico$bruma.imersao(pass,galaxico$ativo.mundo,galaxico$tempo);
+            galaxico$bruma.imersao(pass,galaxico$ativo.mundo);
         }
     }
     @Inject(method="renderSun",at=@At("HEAD"),cancellable=true)
@@ -137,7 +131,6 @@ abstract class CeuMixin {
         galaxico$malhas.values().forEach(Firmamento::close);
         galaxico$malhas.clear();
         Transicao.limpar();
-        if(galaxico$nuvens!=null){galaxico$nuvens.close();galaxico$nuvens=null;}
         galaxico$globos.values().forEach(Globo::close);
         galaxico$globos.clear();
         if(galaxico$bruma!=null){galaxico$bruma.close();galaxico$bruma=null;}
