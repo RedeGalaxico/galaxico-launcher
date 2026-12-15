@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 
 public final class Orbita implements ClientModInitializer {
     private static final Identifier ESPACO=Identifier.fromNamespaceAndPath("minecraft","galaxico_espaco");
+    static final int ALCANCE=2000;
     private static volatile Corpo atual;
     private static boolean inscrito;
     record Corpo(Planeta mundo,int x,int y,int z,int raio,long recebido){}
@@ -25,7 +26,7 @@ public final class Orbita implements ClientModInitializer {
         if(c!=null&&System.nanoTime()-c.recebido<=3_000_000_000L){
             double x=c.x+.5-pos.x,y=c.y+.5-pos.y,z=c.z+.5-pos.z;
             double d=Math.sqrt(x*x+y*y+z*z),dist=d-c.raio;
-            if(dist<900&&d>.001){
+            if(dist<=ALCANCE&&d>.001){
                 // Ângulo aparente da esfera de navegação, inclusive nos dois polos.
                 double raioVisual=90*c.raio/d;
                 float escala=(float)(90/d);
@@ -35,7 +36,7 @@ public final class Orbita implements ClientModInitializer {
                     (float)Math.min(89.7,raioVisual),(float)dist,profundidade);
             }
         }
-        return new Vista(null,0,0,0,0,900,1);
+        return new Vista(null,0,0,0,0,ALCANCE,1);
     }
     public static void receber(byte[] msg){
         atual=null;
@@ -46,7 +47,7 @@ public final class Orbita implements ClientModInitializer {
         String nome=new String(msg,1,n,StandardCharsets.US_ASCII);
         b.position(1+n);
         int x=b.getInt(),y=b.getInt(),z=b.getInt(),raio=b.getInt();
-        if(raio<16||raio>240)return;
+        if(raio<16||raio>500)return;
         for(Planeta p:Planeta.values())if(p.nome.equals(nome)){
             atual=new Corpo(p,x,y,z,raio,System.nanoTime());
             break;
