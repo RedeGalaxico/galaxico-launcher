@@ -78,9 +78,10 @@ public final class Instrumentos {
             int c=d.re?0xffff8b68:OURO;
             texto(d.re?"R KM/H":"KM/H",50,5,1.55f,c);
             texto(Integer.toString(d.kmh),50,20,4.15f,BRANCO);
+            int segmentos=ReguaOrbital.segmentos(d.kmh,System.nanoTime());
             for(int i=0;i<18;i++){
                 float h=i%3==0?8:5;
-                bloco(6+i*5,59-h,3.6f,h,i*12<d.kmh?c:MOLDURA);
+                bloco(6+i*5,59-h,3.6f,h,i<segmentos?c:MOLDURA);
             }
         }
         void bussola(Leitura d) {

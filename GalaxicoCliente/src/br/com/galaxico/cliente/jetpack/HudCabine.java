@@ -67,6 +67,10 @@ public final class HudCabine {
         boolean primeira=mc.options.getCameraType().isFirstPerson();
         int largura=Math.min(g.guiWidth()-8,242),cx=g.guiWidth()/2,x=cx-largura/2,fim=x+largura;
         String nome=campo(topo[0]),estado=campo(topo[1]);
+        // Último argumento do medidor de velocidade. A escala considera o conjunto real dos motores e o impulsor.
+        Object medidor=banco[banco.length-1];
+        String chave=medidor instanceof Component barra && barra.getContents() instanceof TranslatableContents escala?escala.getKey():"";
+        ReguaOrbital.atualizar(estado,chave,System.nanoTime());
         int i=banco.length-4;
         String casco=campo(banco[i]),comb=i==2?campo(banco[0]):"";
         String coord=campo(rota[0]),aviso=campo(rota[1]);
@@ -102,9 +106,10 @@ public final class HudCabine {
             String angulo=(d.graus()<10?"00":d.graus()<100?"0":"")+d.graus()+"° "+d.ponto();
             centro(g,velocidade,esq,topoY+18,BRANCO);
             centro(g,angulo,dir,topoY+18,BRANCO);
+            int segmentos=ReguaOrbital.segmentos(d.kmh(),System.nanoTime());
             for(int j=0;j<18;j++){
                 int tx=esq-27+3*j;
-                g.fill(tx,topoY+(j%3==0?30:32),tx+2,topoY+36,j*12<d.kmh()?OURO:MOLDURA);
+                g.fill(tx,topoY+(j%3==0?30:32),tx+2,topoY+36,j<segmentos?OURO:MOLDURA);
             }
             for(int j=-5;j<=5;j++){
                 int m=(int)(d.rumo()/10)+j,tx=dir+Math.round((m*10-d.rumo())*.55f);
