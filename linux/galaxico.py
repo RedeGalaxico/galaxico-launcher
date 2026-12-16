@@ -15,6 +15,7 @@ import uuid
 from datetime import datetime, timezone
 from dataclasses import dataclass
 from pathlib import Path
+from http.client import HTTPException
 
 HOME = Path.home()
 DADOS = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
@@ -403,6 +404,8 @@ def diagnostico_tlauncher(alvo):
         with ultimo.open(encoding="utf8", errors="replace") as f:
             texto = f.read(1024 * 1024)
         print(f"Último log consultado: {ultimo}")
+        sinal = re.search(r"\[GX_CACHE\] Pilha local conferida (\d+)", texto)
+        print(f"Texturas conferidas pelo mod: {sinal[1]}." if sinal else "Sem confirmação das texturas no log.")
     for item in man["mods"]:
         p = jogo / "mods" / nome_jar(item["arquivo"])
         estado = "confere" if p.is_file() and hash_arquivo(p) == item["sha512"] else "ausente ou diferente"
@@ -444,23 +447,116 @@ def configurar_oficial(alvo, man, local, log, etapa):
     return jogo
 
 
-def texturas(jogo, config, log):
-    # Reutiliza o cache do jogo. Não faz pedidos ao R2.
+class SemRedirecionar(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def abrir_textura(chave):
+    # Uma tentativa por parte ausente, exclusivamente pela rota limitada do Worker.
+    url = f"https://packs.redegalaxico.com.br/packs/{chave}.zip"
+    pedido = urllib.request.Request(url, headers={"User-Agent": "GalaxicoLauncher-Linux"})
+    return urllib.request.build_opener(SemRedirecionar()).open(pedido, timeout=60)
+
+
+def textura_valida(p, sha, tamanho):
+    return (not p.is_symlink() and p.is_file() and p.stat().st_size == tamanho
+            and hash_arquivo(p) == sha)
+
+
+def cache_minecraft(raiz, chave, sha, tamanho):
+    downloads = raiz / "downloads"
+    if downloads.is_dir() and not downloads.is_symlink():
+        for sub in downloads.iterdir():
+            if not sub.is_symlink() and sub.is_dir() and textura_valida(sub / chave, sha, tamanho):
+                return sub / chave
+    return None
+
+
+def copiar_textura(origem, destino, sha, tamanho, vincular):
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destino.parent) as d:
+        temp = Path(d) / "parte"
+        if vincular:
+            try:
+                os.link(origem, temp)
+            except OSError:
+                pass  # Sistemas de arquivos diferentes.
+        if not temp.exists():
+            shutil.copyfile(origem, temp)
+            if not textura_valida(temp, sha, tamanho):
+                raise ValueError("Cópia local de textura inválida.")
+        temp.replace(destino)
+
+
+def baixar_textura(destino, chave, sha, tamanho, progresso):
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destino.parent) as d:
+        temp = Path(d) / "parte"
+        assinatura = hashlib.sha512()
+        with abrir_textura(chave) as resposta, temp.open("wb") as f:
+            while bloco := resposta.read(1024 * 1024):
+                if f.tell() + len(bloco) > tamanho:
+                    raise ValueError("Textura maior que o tamanho previsto.")
+                assinatura.update(bloco)
+                f.write(bloco)
+                progresso(f.tell() / tamanho)
+        if temp.stat().st_size != tamanho or assinatura.hexdigest() != sha:
+            raise ValueError(f"Tamanho ou SHA-512 incorreto em {chave}.zip.")
+        temp.replace(destino)
+
+
+def texturas(jogo, alvo, config, log, etapa, online):
+    partes = config["texturas"]
+    if not partes:
+        return True
+    # Pilha.java procura launcher/packs no gameDir real. Launchers de versões
+    # podem usar a raiz configurada mesmo com os mods na pasta da versão.
+    raizes = [jogo]
+    if alvo.id in VERSOES and alvo.pasta != jogo:
+        raizes.append(alvo.pasta)
+    total = len(partes)
+    prontas = copiadas = baixadas = 0
     try:
-        pasta = jogo / "launcher/packs"
-        if pasta.is_symlink():
-            return
-        for chave, sha, tamanho in config["texturas"]:
-            destino = pasta / (chave + ".zip")
-            if destino.exists() and hash_arquivo(destino) == sha:
-                continue
-            for p in (jogo / "downloads").glob("*/" + chave):
-                if not p.is_symlink() and p.is_file() and p.stat().st_size == tamanho and hash_arquivo(p) == sha:
-                    log("Reutilizando as texturas do Minecraft")
-                    gravar(destino, p.read_bytes())
-                    break
-    except OSError:
-        log("O servidor vai oferecer as texturas ao entrar.")
+        for raiz in raizes:
+            if any(p.is_symlink() for p in (raiz, raiz / "launcher", raiz / "launcher/packs")):
+                raise ValueError(f"Confira os links em {raiz}.")
+        for i, (chave, sha, tamanho) in enumerate(partes):
+            if not re.fullmatch("[a-f0-9]{40}", chave) or not re.fullmatch("[a-f0-9]{128}", sha) or tamanho <= 0:
+                raise ValueError("Assinatura de textura inválida.")
+            rotulo = f"Texturas do Galáxico {i+1}/{total}"
+            etapa(rotulo, i / total)
+            caminhos = [raiz / "launcher/packs" / (chave + ".zip") for raiz in raizes]
+            if any(p.is_symlink() for p in caminhos):
+                raise ValueError("Link inesperado na pasta de texturas.")
+            origem = next((p for p in caminhos if textura_valida(p, sha, tamanho)), None)
+            if origem is None:
+                for raiz in raizes:
+                    cache = cache_minecraft(raiz, chave, sha, tamanho)
+                    if cache:
+                        copiar_textura(cache, caminhos[0], sha, tamanho, False)
+                        origem = caminhos[0]
+                        copiadas += 1
+                        break
+            if origem is None:
+                if not online:
+                    continue
+                log(f"Baixando texturas do Galáxico {i+1}/{total}")
+                origem = caminhos[0]
+                baixar_textura(origem, chave, sha, tamanho, lambda f: etapa(rotulo, (i + f) / total))
+                baixadas += 1
+            for p in caminhos:
+                if p != origem and not (p.is_file() and (p.samefile(origem) or textura_valida(p, sha, tamanho))):
+                    copiar_textura(origem, p, sha, tamanho, True)
+            prontas += 1
+            etapa(rotulo, (i+1) / total)
+    except (OSError, ValueError, HTTPException) as erro:
+        log(f"Pré-carga interrompida. {erro}")
+    log(f"Texturas do Galáxico verificadas {prontas}/{total}. "
+        f"Reaproveitadas do Minecraft {copiadas}, baixadas {baixadas}.")
+    if prontas < total:
+        log("Pré-carga incompleta. Clique em Verificar para tentar de novo ou baixe as texturas ao entrar.")
+    return prontas == total
 
 
 def atualizar_launcher(config, log):
@@ -493,6 +589,7 @@ class Instalacao:
     offline: bool
     comando: list
     dica: str
+    texturas_prontas: bool
 
     def abrir(self):
         if self.alvo.importar and shutil.which("xdg-open"):
@@ -548,14 +645,16 @@ def preparar(config, alvo, manifesto, log=print, etapa=lambda texto, fracao: Non
         destino = configurar_oficial(alvo, man, local, log, etapa)
         dica = "Selecione Galáxico no Minecraft Launcher."
     log("Pasta do jogo: " + str(destino))
-    if not alvo.importar:
-        etapa("Verificando as texturas…", -1)
-        texturas(destino, config, log)
+    prontas = False
+    if alvo.importar:
+        log("Importação .mrpack sem acesso à pasta do jogo. As texturas serão oferecidas pelo servidor.")
+    else:
+        prontas = texturas(destino, alvo, config, log, etapa, online=not (offline or local))
     if not local:
         gravar(cache, man)
         gravar(BASE / "preferencias.json", {"alvo": alvo.id})
-    log(f"Tudo em dia (pacote {man['pacote']}).")
-    return Instalacao(alvo, destino, man, offline, cmd, dica)
+    log(f"Pacote {man['pacote']} conferido.")
+    return Instalacao(alvo, destino, man, offline, cmd, dica, prontas)
 
 
 def sincronizar(config, alvo, manifesto, jogar, log=print):

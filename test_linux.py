@@ -1,5 +1,7 @@
 """Exercita o pacote Linux pronto em perfis temporários, sem rede nem Minecraft."""
 import json
+import hashlib
+import io
 import os
 import subprocess
 import sys
@@ -106,11 +108,12 @@ class Linux(unittest.TestCase):
         self.assertFalse((raiz / "launcher_profiles.json").exists())
         self.assertFalse((self.home / ".minecraft").exists())
         gx.gravar(self.dados / "galaxico/manifesto-tlauncher.json", self.man)
-        gx.gravar(raiz / "logs/latest.log", b"private\n\t- galaxico 1\n\t- fabric-api 1\n")
+        gx.gravar(raiz / "logs/latest.log", b"private\n[GX_CACHE] Pilha local conferida 8\n\t- galaxico 1\n\t- fabric-api 1\n")
         saida = self.rodar("--diagnostico-tlauncher")
         self.assertEqual(saida.count("listado pelo Fabric"), 2)
         self.assertEqual(saida.count("sem confirmação"), 2)
         self.assertNotIn("private", saida)
+        self.assertIn("Texturas conferidas pelo mod: 8", saida)
 
     def test_tlauncher_padrao_e_manual(self):
         self.preparar_fabric()
@@ -187,6 +190,88 @@ class Linux(unittest.TestCase):
             self.assertTrue((pasta / "Jogos/Galaxico/minecraft/mods/galaxico-1.jar").is_file())
         (self.home / ".config/gdlauncher_carbon").mkdir(parents=True)
         self.assertIn("Galaxico.mrpack", self.rodar("--sincronizar", "--launcher", "gdlauncher"))
+
+    def test_texturas_primeira_vez_e_reparo(self):
+        raiz = self.home / "Meus jogos/Minecraft"
+        destino = raiz / "versions/Galaxico-26.3"
+        alvo = gx.Alvo("tlauncher", "TLauncher", raiz, [])
+        dados = [b"do jogo", b"da rede", b"terceira"]
+        partes = [(hashlib.sha1(b).hexdigest(), hashlib.sha512(b).hexdigest(), len(b)) for b in dados]
+        config = {"texturas": partes}
+        logs, etapas = [], []
+        def conferir(online=True):
+            return gx.texturas(destino, alvo, config, logs.append, lambda s, p: etapas.append(p), online)
+        cache = raiz / "downloads/id" / partes[0][0]
+        gx.gravar(cache, dados[0])
+        with patch.object(gx, "abrir_textura", side_effect=[io.BytesIO(dados[1]), OSError("interrompido")]) as get:
+            self.assertFalse(conferir())
+            self.assertEqual(get.call_count, 2)
+            self.assertIn("incompleta", logs[-1])
+            self.assertIn("2/3", logs[-2])
+        with patch.object(gx, "abrir_textura", return_value=io.BytesIO(dados[2])) as get:
+            self.assertTrue(conferir())
+            get.assert_called_once_with(partes[2][0])
+        self.assertEqual(etapas[-1], 1)
+        for raiz_jogo in (raiz, destino):
+            for (k, _, _), valor in zip(partes, dados):
+                self.assertEqual((raiz_jogo / "launcher/packs" / (k + ".zip")).read_bytes(), valor)
+        ultimo = partes[-1][0] + ".zip"
+        with patch.object(gx, "abrir_textura") as get:
+            self.assertTrue(conferir())
+            (destino / "launcher/packs" / ultimo).unlink()
+            self.assertTrue(conferir(False))
+            for pasta in (raiz, destino):
+                (pasta / "launcher/packs" / ultimo).unlink()
+            self.assertFalse(conferir(False))
+            get.assert_not_called()
+        self.assertEqual(cache.read_bytes(), dados[0])
+
+    def test_texturas_falha_preserva_destino(self):
+        alvo = gx.Alvo("prism", "Prism", self.prism, [])
+        parte = ("a" * 40, hashlib.sha512(b"bom").hexdigest(), 3)
+        arq = self.prism / "launcher/packs" / (parte[0] + ".zip")
+        gx.gravar(arq, b"anterior")
+        for dados in (b"ruim", b"mal", b"x"):
+            with patch.object(gx, "abrir_textura", return_value=io.BytesIO(dados)) as get:
+                self.assertFalse(gx.texturas(self.prism, alvo, {"texturas": [parte]},
+                                             lambda s: None, lambda s, p: None, True))
+                get.assert_called_once()
+                self.assertEqual(arq.read_bytes(), b"anterior")
+
+    def test_texturas_rota_e_modo_local(self):
+        chave = "b" * 40
+        with patch.object(gx.urllib.request, "build_opener") as abrir:
+            gx.abrir_textura(chave)
+            pedido = abrir.return_value.open.call_args.args[0]
+            self.assertEqual(pedido.full_url, "https://packs.redegalaxico.com.br/packs/" + chave + ".zip")
+            self.assertEqual(pedido.get_method(), "GET")
+            self.assertIsInstance(abrir.call_args.args[0], gx.SemRedirecionar)
+        gx.gravar(self.arq, self.man)
+        cfg = {"texturas": [(chave, "c" * 128, 20)]}
+        with patch.multiple(gx, PACOTE=self.app, BASE=self.dados / "galaxico"), \
+                patch.object(gx, "abrir_textura") as get:
+            perfil = gx.Alvo("prism", "Prism", self.prism, [])
+            inst = gx.preparar(cfg, perfil, self.arq, lambda s: None)
+            self.assertFalse(inst.texturas_prontas)
+            get.assert_not_called()
+
+    def test_texturas_nao_segue_link(self):
+        raiz = self.home / "jogo"
+        raiz.mkdir()
+        try:
+            (raiz / "launcher").symlink_to(self.prism, target_is_directory=True)
+        except OSError:
+            # Windows sem privilégio para criar links.
+            verificar = Path.is_symlink
+            falso_link = patch.object(Path, "is_symlink", lambda p: p == raiz / "launcher" or verificar(p))
+            falso_link.start()
+            self.addCleanup(falso_link.stop)
+        alvo = gx.Alvo("hmcl", "HMCL", raiz, [])
+        with patch.object(gx, "abrir_textura") as get:
+            self.assertFalse(gx.texturas(self.home / "perfil", alvo, {"texturas": [("a"*40, "b"*128, 8)]},
+                                         lambda s: None, lambda s, p: None, True))
+            self.assertFalse((self.prism / "packs").exists())
+            get.assert_not_called()
 
     def test_curseforge(self):
         self.preparar_fabric()

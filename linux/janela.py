@@ -274,8 +274,14 @@ class Janela:
         estado = "Atualizado para " + man["pacote"] if self.baixou else "Tudo pronto"
         self.escrever(self.status, "Sem conexão · usando a versão instalada" if inst.offline else estado)
         resumo = " · ".join(m["nome"] for m in man["mods"]) if not inst.alvo.importar else inst.dica
+        if not inst.texturas_prontas:
+            if inst.alvo.importar:
+                self.escrever(self.status, "Pacote pronto para importar")
+            else:
+                self.escrever(self.status, "Mods prontos · texturas pendentes", AMBAR)
+                resumo = "Use Verificar para tentar de novo ou baixe as texturas ao entrar."
         self.escrever(self.detalhe, resumo, SECUNDARIO)
-        self.barra(1, AMBAR if inst.offline else MENTA)
+        self.barra(1, AMBAR if inst.offline or not inst.texturas_prontas else MENTA)
         self.jogar.habilitar(True)
 
     def abrir_pasta(self):

@@ -89,7 +89,15 @@ python3 GalaxicoLauncher-Linux.pyz --sincronizar --launcher arquivo
 python3 GalaxicoLauncher-Linux.pyz --desinstalar
 ```
 
-O launcher salva preferências e o pacote de importação em `$XDG_DATA_HOME/galaxico` (por padrão `~/.local/share/galaxico`). A desinstalação preserva instâncias, mundos e mods. A sincronização verifica o SHA-512 de cada download antes da troca. Só remove versões antigas que instalou e que continuam com o hash original. Sem conexão, reutiliza o último manifesto válido da instalação escolhida. As texturas já baixadas pelo Minecraft podem ser reaproveitadas em `launcher/packs`. O servidor oferece as partes ausentes ao entrar.
+O launcher salva preferências e o pacote de importação em `$XDG_DATA_HOME/galaxico` (por padrão `~/.local/share/galaxico`). A desinstalação preserva instâncias, mundos e mods. A sincronização verifica o SHA-512 de cada download antes da troca. Só remove versões antigas que instalou e que continuam com o hash original. Sem conexão, reutiliza o último manifesto válido da instalação escolhida.
+
+### Texturas no Linux
+
+A partir do launcher Linux 1.1.1, nas instalações diretas, a verificação prepara as texturas antes de habilitar **JOGAR**. O programa reutiliza arquivos válidos de `launcher/packs` e `downloads` e busca cada parte ausente uma vez pela rota oficial. Confere o tamanho e o SHA-512 antes de instalar. A pilha atual tem oito partes e ocupa cerca de 416 MB. No TLauncher e nos demais perfis por versão, a preparação cobre tanto a pasta da versão quanto a raiz configurada do jogo.
+
+Confira **Texturas do Galáxico verificadas 8/8** no registro. Se aparecer **texturas pendentes**, clique em **Verificar**. As partes válidas ficam salvas. Sem rede ou com `--manifesto` local, só há reaproveitamento. A importação de `.mrpack` não dá acesso à pasta final. Nesse caso, ou se o mod não confirmar a pilha ativa, o servidor pode oferecer o download na entrada.
+
+Para investigar no TLauncher, execute `galaxico-launcher --diagnostico-tlauncher` após jogar. Procure a confirmação do mod no diagnóstico ou a linha `[GX_CACHE] Pilha local conferida 8` no `logs/latest.log` do jogo. Essa linha indica a leitura local dos arquivos. A dispensa do download também depende da ordem ativa e da comunicação com o servidor.
 
 ### TLauncher no Linux
 
