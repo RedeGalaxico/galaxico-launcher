@@ -14,11 +14,13 @@ class Publicacao(unittest.TestCase):
         pasta = tempfile.TemporaryDirectory(dir=versionar.ROOT / "build")
         self.addCleanup(pasta.cleanup)
         self.raiz = Path(pasta.name)
-        self.pacote = dict(repositorio="teste/launcher", launcher="1", minecraft="26.3",
+        self.pacote = dict(repositorio="teste/launcher", launcher="1", launcherLinux="1.0.0", minecraft="26.3",
                            fabricLoader="teste", nomeInstalacao="teste", javaArgs="", mods=[],
                            galaxico=str(self.raiz / "origem"))
         self.exe = self.raiz / "launcher.exe"
         self.exe.write_bytes(b"exe")
+        self.linux = self.raiz / "linux.pyz"
+        self.linux.write_bytes(b"linux")
         self.jar = self.raiz / "mod.jar"
         self.jar.write_bytes(b"mod")
         self.mod = ("2", self.jar)
@@ -68,9 +70,9 @@ class Publicacao(unittest.TestCase):
         ref = {"object": {"sha": self.sha}}
         self.git.side_effect = [self.sha, ""]
         self.api.side_effect = [{}, None, ref, None, {"id": 1},
-                                *[{"name": n} for n in ("mod.jar", "launcher.exe", "Galaxico.mrpack", "manifest.json")],
+                                *[{"name": n} for n in ("mod.jar", "launcher.exe", "linux.pyz", "linux.json", "Galaxico.mrpack", "manifest.json")],
                                 ref, None, {}, ref]
-        publicar.publicar_github(self.pacote, self.tag, "2", "teste", self.mod, self.exe, self.sha)
+        publicar.publicar_github(self.pacote, self.tag, "2", "teste", self.mod, self.exe, self.linux, self.sha)
         corpo = self.api.call_args_list[4].args[2]
         self.assertEqual(corpo["target_commitish"], self.sha)
         self.assertIn("/commit/" + self.sha, corpo["body"])

@@ -71,5 +71,47 @@ def compilar():
     return saida
 
 
+
+def compilar_linux():
+    """Zip executável e reproduzível em Linux e Windows, sem dependências de pip."""
+    import re
+    import zipfile
+
+    pacote = ler_pacote()
+    recursos = (ROOT / "src/Recursos.cs").read_text("utf8")
+    partes = re.findall(r'new Parte\("([a-f0-9]{40})",\s*"([a-f0-9]{128})",\s*(\d+)\)', recursos)
+    if not partes or len(partes) != recursos.count("new Parte("):
+        raise SystemExit("Confira a lista de texturas em Recursos.cs.")
+    config = {"versao": pacote["launcherLinux"], "manifesto": manifesto_url(pacote["repositorio"]),
+              "texturas": [(k, h, int(n)) for k, h, n in partes]}
+    saida = ROOT / "dist/GalaxicoLauncher-Linux.pyz"
+    saida.parent.mkdir(exist_ok=True)
+    arquivos = {"config.json": json.dumps(config).encode(),
+                "__main__.py": b"import galaxico, sys\ntry:\n    galaxico.main()\nexcept Exception as e:\n    sys.exit(str(e))\n"}
+    for nome in ("galaxico.py", "janela.py"):
+        dados = (ROOT / "linux" / nome).read_text("utf8")
+        compile(dados, nome, "exec")
+        arquivos[nome] = dados.encode()
+    for nome in ("icone.png", "cabecalho.png"):
+        arquivos[nome] = (ROOT / "recursos" / nome).read_bytes()
+    with saida.open("wb") as f:
+        f.write(b"#!/usr/bin/env python3\n")
+        with zipfile.ZipFile(f, "w") as z:
+            for nome, dados in arquivos.items():
+                entrada = zipfile.ZipInfo(nome)
+                entrada.create_system = 3
+                z.writestr(entrada, dados)
+    saida.chmod(0o755)
+    print(f"{saida.name} {config['versao']} ({saida.stat().st_size} bytes)")
+    return saida
+
+
 if __name__ == "__main__":
-    compilar()
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--linux", action="store_true", help="gera somente o launcher para Linux")
+    if ap.parse_args().linux:
+        compilar_linux()
+    else:
+        compilar()
+        compilar_linux()

@@ -1,5 +1,51 @@
 # Galáxico Launcher
 
+O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
+
+## Linux
+
+Use Python 3.9 ou mais recente. A janela usa Tk (`python3-tk` no Ubuntu/Debian ou `python3-tkinter` no Fedora). O terminal funciona sem Tk. A conta e o Java 25 do Minecraft ficam no launcher escolhido. Abra esse launcher uma vez e feche o jogo antes de sincronizar.
+
+Baixe `GalaxicoLauncher-Linux.pyz` quando ele estiver nos arquivos da release. Na pasta do download, execute
+
+```sh
+python3 GalaxicoLauncher-Linux.pyz
+```
+
+Escolha **Jogar com** e clique em **Jogar**. Para manter o aplicativo no computador, clique em **Instalar no menu** e passe a abri-lo pelo menu de aplicativos. A instalação é por usuário, sem sudo. A cópia instalada verifica a própria atualização ao sincronizar. O arquivo portátil também atualiza os mods.
+
+| Launcher | Como jogar |
+|---|---|
+| [Prism Launcher](https://prismlauncher.org/wiki/getting-started/data-location/) nativo ou Flatpak | Cria a instância `Galaxico`, configura Minecraft, Fabric e memória e abre com `--launch Galaxico`. Respeita `InstanceDir` e `PRISMLAUNCHER_DATA_DIR`. |
+| [Minecraft Launcher](https://www.minecraft.net/download) nativo ou [Flatpak da comunidade](https://github.com/flathub/com.mojang.Minecraft) | Instala o Fabric e cria o perfil **Galáxico**. Selecione esse perfil no launcher. Os mods ficam em `.minecraft/galaxico/mods` dentro da instalação escolhida. |
+| [Modrinth App e ATLauncher](https://support.modrinth.com/en/articles/8802250-modpacks-on-modrinth), nativos ou Flatpak | Abre o aplicativo detectado e a pasta de `Galaxico.mrpack`. Importe o arquivo pelo seletor do aplicativo a cada atualização. |
+| Outros launchers compatíveis com Modrinth | Selecione **Outro launcher** e importe o arquivo indicado na janela. |
+
+Se o executável estiver fora do PATH, por exemplo em um AppImage, a sincronização pode reconhecer a pasta de dados mesmo assim. Abra o launcher manualmente quando o botão indicar **Sincronizar**. Para Prism portátil, defina `PRISMLAUNCHER_DATA_DIR` com a pasta de dados. Com o Flatpak, o launcher usa a pasta do aplicativo em `~/.var/app`.
+
+No terminal, confira o identificador com `--listar`. Exemplos de uso
+
+```sh
+python3 GalaxicoLauncher-Linux.pyz --listar
+python3 GalaxicoLauncher-Linux.pyz --instalar
+python3 GalaxicoLauncher-Linux.pyz --jogar --launcher prism-flatpak
+python3 GalaxicoLauncher-Linux.pyz --sincronizar --launcher oficial
+python3 GalaxicoLauncher-Linux.pyz --sincronizar --launcher arquivo
+python3 GalaxicoLauncher-Linux.pyz --desinstalar
+```
+
+O launcher salva preferências e o pacote de importação em `$XDG_DATA_HOME/galaxico` (por padrão `~/.local/share/galaxico`). A desinstalação preserva instâncias, mundos e mods. A sincronização verifica o SHA-512 de cada download antes da troca. Só remove versões antigas que instalou e que continuam com o hash original. Sem conexão, reutiliza o último manifesto válido da instalação escolhida. As texturas já baixadas pelo Minecraft podem ser reaproveitadas em `launcher/packs`. O servidor oferece as partes ausentes ao entrar.
+
+### Gerar e testar a build Linux
+
+Na raiz deste repositório, use Python 3.12+ e execute `python3 build.py --linux`. O pacote fica em `dist/GalaxicoLauncher-Linux.pyz`. Também é possível gerá-lo no Windows. O pacote inclui o código de `linux/`, a identidade visual e as assinaturas das texturas de `src/Recursos.cs`. O comando `python build.py` no Windows gera as duas builds.
+
+Para testar, execute `python3 -m unittest -v test_linux test_publicar`. Os testes usam perfis temporários. Em Linux, com tela disponível, também abrem e validam a janela. O GitHub Actions executa essa suíte no Ubuntu com Xvfb. Para ensaios com uma distribuição local, use `--manifesto /caminho/manifest.json` e um perfil de teste isolado.
+
+Ao mudar o pacote Linux, avance `launcherLinux` em `pacote.json`. A versão do programa é independente do número da entrega oficial. A publicação inclui `GalaxicoLauncher-Linux.pyz` e `linux.json` com versão, URL e SHA-512. O programa lê os mods do mesmo `manifest.json` do Windows. A primeira build Linux também funciona com a release 2.10.10, que ainda não tem `linux.json`.
+
+## Windows
+
 Programa para Windows que instala o Galáxico no **Minecraft Launcher oficial** e mantém tudo atualizado sozinho.
 
 O jogador baixa `GalaxicoLauncher.exe` e abre. Na primeira vez, o `.exe` baixado **se instala no PC**, sem pedir administrador:
@@ -26,16 +72,16 @@ Quando a release traz um launcher mais novo, ele troca o próprio `.exe`, reinic
 
 Não precisa instalar nada: o `.exe` usa o .NET Framework 4, que já vem no Windows 10 e 11. Ele não pede login nem senha, porque a conta fica com cada launcher.
 
-## Launchers
+### Launchers no Windows
 
 Os jars do pacote ficam numa pasta só: `%APPDATA%\.galaxico\mods`. A memória vem do `-Xmx` de `javaArgs` em `pacote.json` (hoje **6G**). O launcher troca só o `-Xmx` e mantém os outros argumentos do jogador.
 
 | Launcher | Como o Galáxico entra | Atualiza sozinho? |
 |---|---|---|
 | Minecraft Launcher oficial | Instalação "Galáxico" (`gameDir` = `.galaxico`) com a versão `fabric-loader-0.19.5-26.3` | Sim |
-| Prism Launcher, Fjord, PollyMC, PolyMC | Instância `Galaxico` (`instance.cfg` + `mmc-pack.json`, `MaxMemAlloc=9216`), mods copiados para `minecraft\mods`. Abre com `--launch Galaxico` | Sim, sempre que o Galáxico Launcher roda |
+| Prism Launcher, Fjord, PollyMC, PolyMC | Instância `Galaxico` (`instance.cfg` + `mmc-pack.json`, `MaxMemAlloc=6144`), mods copiados para `minecraft\mods`. Abre com `--launch Galaxico` | Sim, sempre que o Galáxico Launcher roda |
 | TLauncher, Legacy Launcher, SKlauncher, HMCL | Versão `Galaxico-26.3` em `.minecraft\versions` (cópia do perfil do Fabric com `-Dfabric.addMods=<.galaxico\mods>` e `-Xmx6G`). Legacy/TLauncher: também grava em `minecraft.gamedir` e marca `login.version` | Sim (os mods são lidos da pasta do Galáxico) |
-| CurseForge | Perfil "Galáxico" em `%USERPROFILE%\curseforge\minecraft\Instances\Galáxico` (`minecraftinstance.json` no formato do app, `allocatedMemory=9216`), mods copiados para `mods`. O app pode precisar ser reaberto para mostrar o perfil | Sim, sempre que o Galáxico Launcher roda |
+| CurseForge | Perfil "Galáxico" em `%USERPROFILE%\curseforge\minecraft\Instances\Galáxico` (`minecraftinstance.json` no formato do app, `allocatedMemory=6144`), mods copiados para `mods`. O app pode precisar ser reaberto para mostrar o perfil | Sim, sempre que o Galáxico Launcher roda |
 | Modrinth App | Importa o `Galaxico.mrpack` (o app guarda as instâncias num banco SQLite, então não dá para criar por fora) | Não: importar de novo a cada versão |
 | ATLauncher, GDLauncher | Detectados; o launcher abre e mostra o `Galaxico.mrpack` para importar | Não |
 | Qualquer outro | "Outro launcher" entrega o `Galaxico.mrpack` | Não |
@@ -98,7 +144,7 @@ O `publicar.py` pega o JAR de `GalaxicoCliente\dist` cuja versão está no `fabr
 
 - **Mesma versão do mod, outra mudança** (por exemplo, Sodium novo). Passe `--rev 2` tanto ao preparar quanto ao publicar. Cada revisão gera um novo registro e commit.
 - **Launcher novo sem levar um mod em teste**. Passe `--mod 2.7.2 --rev 1` nas duas etapas, ajustando a versão e a revisão. O preparo reutiliza a cópia versionada e exige o JAR correspondente em `dist`.
-- Cada release leva `GalaxicoLauncher.exe`, o JAR do mod, `manifest.json` e `Galaxico.mrpack`. Os links fixos usam `releases/latest/download/<arquivo>`.
+- Cada nova release leva `GalaxicoLauncher.exe`, `GalaxicoLauncher-Linux.pyz`, `linux.json`, o JAR do mod, `manifest.json` e `Galaxico.mrpack`. Os links fixos usam `releases/latest/download/<arquivo>`.
 - **Mods de terceiros:** `python publicar.py --novidades` lista as versões novas no Modrinth. Para usar uma delas, troque `versao` e `modrinth` em `pacote.json`, teste na instância e publique.
 - **Mudou o código do launcher:** suba `"launcher"` em `pacote.json` (por exemplo, `1.0.1`). Os launchers instalados se atualizam sozinhos.
 - **Teste sem GitHub:** `python publicar.py --local <pasta>`, depois `dist\GalaxicoLauncher.exe --manifesto <pasta>\manifest.json --minecraft <pasta-teste> --jogo <pasta-teste>`. Use `--sincronizar` para rodar sem janela (código de saída 0 = ok); o registro fica em `<jogo>\launcher\launcher.log`.

@@ -1,0 +1,383 @@
+"""Galáxico Launcher para Linux. Apenas biblioteca padrão do Python."""
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+import zipfile
+from dataclasses import dataclass
+from pathlib import Path
+
+HOME = Path.home()
+DADOS = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
+BASE = DADOS / "galaxico"
+INSTALADO = BASE / "GalaxicoLauncher-Linux.pyz"
+ATALHO = DADOS / "applications/br.com.redegalaxico.Launcher.desktop"
+PACOTE = Path(sys.argv[0]).resolve()
+
+
+def recurso(nome):
+    with zipfile.ZipFile(PACOTE) as z:
+        return z.read(nome)
+
+
+def ler(p, padrao=None):
+    return json.loads(p.read_bytes()) if p.exists() else padrao
+
+
+def gravar(p, dados, modo=0o600):
+    if not isinstance(dados, bytes):
+        dados = (json.dumps(dados, ensure_ascii=False, indent=2) + "\n").encode()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=p.parent) as d:
+        temp = Path(d) / "novo"
+        temp.write_bytes(dados)
+        temp.chmod(modo)
+        temp.replace(p)
+
+
+def numero(v):
+    return tuple(map(int, v.split(".")))
+
+
+def instalar():
+    if INSTALADO.exists() and PACOTE != INSTALADO:
+        with zipfile.ZipFile(INSTALADO) as z:
+            anterior = json.loads(z.read("config.json"))["versao"]
+        if numero(anterior) > numero(json.loads(recurso("config.json"))["versao"]):
+            raise ValueError("Já existe uma versão mais recente no menu.")
+    if PACOTE != INSTALADO:
+        gravar(INSTALADO, PACOTE.read_bytes(), 0o755)
+    icone = BASE / "icone.png"
+    gravar(icone, recurso("icone.png"))
+    caminho = str(INSTALADO).replace("%", "%%")
+    caminho = re.sub(r'(["\\$\x60])', r'\\\1', caminho).replace("\\", "\\\\")
+    gravar(ATALHO, (f'[Desktop Entry]\nType=Application\nName=Galáxico Launcher\n'
+                    f'Exec=python3 "{caminho}"\nIcon={icone}\nTerminal=false\nCategories=Game;\n').encode())
+    return "Galáxico Launcher instalado no menu de aplicativos."
+
+
+@dataclass
+class Alvo:
+    id: str
+    nome: str
+    pasta: Path
+    comando: list
+
+    @property
+    def importar(self):
+        return self.id.split("-")[0] in ("modrinth", "atlauncher", "arquivo")
+
+
+def detectar():
+    alvos = {}
+    apps = HOME / ".var/app"
+    flats = set()
+    if shutil.which("flatpak"):
+        try:
+            flats = set(subprocess.check_output(["flatpak", "list", "--app", "--columns=application"],
+                                                 text=True, timeout=5, stderr=subprocess.DEVNULL).split())
+        except (OSError, subprocess.SubprocessError):
+            pass
+    prism = Path(os.environ.get("PRISMLAUNCHER_DATA_DIR") or DADOS / "PrismLauncher")
+    for chave, nome, cmds, app, nativo, rel in (
+        ("prism", "Prism Launcher", ["prismlauncher"], "org.prismlauncher.PrismLauncher",
+         prism, "data/PrismLauncher"),
+        ("oficial", "Minecraft Launcher", ["minecraft-launcher"], "com.mojang.Minecraft",
+         HOME / ".minecraft", ".minecraft"),
+        ("modrinth", "Modrinth App", ["ModrinthApp", "modrinth-app", "modrinth"], "com.modrinth.ModrinthApp",
+         DADOS / "ModrinthApp", "data/ModrinthApp"),
+        ("atlauncher", "ATLauncher", ["atlauncher", "ATLauncher"], "com.atlauncher.ATLauncher",
+         DADOS / "ATLauncher", "data/ATLauncher"),
+    ):
+        cmd = next(([c] for c in cmds if shutil.which(c)), [])
+        if cmd or nativo.is_dir():
+            alvos[chave] = Alvo(chave, nome, nativo, cmd)
+        if app in flats or (apps / app / rel).is_dir():
+            k = chave + "-flatpak"
+            alvos[k] = Alvo(k, nome + " · Flatpak", apps / app / rel,
+                            ["flatpak", "run", app] if app in flats else [])
+    alvos["arquivo"] = Alvo("arquivo", "Outro launcher · exportar .mrpack", BASE, [])
+    return alvos
+
+
+def abrir_url(url, local=False):
+    if not (url.startswith("https://") or local and url.startswith("file:")):
+        raise ValueError("Endereço de download inválido.")
+    req = urllib.request.Request(url, headers={"User-Agent": "GalaxicoLauncher-Linux"})
+    return urllib.request.urlopen(req, timeout=60)
+
+
+def hash_arquivo(p):
+    h = hashlib.sha512()
+    with p.open("rb") as f:
+        for bloco in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(bloco)
+    return h.hexdigest()
+
+
+def baixar(item, destino, local=False):
+    esperado = item["sha512"]
+    if not re.fullmatch("[0-9a-f]{128}", esperado):
+        raise ValueError("SHA-512 inválido.")
+    if destino.is_file() and not destino.is_symlink() and hash_arquivo(destino) == esperado:
+        return
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destino.parent) as d:
+        temp = Path(d) / "download"
+        with abrir_url(item["url"], local) as resposta, temp.open("wb") as f:
+            shutil.copyfileobj(resposta, f, 1024 * 1024)
+        if hash_arquivo(temp) != esperado:
+            raise ValueError(f"SHA-512 incorreto em {destino.name}. Tente de novo.")
+        temp.replace(destino)
+
+
+def nome_jar(nome):
+    if not re.fullmatch(r"[\w.+-]+\.jar", nome) or nome.startswith("."):
+        raise ValueError("Nome de mod inválido.")
+    return nome
+
+
+def sincronizar_mods(jogo, mods, local, log):
+    pasta = jogo / "mods"
+    controle = jogo / "launcher/galaxico-mods.json"
+    if jogo.is_symlink() or pasta.is_symlink() or controle.parent.is_symlink():
+        raise ValueError("Confira os links na pasta da instância antes de atualizar.")
+    antigos = ler(controle, {})
+    novos = {nome_jar(m["arquivo"]): m["sha512"] for m in mods}
+    if not novos or len(novos) != len(mods) or not any(m["id"] == "galaxico" for m in mods):
+        raise ValueError("Lista de mods incompleta ou duplicada.")
+    pasta.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=pasta) as d:
+        for item in mods:
+            nome = item["arquivo"]
+            p = pasta / nome
+            log("Conferindo " + item["nome"])
+            if p.is_symlink():
+                raise ValueError(f"Link inesperado em {p}")
+            if p.exists():
+                atual = hash_arquivo(p)
+                if atual == novos[nome]:
+                    continue
+                if atual != antigos.get(nome):
+                    raise ValueError(f"Guarde o arquivo modificado antes de continuar: {p}")
+            baixar(item, Path(d) / nome, local)
+        # Só troca a instalação após validar todos os downloads.
+        for p in Path(d).iterdir():
+            p.replace(pasta / p.name)
+    for nome in antigos.keys() - novos.keys():
+        p = pasta / nome_jar(nome)
+        if p.is_file() and not p.is_symlink() and hash_arquivo(p) == antigos[nome]:
+            p.unlink()
+    gravar(controle, novos)
+
+
+def memoria(args, chave, padrao):
+    m = re.search(rf"-{chave}(\d+)([mMgG])\b", args)
+    return int(m[1]) * (1024 if m[2].lower() == "g" else 1) if m else padrao
+
+
+def configurar_prism(alvo, man, local, log):
+    raiz = alvo.pasta
+    cfg = raiz / "prismlauncher.cfg"
+    diretorio = "instances"
+    if cfg.is_file():
+        for linha in cfg.read_text("utf8").splitlines():
+            if linha.startswith("InstanceDir=") and linha[12:].strip():
+                diretorio = linha[12:].strip()
+                break
+    inst = raiz / Path(diretorio).expanduser() / "Galaxico"
+    if inst.is_symlink():
+        raise ValueError("A pasta Galaxico é um link. Confira sua instalação.")
+    jogo = inst / "minecraft"
+    if not jogo.exists() and (inst / ".minecraft").exists():
+        jogo = inst / ".minecraft"
+    arquivo = inst / "instance.cfg"
+    if arquivo.exists() and not (jogo / "launcher/galaxico-mods.json").is_file():
+        raise ValueError(f"Já existe uma instância Galaxico não gerenciada. Confira a pasta {inst}")
+    linhas = arquivo.read_text("utf8").splitlines() if arquivo.exists() else []
+    args = man["javaArgs"]
+    valores = dict(InstanceType="OneSix", name="Galáxico", iconKey="galaxico",
+                   OverrideMemory="true", MinMemAlloc=memoria(args, "Xms", 2048),
+                   MaxMemAlloc=memoria(args, "Xmx", 6144))
+    if not arquivo.exists():
+        valores.update(OverrideJavaArgs="true", JvmArgs=re.sub(r"-Xm[sx]\d+[mMgG]", "", args).strip())
+    linhas = [l for l in linhas if l != "[General]" and l.partition("=")[0] not in valores]
+    conteudo = ["[General]", *[f"{k}={v}" for k, v in valores.items()], *linhas]
+    mc = man["minecraft"]
+    componentes = [dict(uid="net.minecraft", version=mc, important=True),
+                   dict(uid="net.fabricmc.intermediary", version=mc, dependencyOnly=True),
+                   dict(uid="net.fabricmc.fabric-loader", version=man["fabricLoader"])]
+    sincronizar_mods(jogo, man["mods"], local, log)
+    gravar(raiz / "icons/galaxico.png", recurso("icone.png"))
+    gravar(inst / "mmc-pack.json", dict(formatVersion=1, components=componentes))
+    gravar(arquivo, ("\n".join(conteudo) + "\n").encode())
+    return jogo
+
+
+def configurar_oficial(alvo, man, local, log):
+    mc, loader = man["minecraft"], man["fabricLoader"]
+    versao = f"fabric-loader-{loader}-{mc}"
+    raiz = alvo.pasta
+    jogo = raiz / "galaxico"
+    # O Flatpak monta a pasta persistente no HOME de dentro da sandbox.
+    visivel = HOME / ".minecraft/galaxico" if alvo.id == "oficial-flatpak" else jogo
+    arquivo = raiz / "launcher_profiles.json"
+    dados = ler(arquivo, {"version": 3})
+    perfil = dados.setdefault("profiles", {}).setdefault("galaxico", {})
+    if perfil and perfil.get("gameDir") != str(visivel):
+        raise ValueError("Já existe um perfil galaxico com outra pasta de jogo.")
+    destino = raiz / "versions" / versao / (versao + ".json")
+    if not destino.is_file():
+        log("Preparando o Fabric Loader")
+        with abrir_url(f"https://meta.fabricmc.net/v2/versions/loader/{mc}/{loader}/profile/json") as f:
+            fabric = json.load(f)
+        if fabric.get("id") != versao or fabric.get("inheritsFrom") != mc:
+            raise ValueError("Perfil do Fabric incompatível.")
+        gravar(destino, fabric)
+    if ler(destino).get("id") != versao:
+        raise ValueError(f"Confira o perfil do Fabric em {destino}")
+    sincronizar_mods(jogo, man["mods"], local, log)
+    args = perfil.get("javaArgs") or man["javaArgs"]
+    args = re.sub(r"-Xmx\d+[mMgG]", "", args).strip()
+    perfil.update(name="Galáxico", type="custom", lastVersionId=versao, gameDir=str(visivel),
+                  javaArgs=f"{args} -Xmx{memoria(man['javaArgs'], 'Xmx', 6144)}M".strip())
+    if arquivo.exists() and not arquivo.with_suffix(".antes-do-galaxico").exists():
+        gravar(arquivo.with_suffix(".antes-do-galaxico"), arquivo.read_bytes())
+    gravar(arquivo, dados)
+    return jogo
+
+
+def texturas(jogo, config, log):
+    # Reutiliza o cache do jogo. Não faz pedidos ao R2.
+    try:
+        pasta = jogo / "launcher/packs"
+        if pasta.is_symlink():
+            return
+        for chave, sha, tamanho in config["texturas"]:
+            destino = pasta / (chave + ".zip")
+            if destino.exists() and hash_arquivo(destino) == sha:
+                continue
+            for p in (jogo / "downloads").glob("*/" + chave):
+                if not p.is_symlink() and p.is_file() and p.stat().st_size == tamanho and hash_arquivo(p) == sha:
+                    log("Reutilizando as texturas do Minecraft")
+                    gravar(destino, p.read_bytes())
+                    break
+    except OSError:
+        log("O servidor vai oferecer as texturas ao entrar.")
+
+
+def atualizar_launcher(config, log):
+    if PACOTE != INSTALADO:
+        return
+    try:
+        base = config["manifesto"].rsplit("/", 1)[0]
+        with abrir_url(base + "/linux.json") as f:
+            info = json.load(f)
+        if numero(info["versao"]) > numero(config["versao"]):
+            log("Atualizando o Galáxico Launcher")
+            with tempfile.TemporaryDirectory(dir=BASE) as d:
+                novo = Path(d) / "novo.pyz"
+                baixar(info, novo)
+                with zipfile.ZipFile(novo) as z:
+                    if json.loads(z.read("config.json"))["versao"] != info["versao"] or z.testzip():
+                        raise ValueError("Build Linux inválida.")
+                novo.chmod(0o755)
+                novo.replace(INSTALADO)
+            os.execv(sys.executable, [sys.executable, str(INSTALADO), *sys.argv[1:]])
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+        log("Usando a versão instalada do launcher.")
+
+
+def sincronizar(config, alvo, manifesto, jogar, log=print):
+    local = manifesto is not None
+    cache = BASE / ("manifesto-" + alvo.id + ".json")
+    offline = False
+    if local:
+        man = json.loads(manifesto.read_bytes())
+    else:
+        log("Buscando a atualização mais recente")
+        try:
+            with abrir_url(config["manifesto"]) as f:
+                man = json.load(f)
+        except OSError:
+            if not cache.exists():
+                raise
+            man = ler(cache)
+            offline = True
+            log("Sem conexão. Conferindo o pacote instalado.")
+    if man["formato"] != 1 or not all(re.fullmatch(r"\d[\w.-]*", man[k]) for k in ("minecraft", "fabricLoader")):
+        raise ValueError("Manifesto incompatível. Baixe o launcher mais recente.")
+    cmd = list(alvo.comando)
+    if alvo.importar:
+        destino = BASE / "Galaxico.mrpack"
+        baixar(man["mrpack"], destino, local)
+        if jogar and shutil.which("xdg-open"):
+            subprocess.Popen(["xdg-open", str(destino.parent)])
+        dica = f"Importe o arquivo {destino} no launcher escolhido."
+    elif alvo.id.startswith("prism"):
+        destino = configurar_prism(alvo, man, local, log)
+        if cmd:
+            cmd += ["--launch", "Galaxico"]
+        dica = "Selecione a instância Galáxico no Prism."
+    else:
+        destino = configurar_oficial(alvo, man, local, log)
+        dica = "Selecione Galáxico no Minecraft Launcher."
+    if not alvo.importar:
+        texturas(destino, config, log)
+    if not local:
+        gravar(cache, man)
+        gravar(BASE / "preferencias.json", {"alvo": alvo.id})
+    if jogar and cmd:
+        subprocess.Popen(cmd)
+    return f"{man['pacote']}{' · offline' if offline else ''}  ·  {dica}"
+
+
+def main():
+    config = json.loads(recurso("config.json"))
+    ap = argparse.ArgumentParser(description="Galáxico Launcher para Linux")
+    ap.add_argument("--versao", action="version", version=config["versao"])
+    modo = ap.add_mutually_exclusive_group()
+    for acao in ("listar", "sincronizar", "jogar", "instalar", "desinstalar"):
+        modo.add_argument("--" + acao, action="store_true")
+    ap.add_argument("--launcher", help="identificador mostrado por --listar")
+    ap.add_argument("--manifesto", type=Path, help="manifesto de teste em disco")
+    a = ap.parse_args()
+    if a.instalar:
+        print(instalar())
+        return
+    if a.desinstalar:
+        for p in (INSTALADO, ATALHO, BASE / "icone.png"):
+            p.unlink(missing_ok=True)
+        print("Atalho e launcher removidos. Suas instalações foram preservadas.")
+        return
+    alvos = detectar()
+    if a.listar:
+        for k, alvo in alvos.items():
+            print(k, "·", alvo.nome)
+        return
+    escolha = a.launcher or ler(BASE / "preferencias.json", {}).get("alvo")
+    if a.launcher and escolha not in alvos:
+        ap.error("Launcher não detectado. Use --listar para consultar os disponíveis.")
+    if escolha not in alvos:
+        escolha = next(iter(alvos))
+    if a.sincronizar or a.jogar:
+        if not a.manifesto:
+            atualizar_launcher(config, print)
+        print(sincronizar(config, alvos[escolha], a.manifesto, a.jogar))
+    else:
+        try:
+            import tkinter as tk
+            from janela import janela
+        except ImportError:
+            ap.error("Instale o Tk para Python 3 ou use --listar e --jogar --launcher ID.")
+        try:
+            janela(tk, config, alvos, escolha, a.manifesto)
+        except tk.TclError as e:
+            ap.error(f"{e}. Sem interface gráfica, use --sincronizar ou --jogar.")

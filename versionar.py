@@ -43,7 +43,7 @@ def arquivos(pasta, raiz=None):
 
 def registro(pacote, tag, galaxico):
     versao, jar = galaxico
-    dados = {"tag": tag, "launcher": pacote["launcher"], "minecraft": pacote["minecraft"],
+    dados = {"tag": tag, "launcherLinux": pacote["launcherLinux"], "launcher": pacote["launcher"], "minecraft": pacote["minecraft"],
              "mod": versao, "jar_sha256": hashlib.sha256(jar.read_bytes()).hexdigest()}
     return json.dumps(dados, indent=2, ensure_ascii=False) + "\n"
 
@@ -126,6 +126,7 @@ def validar(pacote, tag, galaxico):
     copia = arquivos(COPIA)
     rastreados = set(git("ls-files", "-z").split("\0"))
     exigidos = {REGISTRO.name, "pacote.json", "build.py", "publicar.py", "versionar.py", "GalaxicoCliente/build.py"}
+    exigidos.update(("linux/galaxico.py", "linux/janela.py", "src/Recursos.cs"))
     exigidos.update(f"GalaxicoCliente/{rel}" for rel in copia)
     exigidos.update(p.relative_to(ROOT).as_posix() for p in (ROOT / "src").glob("*.cs"))
     exigidos.update("recursos/" + nome for nome in ("icone.png", "icone.ico", "cabecalho.png", "app.manifest"))

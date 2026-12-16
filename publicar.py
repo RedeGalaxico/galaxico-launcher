@@ -192,14 +192,21 @@ def montar_mrpack(man, id_pacote):
 
 # ---------------------------------------------------------------- destinos
 
-def publicar_local(pasta, pacote, id_pacote, notas, galaxico, exe):
+def dados_linux(pacote, linux, url):
+    # Mantém o manifesto v1 intacto para todos os executáveis Windows instalados.
+    return json.dumps({"versao": pacote["launcherLinux"], "url": url,
+                       "sha512": sha512(linux)}, indent=2).encode()
+
+
+def publicar_local(pasta, pacote, id_pacote, notas, galaxico, exe, linux):
     pasta = Path(pasta).resolve()
     pasta.mkdir(parents=True, exist_ok=True)
     copias = {}
-    for arq in (galaxico[1], exe):
+    for arq in (galaxico[1], exe, linux):
         destino = pasta / nome_asset(arq.name)
         shutil.copyfile(arq, destino)
         copias[arq] = destino.as_uri()
+    (pasta / "linux.json").write_bytes(dados_linux(pacote, linux, copias[linux]))
     man = montar_manifesto(pacote, id_pacote, notas, galaxico, exe, lambda a: copias[a])
     mrpack = montar_mrpack(man, id_pacote)
     (pasta / MRPACK).write_bytes(mrpack)
@@ -216,7 +223,7 @@ def conferir_destino(repo, tag, sha, token):
         raise SystemExit(f"A tag {tag} já existe. Use outra versão ou --rev.")
 
 
-def publicar_github(pacote, tag, id_pacote, notas, galaxico, exe, sha):
+def publicar_github(pacote, tag, id_pacote, notas, galaxico, exe, linux, sha):
     repo = pacote["repositorio"]
     token = token_github()
     if pedir(f"{API}/repos/{repo}", token=token) is None:
@@ -227,10 +234,14 @@ def publicar_github(pacote, tag, id_pacote, notas, galaxico, exe, sha):
     base = f"https://github.com/{repo}/releases/download/{tag}/"
     man = montar_manifesto(pacote, id_pacote, notas, galaxico, exe, lambda a: base + nome_asset(a.name))
     corpo = (notas or "") + "\n\n" + "\n".join(f"- {m['nome']}" for m in man["mods"])
-    corpo += ("\n\nJogadores: baixe e abra o **GalaxicoLauncher.exe**. Ele instala e atualiza tudo sozinho "
+    corpo += ("\n\nWindows: baixe e abra o **GalaxicoLauncher.exe**. Ele instala e atualiza tudo sozinho "
               "(Minecraft Launcher oficial, Prism e outros launchers)."
               f"\n\nQuem prefere importar à mão no Modrinth App, ATLauncher ou HMCL: **{MRPACK}** (não se atualiza sozinho).")
 
+    corpo += (f"\n\n**Linux** — baixe {linux.name} e execute "
+              f"`python3 {linux.name}`. Use Python 3.9+ com Tk para a janela. "
+              "O Prism Launcher e o Minecraft Launcher oferecem sincronização direta.")
+    metadados_linux = dados_linux(pacote, linux, base + linux.name)
     conferir_destino(repo, tag, sha, token)
     if versionar.REGISTRO.read_text("utf8") != versionar.registro(pacote, tag, galaxico):
         raise SystemExit("Registro da versão alterado durante a preparação.")
@@ -247,10 +258,13 @@ def publicar_github(pacote, tag, id_pacote, notas, galaxico, exe, sha):
         manifesto_bytes = json.dumps(man, ensure_ascii=False, indent=2).encode("utf8")
         envios = [(nome_asset(galaxico[1].name), galaxico[1].read_bytes(), "application/java-archive"),
                   (exe.name, exe.read_bytes(), "application/vnd.microsoft.portable-executable"),
+                  (linux.name, linux.read_bytes(), "application/octet-stream"),
+                  ("linux.json", metadados_linux, "application/json"),
                   (MRPACK, mrpack, "application/x-modrinth-modpack+zip"),
                   ("manifest.json", manifesto_bytes, "application/json")]
         if (hashlib.sha512(envios[0][1]).hexdigest() != man["mods"][0]["sha512"]
                 or hashlib.sha512(envios[1][1]).hexdigest() != man["launcher"]["sha512"]
+                or hashlib.sha512(envios[2][1]).hexdigest() != json.loads(metadados_linux)["sha512"]
                 or hashlib.sha256(envios[0][1]).hexdigest() != json.loads(versionar.REGISTRO.read_bytes())["jar_sha256"]):
             raise SystemExit("Os arquivos mudaram durante a publicação.")
         for nome, dados, tipo in envios:
@@ -304,11 +318,12 @@ def main():
     if not a.local:
         sha = versionar.validar(pacote, tag, galaxico)
     exe = build.compilar()
+    linux = build.compilar_linux()
 
     if a.local:
-        publicar_local(a.local, pacote, id_pacote, a.notas, galaxico, exe)
+        publicar_local(a.local, pacote, id_pacote, a.notas, galaxico, exe, linux)
     else:
-        publicar_github(pacote, tag, id_pacote, a.notas, galaxico, exe, sha)
+        publicar_github(pacote, tag, id_pacote, a.notas, galaxico, exe, linux, sha)
 
 
 if __name__ == "__main__":
