@@ -66,6 +66,10 @@ def instalar():
     return "Galáxico Launcher instalado no menu de aplicativos."
 
 
+PRISM = {"prism": "prismlauncher", "fjord": "fjordlauncher", "polymc": "polymc", "pollymc": "pollymc"}
+VERSOES = {"tlauncher": "TLauncher", "legacy": "Legacy Launcher", "sklauncher": "SKlauncher", "hmcl": "HMCL"}
+
+
 @dataclass
 class Alvo:
     id: str
@@ -74,8 +78,12 @@ class Alvo:
     comando: list
 
     @property
+    def prism(self):
+        return self.id.split("-")[0] in PRISM
+
+    @property
     def importar(self):
-        return self.id.split("-")[0] in ("modrinth", "atlauncher", "arquivo")
+        return self.id.split("-")[0] in ("modrinth", "atlauncher", "gdlauncher", "arquivo")
 
 
 def detectar():
@@ -111,6 +119,17 @@ def detectar():
             k = chave + "-flatpak"
             alvos[k] = Alvo(k, nome + " · Flatpak", apps / app / rel,
                             ["flatpak", "run", app] if app in flats else [])
+    for chave, nome in (("fjord", "FjordLauncher"), ("polymc", "PolyMC"), ("pollymc", "PollyMC"),
+                        ("gdlauncher", "GDLauncher")):
+        pasta = DADOS / nome if chave != "gdlauncher" else HOME / ".config/gdlauncher_carbon"
+        cmd = next(([c] for c in (PRISM.get(chave, chave), nome, chave + "_carbon") if shutil.which(c)), [])
+        if pasta.is_dir() or cmd:
+            alvos[chave] = Alvo(chave, nome, pasta, cmd)
+    for chave, sinal in (("legacy", ".tlauncher/legacy.properties"), ("sklauncher", ".minecraft/sklauncher"),
+                         ("hmcl", ".hmcl")):
+        a = alvo_versoes(chave)
+        if a.comando or (HOME / sinal).exists():
+            alvos[chave] = a
     for raiz in (HOME / "Documents/curseforge/minecraft", HOME / "curseforge/minecraft"):
         if (raiz / "Instances").is_dir():
             comando = next(([c] for c in ("curseforge", "CurseForge") if shutil.which(c)), [])
@@ -208,7 +227,10 @@ def memoria(args, chave, padrao):
 
 def configurar_prism(alvo, man, local, log, etapa):
     raiz = alvo.pasta
-    cfg = raiz / "prismlauncher.cfg"
+    nome_cfg = PRISM[alvo.id.split("-")[0]] + ".cfg"
+    cfg = raiz / nome_cfg
+    if not cfg.is_file():
+        cfg = raiz / "prismlauncher.cfg"
     diretorio = "instances"
     if cfg.is_file():
         for linha in cfg.read_text("utf8").splitlines():
@@ -268,6 +290,15 @@ def alvo_tlauncher(pasta=None):
     return Alvo("tlauncher", "TLauncher", pasta if pasta is not None else pasta_tlauncher(), comando)
 
 
+def alvo_versoes(chave, pasta=None):
+    if chave == "tlauncher":
+        return alvo_tlauncher(pasta)
+    comandos = {"legacy": ("legacy-launcher", "legacylauncher"), "sklauncher": ("sklauncher", "SKlauncher"),
+                "hmcl": ("hmcl", "HMCL")}
+    cmd = next(([c] for c in comandos[chave] if shutil.which(c)), [])
+    return Alvo(chave, VERSOES[chave], pasta or HOME / ".minecraft", cmd)
+
+
 def perfil_fabric(mc, loader, log):
     # Usa a receita original do Fabric, mesmo se o TLauncher reescrever o perfil após uma partida.
     identificador = f"fabric-loader-{loader}-{mc}"
@@ -292,7 +323,10 @@ def configurar_curseforge(alvo, man, local, log, etapa):
     jogo = alvo.pasta / "Instances/Galáxico"
     arquivo = jogo / "minecraftinstance.json"
     controle = jogo / "launcher/galaxico-mods.json"
-    if jogo.is_symlink() or arquivo.is_symlink() or (jogo.exists() and not controle.is_file()):
+    # Uma transferência interrompida pode deixar apenas a pasta mods vazia.
+    if (jogo.is_symlink() or arquivo.is_symlink() or controle.is_symlink()
+            or (jogo.exists() and not controle.is_file() and
+                any(p.name != "mods" or not p.is_dir() or p.is_symlink() or any(p.iterdir()) for p in jogo.iterdir()))):
         raise ValueError(f"Confira a instância Galáxico já existente em {jogo}.")
     mc, loader = man["minecraft"], man["fabricLoader"]
     fabric = perfil_fabric(mc, loader, log)
@@ -322,18 +356,18 @@ def configurar_curseforge(alvo, man, local, log, etapa):
     return jogo
 
 
-def configurar_tlauncher(alvo, man, local, log, etapa):
+def configurar_versoes(alvo, man, local, log, etapa):
     mc, loader = man["minecraft"], man["fabricLoader"]
     raiz = alvo.pasta
     if not raiz.is_absolute() or not raiz.is_dir():
-        raise ValueError("Confira a pasta do TLauncher ou informe --launcher tlauncher --minecraft PASTA.")
+        raise ValueError(f"Confira a pasta do {alvo.nome} ou informe --launcher {alvo.id} --minecraft PASTA.")
     nome = "Galaxico-" + mc
     versoes = raiz / "versions"
     jogo = versoes / nome
     arquivo = jogo / (nome + ".json")
     controle = jogo / "launcher/galaxico-mods.json"
     if versoes.is_symlink() or jogo.is_symlink() or arquivo.is_symlink():
-        raise ValueError("Confira os links na pasta de versões do TLauncher.")
+        raise ValueError(f"Confira os links na pasta de versões do {alvo.nome}.")
     if arquivo.exists() and not controle.is_file():
         raise ValueError(f"Versão pessoal já existente em {arquivo}. Preserve-a antes de sincronizar.")
     perfil = perfil_fabric(mc, loader, log)
@@ -502,14 +536,14 @@ def preparar(config, alvo, manifesto, log=print, etapa=lambda texto, fracao: Non
         destino = configurar_curseforge(alvo, man, local, log, etapa)
         dica = ("No CurseForge, abra Minecraft e clique em Jogar no perfil Galáxico. "
                 "Se ele não aparecer, feche e abra o CurseForge de novo.")
-    elif alvo.id == "tlauncher":
-        destino = configurar_tlauncher(alvo, man, local, log, etapa)
-        dica = f"Selecione {destino.name} no TLauncher. Se necessário, feche e reabra o TLauncher."
-    elif alvo.id.startswith("prism"):
+    elif alvo.id in VERSOES:
+        destino = configurar_versoes(alvo, man, local, log, etapa)
+        dica = f"Selecione {destino.name} no {alvo.nome}. Se necessário, feche e reabra o {alvo.nome}."
+    elif alvo.prism:
         destino = configurar_prism(alvo, man, local, log, etapa)
         if cmd:
             cmd += ["--launch", "Galaxico"]
-        dica = "Selecione a instância Galáxico no Prism."
+        dica = f"Selecione a instância Galáxico no {alvo.nome}."
     else:
         destino = configurar_oficial(alvo, man, local, log, etapa)
         dica = "Selecione Galáxico no Minecraft Launcher."
@@ -539,7 +573,7 @@ def main():
     for acao in ("listar", "sincronizar", "jogar", "instalar", "desinstalar"):
         modo.add_argument("--" + acao, action="store_true")
     modo.add_argument("--diagnostico-tlauncher", action="store_true", help="confere os JARs e o último log do Fabric")
-    ap.add_argument("--minecraft", type=Path, help="pasta de jogo do TLauncher que contém versions/")
+    ap.add_argument("--minecraft", type=Path, help="pasta do jogo que contém versions/")
     ap.add_argument("--launcher", help="identificador mostrado por --listar")
     ap.add_argument("--manifesto", type=Path, help="manifesto de teste em disco")
     a = ap.parse_args()
@@ -555,11 +589,11 @@ def main():
         return
     if a.diagnostico_tlauncher:
         a.launcher = "tlauncher"
-    if a.minecraft and a.launcher != "tlauncher":
-        ap.error("Use --minecraft com --launcher tlauncher.")
+    if a.minecraft and a.launcher not in VERSOES:
+        ap.error("Use --minecraft com --launcher tlauncher, legacy, sklauncher ou hmcl.")
     alvos = detectar()
-    if a.launcher == "tlauncher":
-        alvos["tlauncher"] = alvo_tlauncher(a.minecraft.expanduser().absolute() if a.minecraft else None)
+    if a.launcher in VERSOES:
+        alvos[a.launcher] = alvo_versoes(a.launcher, a.minecraft.expanduser().absolute() if a.minecraft else None)
     if a.diagnostico_tlauncher:
         diagnostico_tlauncher(alvos["tlauncher"])
         return

@@ -174,6 +174,20 @@ class Linux(unittest.TestCase):
             reinicio.assert_called_once()
         self.assertEqual(instalado.read_bytes(), self.app.read_bytes())
 
+    def test_variantes(self):
+        self.preparar_fabric()
+        raiz = self.home / "Minecraft"
+        raiz.mkdir()
+        for alvo in ("sklauncher", "hmcl", "legacy"):
+            self.assertIn("Galaxico-26.3", self.rodar("--sincronizar", "--launcher", alvo, "--minecraft", str(raiz)))
+        for alvo, nome in (("fjord", "FjordLauncher"), ("polymc", "PolyMC"), ("pollymc", "PollyMC")):
+            pasta = self.dados / nome
+            gx.gravar(pasta / (nome.lower() + ".cfg"), b"InstanceDir=Jogos")
+            self.rodar("--sincronizar", "--launcher", alvo)
+            self.assertTrue((pasta / "Jogos/Galaxico/minecraft/mods/galaxico-1.jar").is_file())
+        (self.home / ".config/gdlauncher_carbon").mkdir(parents=True)
+        self.assertIn("Galaxico.mrpack", self.rodar("--sincronizar", "--launcher", "gdlauncher"))
+
     def test_curseforge(self):
         self.preparar_fabric()
         raiz = self.home / "Documents/curseforge/minecraft/Instances"
@@ -181,6 +195,9 @@ class Linux(unittest.TestCase):
         self.assertIn("curseforge · CurseForge", self.rodar("--listar"))
         args = ("--sincronizar", "--launcher", "curseforge")
         jogo = raiz / "Galáxico"
+        self.item["sha512"] = "0" * 128
+        self.assertIn("SHA-512", self.rodar(*args, falha=True))
+        self.item["sha512"] = gx.hash_arquivo(self.jar)
         self.rodar(*args)
         perfil = gx.ler(jogo / "minecraftinstance.json")
         self.assertEqual(perfil["allocatedMemory"], 6144)
@@ -217,6 +234,7 @@ class Linux(unittest.TestCase):
             def clicar(botao):
                 botao.event_generate("<ButtonPress-1>", x=10, y=10)
                 botao.event_generate("<ButtonRelease-1>", x=10, y=10)
+                botao.event_generate("<Leave>")
             self.assertFalse(tela.jogar.ativo)
             aguardar()
             self.assertEqual(app.title(), "Galáxico")

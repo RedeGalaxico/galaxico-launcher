@@ -72,7 +72,7 @@ class Botao(tk.Canvas):
         y = self.d // 2 if self.apertado else 0
         placa(self, 0, y, self.w-1, self.h-1-y, self.d, *cores[:3])
         self.create_text(self.w//2, (self.h+y)//2, text=self.texto, fill=cores[3], font=self.fonte)
-        if self.ativo and self.focus_get() == self:
+        if self.ativo and self.tk.call("focus") == str(self):
             b = self.d+1
             self.create_rectangle(b, b, self.w-b, self.h-b, outline=cores[3], dash=(2, 2))
 
@@ -90,7 +90,7 @@ class Janela:
         app.configure(bg=FUNDO)
         # Dimensões e fontes em pixels, com a mesma escala inclusive em HiDPI.
         limite = min(app.winfo_screenwidth()/560, (app.winfo_screenheight()-56)/482)
-        k = min(max(1, round(app.winfo_fpixels("1i")/24)/4), max(1, int(limite)))
+        k = min(max(1, round(app.winfo_fpixels("1i")/24)/4), max(1, int(4*limite)/4))
         def s(n):
             return round(n*k)
         self.s = s
@@ -174,8 +174,10 @@ class Janela:
 
     def log(self, linha):
         self.registro.configure(state="normal")
-        self.registro.insert("end", linha + "\n")
-        self.registro.see("end-1c linestart -1c")
+        if self.registro.compare("end-1c", ">", "1.0"):
+            self.registro.insert("end", "\n")
+        self.registro.insert("end", linha)
+        self.registro.see("end")
         self.registro.configure(state="disabled")
 
     def barra(self, valor, cor=MENTA, fase=0):
@@ -208,6 +210,7 @@ class Janela:
             return
         self.ocupado = True
         self.inst = None
+        self.baixou = False
         self.seletor.configure(state="disabled")
         self.jogar.habilitar(False)
         self.verificar.habilitar(False)
@@ -245,6 +248,7 @@ class Janela:
                 self.log(dados)
             elif tipo == "etapa":
                 ultima = dados
+                self.baixou |= dados[0].startswith("Baixando ")
             else:
                 self.ocupado = False
                 self.seletor.configure(state="readonly")
@@ -267,7 +271,8 @@ class Janela:
         man = inst.manifesto
         sub = f"Minecraft {man['minecraft']} · Fabric {man['fabricLoader']} · pacote {man['pacote']}"
         self.escrever(self.sub, sub, SECUNDARIO)
-        self.escrever(self.status, "Sem conexão · usando a versão instalada" if inst.offline else "Tudo pronto")
+        estado = "Atualizado para " + man["pacote"] if self.baixou else "Tudo pronto"
+        self.escrever(self.status, "Sem conexão · usando a versão instalada" if inst.offline else estado)
         resumo = " · ".join(m["nome"] for m in man["mods"]) if not inst.alvo.importar else inst.dica
         self.escrever(self.detalhe, resumo, SECUNDARIO)
         self.barra(1, AMBAR if inst.offline else MENTA)
@@ -303,7 +308,7 @@ class Janela:
         self.escrever(self.status, status)
         self.escrever(self.detalhe, dica, SECUNDARIO)
         self.log(dica)
-        if inst.comando and inst.alvo.id.startswith(("prism", "oficial")):
+        if inst.comando and (inst.alvo.prism or inst.alvo.id.startswith("oficial")):
             self.jogar.habilitar(False)
             self.verificar.habilitar(False)
             self.seletor.configure(state="disabled")
