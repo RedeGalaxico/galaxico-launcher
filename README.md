@@ -6,6 +6,44 @@ O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) 
 
 Use Python 3.9 ou mais recente. A janela usa Tk (`python3-tk` no Ubuntu/Debian ou `python3-tkinter` no Fedora). O terminal funciona sem Tk. A conta e o Java 25 do Minecraft ficam no launcher escolhido. Abra esse launcher uma vez e feche o jogo antes de sincronizar.
 
+### Arch Linux com pacman
+
+Baixe o artefato **galaxico-launcher-arch** na [execução mais recente com sucesso do Launcher Linux que inclua o job arch](https://github.com/RedeGalaxico/galaxico-launcher/actions/workflows/linux.yml). Entre no GitHub para baixar o ZIP e extraia-o em uma pasta vazia. O arquivo de instalação termina em `.pkg.tar.zst`. Mantenha-o compactado.
+
+Na pasta extraída, confira o SHA-256 e instale. O exemplo usa a versão 1.0.1-1. Se o pacote tiver outra versão, ajuste o nome.
+
+```sh
+sha256sum -c SHA256SUMS && sudo pacman -U ./galaxico-launcher-1.0.1-1-any.pkg.tar.zst
+```
+
+O pacote instala o programa em `/usr/bin/galaxico-launcher`, o ícone e o atalho **Galáxico Launcher** para todos os usuários. O pacman resolve as dependências Python, Tk e xdg-utils. Escolha e instale à parte um launcher de Minecraft compatível. Para migrar de uma cópia que você instalou pelo botão **Instalar no menu**, retire antes o atalho pessoal com `python3 ~/.local/share/galaxico/GalaxicoLauncher-Linux.pyz --desinstalar`.
+
+Abra o programa pelo menu ou execute **sem sudo** na conta do jogador.
+
+```sh
+galaxico-launcher
+```
+
+Para conferir a instalação e os launchers detectados, use `pacman -Q galaxico-launcher` e `galaxico-launcher --listar`. Quem usa o Minecraft Launcher oficial pode abrir o jogo pelo comando `galaxico-launcher --jogar --launcher oficial` e escolher o perfil Galáxico. Para Flatpak, use o identificador indicado por `--listar`.
+
+**Atualização e remoção.** Para atualizar o programa, baixe a nova versão e repita a verificação e o `sudo pacman -U` com o novo arquivo. O pacote local fica sob controle do pacman. Os mods continuam atualizando na conta de cada jogador. Para remover o programa e os atalhos do sistema, preservando perfis, mods e mundos, execute
+
+```sh
+sudo pacman -R galaxico-launcher
+```
+
+**Build local.** Se o artefato do GitHub tiver expirado ou se preferir compilar, entre na raiz do clone no Arch e execute
+
+```sh
+sudo pacman -S --needed base-devel python tk xdg-utils
+python3 build.py --arch
+sudo pacman -U ./dist/galaxico-launcher-1.0.1-1-any.pkg.tar.zst
+```
+
+O comando de build roda como usuário comum. Ele prepara a receita de `linux/arch/PKGBUILD.in` com a versão de `launcherLinux` e os hashes dos arquivos locais, depois chama o `makepkg`. Avance `pkgrel` para revisões exclusivas do empacotamento e volte a 1 a cada nova versão do aplicativo. O fluxo do Arch gera um artefato por 90 dias, independente das releases oficiais. O pacote local não tem assinatura GPG. Baixe-o somente do projeto e mantenha as políticas de assinatura do sistema.
+
+### Versão portátil para Linux
+
 Baixe `GalaxicoLauncher-Linux.pyz` quando ele estiver nos arquivos da release. Na pasta do download, execute
 
 ```sh
@@ -13,6 +51,8 @@ python3 GalaxicoLauncher-Linux.pyz
 ```
 
 Escolha **Jogar com** e clique em **Jogar**. Para manter o aplicativo no computador, clique em **Instalar no menu** e passe a abri-lo pelo menu de aplicativos. A instalação é por usuário, sem sudo. A cópia instalada verifica a própria atualização ao sincronizar. O arquivo portátil também atualiza os mods.
+
+### Launchers compatíveis no Linux
 
 | Launcher | Como jogar |
 |---|---|
@@ -23,7 +63,7 @@ Escolha **Jogar com** e clique em **Jogar**. Para manter o aplicativo no computa
 
 Se o executável estiver fora do PATH, por exemplo em um AppImage, a sincronização pode reconhecer a pasta de dados mesmo assim. Abra o launcher manualmente quando o botão indicar **Sincronizar**. Para Prism portátil, defina `PRISMLAUNCHER_DATA_DIR` com a pasta de dados. Com o Flatpak, o launcher usa a pasta do aplicativo em `~/.var/app`.
 
-No terminal, confira o identificador com `--listar`. Exemplos de uso
+No terminal, confira o identificador com `--listar`. Os exemplos abaixo usam a versão portátil. No Arch com pacman, troque `python3 GalaxicoLauncher-Linux.pyz` por `galaxico-launcher` e omita as opções `--instalar` e `--desinstalar`.
 
 ```sh
 python3 GalaxicoLauncher-Linux.pyz --listar

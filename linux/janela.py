@@ -99,7 +99,7 @@ def janela(tk, config, alvos, escolha, manifesto):
     opcoes = dict(relief="flat", cursor="hand2", padx=20, pady=10, font=("Sans", 11, "bold"),
                   activebackground=menta, activeforeground=fundo)
     menu = tk.Button(app, text="Instalar no menu", command=instalar, bg=placa, fg=menta, **opcoes)
-    if gx.PACOTE != gx.INSTALADO:
+    if not gx.SISTEMA and gx.PACOTE != gx.INSTALADO:
         menu.grid(row=2, column=0, sticky="w")
     jogar = tk.Button(app, command=iniciar, bg=ambar, fg=fundo, **opcoes)
     jogar.grid(row=2, column=1, sticky="e")

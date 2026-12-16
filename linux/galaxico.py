@@ -20,6 +20,7 @@ BASE = DADOS / "galaxico"
 INSTALADO = BASE / "GalaxicoLauncher-Linux.pyz"
 ATALHO = DADOS / "applications/br.com.redegalaxico.Launcher.desktop"
 PACOTE = Path(sys.argv[0]).resolve()
+SISTEMA = PACOTE == Path("/usr/bin/galaxico-launcher")
 
 
 def recurso(nome):
@@ -349,6 +350,8 @@ def main():
     ap.add_argument("--launcher", help="identificador mostrado por --listar")
     ap.add_argument("--manifesto", type=Path, help="manifesto de teste em disco")
     a = ap.parse_args()
+    if SISTEMA and (a.instalar or a.desinstalar):
+        ap.error("O pacman gerencia esta instalação. Use sudo pacman -U para atualizar ou sudo pacman -R galaxico-launcher para remover.")
     if a.instalar:
         print(instalar())
         return

@@ -1,0 +1,24 @@
+pkgname=galaxico-launcher
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Instala e atualiza os mods do Galáxico para Minecraft Java'
+arch=('any')
+url='https://github.com/RedeGalaxico/galaxico-launcher'
+depends=('python>=3.9' 'tk' 'xdg-utils')
+optdepends=('prismlauncher: sincronização direta pelo Prism Launcher'
+            'minecraft-launcher: perfil no launcher oficial'
+            'flatpak: integração com launchers instalados via Flatpak')
+options=('!strip' '!debug')
+source=('GalaxicoLauncher-Linux.pyz' 'galaxico-launcher.desktop' 'icone.png')
+noextract=('GalaxicoLauncher-Linux.pyz')
+sha256sums=('@PYZ@' '@DESKTOP@' '@ICON@')
+
+check() {
+    [[ $(python GalaxicoLauncher-Linux.pyz --versao) == "$pkgver" ]]
+}
+
+package() {
+    install -Dm755 GalaxicoLauncher-Linux.pyz "$pkgdir/usr/bin/galaxico-launcher"
+    install -Dm644 galaxico-launcher.desktop "$pkgdir/usr/share/applications/br.com.redegalaxico.Launcher.desktop"
+    install -Dm644 icone.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/galaxico-launcher.png"
+}

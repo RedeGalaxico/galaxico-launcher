@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Galáxico Launcher
+Comment=Instale e atualize os mods do Galáxico
+Exec=galaxico-launcher
+TryExec=galaxico-launcher
+Icon=galaxico-launcher
+Terminal=false
+Categories=Game;
+Keywords=Minecraft;Fabric;Prism;Galaxico;

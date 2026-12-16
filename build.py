@@ -106,11 +106,52 @@ def compilar_linux():
     return saida
 
 
+
+def compilar_arch():
+    """Empacota o launcher portátil via makepkg como usuário comum."""
+    import hashlib
+    import re
+    import shutil
+    import tempfile
+
+    if not shutil.which("makepkg"):
+        raise SystemExit("Execute --arch no Arch Linux com base-devel ou use o workflow Launcher Linux.")
+    if os.geteuid() == 0:
+        raise SystemExit("Use sua conta normal para gerar o pacote com makepkg.")
+    app = compilar_linux()
+    versao = ler_pacote()["launcherLinux"]
+    if not re.fullmatch(r"\d+\.\d+\.\d+", versao):
+        raise SystemExit("Versão Linux inválida em pacote.json.")
+    origem = ROOT / "linux/arch"
+    receita = (origem / "PKGBUILD.in").read_text("utf8").replace("@VERSION@", versao)
+    with tempfile.TemporaryDirectory(dir=app.parent) as tmp:
+        pasta = Path(tmp)
+        for chave, arquivo in (("PYZ", app), ("DESKTOP", origem / "galaxico-launcher.desktop"),
+                               ("ICON", ROOT / "recursos/icone.png")):
+            dados = arquivo.read_bytes()
+            (pasta / arquivo.name).write_bytes(dados)
+            receita = receita.replace(f"@{chave}@", hashlib.sha256(dados).hexdigest())
+        (pasta / "PKGBUILD").write_text(receita, "utf8")
+        env = dict(os.environ, PKGDEST=tmp, PKGEXT=".pkg.tar.zst", SRCDEST=tmp,
+                   PACKAGER="RedeGalaxico")
+        subprocess.run(["makepkg", "--cleanbuild", "--clean", "--nosign"], cwd=tmp, env=env, check=True)
+        pacote, = pasta.glob("galaxico-launcher-*-any.pkg.tar.zst")
+        destino = app.parent / pacote.name
+        pacote.replace(destino)
+        print(destino)
+        return destino
+
+
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser()
-    ap.add_argument("--linux", action="store_true", help="gera somente o launcher para Linux")
-    if ap.parse_args().linux:
+    modo = ap.add_mutually_exclusive_group()
+    modo.add_argument("--arch", action="store_true", help="gera o pacote do pacman com makepkg")
+    modo.add_argument("--linux", action="store_true", help="gera somente o launcher para Linux")
+    args = ap.parse_args()
+    if args.arch:
+        compilar_arch()
+    elif args.linux:
         compilar_linux()
     else:
         compilar()
