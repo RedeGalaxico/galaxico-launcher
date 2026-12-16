@@ -25,13 +25,29 @@ if sudo -Hu jogador galaxico-launcher --desinstalar; then exit 1; fi
 Xvfb :97 -screen 0 1024x768x24 &
 sleep 1
 sudo -Hu jogador env DISPLAY=:97 python - <<'PY'
-import runpy, tkinter as tk
+import hashlib, json, runpy, sys, time, tkinter as tk
+from pathlib import Path
+
+# Perfil local para testar o executável instalado sem acesso à rede.
+arq = Path.home() / "teste.mrpack"
+arq.write_bytes(b"teste")
+man = Path.home() / "manifesto.json"
+man.write_text(json.dumps(dict(formato=1, pacote="1", minecraft="26.3", fabricLoader="0.19.5",
+    mrpack=dict(url=arq.as_uri(), sha512=hashlib.sha512(b"teste").hexdigest()))))
+sys.argv[1:] = ["--launcher", "arquivo", "--manifesto", str(man)]
 
 def verificar(app):
     app.update()
-    assert app.title() == "Galáxico Launcher"
-    assert not any(w.winfo_ismapped() and w.cget("text") == "Instalar no menu"
-                   for w in app.winfo_children() if isinstance(w, tk.Button))
+    assert app.title() == "Galáxico"
+    tela, = app.winfo_children()
+    botoes = [b for b in tela.winfo_children() if isinstance(b, tk.Canvas)]
+    assert [b.texto for b in botoes] == ["JOGAR", "Abrir pasta", "Verificar"]
+    limite = time.monotonic() + 10
+    while not botoes[0].ativo and time.monotonic() < limite:
+        app.update()
+        time.sleep(0.01)
+    assert botoes[0].ativo and botoes[2].ativo
+    assert (Path.home() / ".local/share/galaxico/Galaxico.mrpack").read_bytes() == b"teste"
     app.destroy()
     print("Janela validada no Arch Linux")
 

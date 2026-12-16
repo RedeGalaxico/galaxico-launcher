@@ -1,111 +1,316 @@
-"""Interface Linux com os recursos visuais do launcher para Windows."""
+"""Janela Linux. Medidas a 96 dpi, cores e estados definidos em src/Janela.cs."""
 import base64
 import queue
 import threading
+import tkinter as tk
+from tkinter import font, ttk
 
 import galaxico as gx
 
+FUNDO, MARFIM, MENTA, AMBAR = "#071519", "#fff1d5", "#78f5b1", "#ffbe53"
+VERDE, BORDA, LUZ, COBRE = "#0f5f53", "#2a9f7c", "#45cf98", "#cf7f2a"
+PLACA, RELEVO, POCO, SOMBRA = "#0c2126", "#163a40", "#040e11", "#03090b"
+SECUNDARIO, INATIVO = "#b5af9d", "#4f5d5c"
+
+
+def placa(tela, x, y, largura, altura, d, cor, luz, sombra):
+    u = max(1, d // 2)
+    def camada(y1, y2, tinta):
+        direita = x + largura
+        tela.create_polygon(x+d, y1, direita-d, y1, direita-d, y1+d, direita, y1+d,
+                            direita, y2-d, direita-d, y2-d, direita-d, y2, x+d, y2,
+                            x+d, y2-d, x, y2-d, x, y1+d, x+d, y1+d, fill=tinta, outline="")
+    camada(y, y+altura, sombra)
+    camada(y, y+altura-u, luz)
+    camada(y+u, y+altura-u, cor)
+
+
+class Botao(tk.Canvas):
+    def __init__(self, tela, s, x, largura, texto, fonte, acao, principal=False):
+        self.w, self.h, self.d = s(largura), s(48), s(4)
+        super().__init__(tela, bg=FUNDO, bd=0, highlightthickness=0)
+        self.place(x=s(x), y=s(414), width=self.w, height=self.h)
+        self.texto, self.fonte, self.acao = texto, fonte, acao
+        self.principal = principal
+        self.sobre = self.apertado = False
+        self.bind("<Enter>", lambda e: self.mouse(True, False))
+        self.bind("<Leave>", lambda e: self.mouse(False, False))
+        self.bind("<ButtonPress-1>", lambda e: self.mouse(True, self.ativo))
+        self.bind("<ButtonRelease-1>", self.soltar)
+        self.bind("<space>", lambda e: self.invocar())
+        self.bind("<FocusIn>", lambda e: self.desenhar())
+        self.bind("<FocusOut>", lambda e: self.desenhar())
+        self.habilitar(True)
+
+    def habilitar(self, ativo):
+        self.ativo = ativo
+        self.configure(takefocus=int(ativo), cursor="hand2" if ativo else "")
+        self.mouse(self.sobre, False)
+
+    def invocar(self):
+        if self.ativo:
+            self.acao()
+
+    def mouse(self, sobre, apertado):
+        self.sobre, self.apertado = sobre, apertado
+        self.desenhar()
+
+    def soltar(self, evento):
+        clicar = self.apertado and 0 <= evento.x < self.w and 0 <= evento.y < self.h
+        self.mouse(self.sobre, False)
+        if clicar:
+            self.invocar()
+
+    def desenhar(self):
+        self.delete("all")
+        if not self.ativo:
+            cores = PLACA, RELEVO, SOMBRA, INATIVO
+        elif self.principal:
+            cores = "#ffcd7a" if self.sobre else AMBAR, MARFIM, COBRE, FUNDO
+        else:
+            cores = BORDA if self.sobre else VERDE, LUZ if self.sobre else BORDA, SOMBRA, MARFIM
+        y = self.d // 2 if self.apertado else 0
+        placa(self, 0, y, self.w-1, self.h-1-y, self.d, *cores[:3])
+        self.create_text(self.w//2, (self.h+y)//2, text=self.texto, fill=cores[3], font=self.fonte)
+        if self.ativo and self.focus_get() == self:
+            b = self.d+1
+            self.create_rectangle(b, b, self.w-b, self.h-b, outline=cores[3], dash=(2, 2))
+
+
+class Janela:
+    def __init__(self, app, config, alvos, escolha, manifesto):
+        self.app, self.config, self.manifesto = app, config, manifesto
+        self.alvos = list(alvos.values())
+        self.inst = None
+        self.ocupado = False
+        self.fila = queue.Queue()
+        self.animacao = None
+        app.title("Galáxico")
+        app.resizable(False, False)
+        app.configure(bg=FUNDO)
+        # Dimensões e fontes em pixels, com a mesma escala inclusive em HiDPI.
+        limite = min(app.winfo_screenwidth()/560, (app.winfo_screenheight()-56)/482)
+        k = min(max(1, round(app.winfo_fpixels("1i")/24)/4), max(1, int(limite)))
+        def s(n):
+            return round(n*k)
+        self.s = s
+        w, h = s(560), s(482)
+        app.geometry(f"{w}x{h}+{max(0, (app.winfo_screenwidth()-w)//2)}+{max(0, (app.winfo_screenheight()-h)//2)}")
+        tela = self.tela = tk.Canvas(app, bg=FUNDO, bd=0, highlightthickness=0)
+        tela.pack(fill="both", expand=True)
+        familias = set(font.families(app))
+        sans = next((f for f in ("Bahnschrift", "Liberation Sans", "Arial", "Noto Sans") if f in familias), "Sans")
+        mono = next((f for f in ("Consolas", "Liberation Mono") if f in familias), "Monospace")
+        self.normal = font.Font(family=sans, size=-s(13.33))
+        self.titulo = font.Font(family=sans, size=-s(16.67), weight="bold")
+        negrito = (sans, -s(14), "bold")
+        self.icone = tk.PhotoImage(data=base64.b64encode(gx.recurso("icone.png")))
+        app.iconphoto(True, self.icone)
+        logo = tk.PhotoImage(data=base64.b64encode(gx.recurso("cabecalho.png")))
+        from fractions import Fraction
+        escala = Fraction(s(80), logo.height()).limit_denominator(24)
+        self.logo = logo.zoom(escala.numerator).subsample(escala.denominator)
+        cabecalho = tela.create_image(s(24), s(22), anchor="nw", image=self.logo)
+        if not gx.SISTEMA and gx.PACOTE != gx.INSTALADO:
+            self.menu = tk.Menu(app, tearoff=False)
+            self.menu.add_command(label="Instalar no menu", accelerator="Ctrl+I", command=self.instalar)
+            tela.tag_bind(cabecalho, "<Button-3>", lambda e: self.menu.tk_popup(e.x_root, e.y_root))
+            app.bind("<Control-i>", lambda e: self.instalar())
+        self.sub = tela.create_text(s(29), s(117), anchor="w", fill=SECUNDARIO, font=self.normal,
+                                    text="Minecraft · Fabric · atualização automática")
+        for largura, cor in ((512, VERDE), (56, AMBAR)):
+            tela.create_rectangle(s(24), s(128), s(24+largura), s(130), fill=cor, outline="")
+        placa(tela, s(24), s(140), s(512), s(80), s(4), PLACA, RELEVO, SOMBRA)
+        placa(tela, s(24), s(232), s(512), s(120), s(4), POCO, SOMBRA, RELEVO)
+        self.status = tela.create_text(s(44), s(161), anchor="w", fill=MARFIM, font=self.titulo, text="Abrindo…")
+        self.detalhe = tela.create_text(s(43), s(201), anchor="w", fill=SECUNDARIO, font=self.normal)
+        tela.create_rectangle(s(40), s(180), s(520), s(188), fill=SOMBRA, outline="")
+        self.blocos = []
+        for i in range(40):
+            x = 40+i*12
+            self.blocos.append(tuple(tela.create_rectangle(s(x), s(y), s(x+10), s(y2), outline="")
+                                     for y, y2 in ((180, 186), (186, 188))))
+        self.registro = tk.Text(tela, bg=POCO, fg=SECUNDARIO, font=(mono, -s(11.67)), wrap="word",
+                                bd=0, highlightthickness=0, state="disabled", padx=0, pady=0, takefocus=0)
+        rolagem = tk.Scrollbar(tela, command=self.registro.yview, bd=0, highlightthickness=0)
+        self.registro.configure(yscrollcommand=rolagem.set)
+        self.registro.place(x=s(41), y=s(242), width=s(470), height=s(100))
+        rolagem.place(x=s(513), y=s(242), width=s(17), height=s(100))
+        tela.create_text(s(28), s(381), anchor="w", text="Jogar com", font=negrito, fill=MARFIM)
+        estilo = ttk.Style(app)
+        estilo.theme_use("clam")
+        estilo.configure("TCombobox", padding=(s(10), 0, 0, 0), arrowsize=s(15), arrowcolor="black",
+                         bordercolor="white", lightcolor=PLACA, darkcolor=PLACA)
+        estilo.map("TCombobox", fieldbackground=[("readonly", PLACA)], background=[("readonly", "#eef2f2")],
+                   foreground=[("readonly", MARFIM)], selectbackground=[("readonly", PLACA)],
+                   selectforeground=[("readonly", MARFIM)])
+        for chave, cor in dict(background=PLACA, foreground=MARFIM, selectBackground=VERDE, selectForeground=MARFIM).items():
+            app.option_add("*TCombobox*Listbox." + chave, cor)
+        self.seletor = ttk.Combobox(tela, state="readonly", font=(sans, -s(14)), values=[a.nome for a in self.alvos])
+        self.seletor.place(x=s(116), y=s(368), width=s(420), height=s(30))
+        self.seletor.current(list(alvos).index(escolha))
+        self.seletor.bind("<<ComboboxSelected>>", lambda e: self.iniciar())
+        self.jogar = Botao(tela, s, 24, 240, "JOGAR", (sans, -s(18.67), "bold"), self.abrir, True)
+        self.pasta = Botao(tela, s, 276, 124, "Abrir pasta", negrito, self.abrir_pasta)
+        self.verificar = Botao(tela, s, 412, 124, "Verificar", negrito, self.iniciar)
+        app.bind("<Return>", lambda e: self.jogar.invocar())
+        app.bind("<KP_Enter>", lambda e: self.jogar.invocar())
+        app.protocol("WM_DELETE_WINDOW", self.fechar)
+        self.iniciar()
+
+    def escrever(self, item, texto, cor=MARFIM):
+        fonte = self.titulo if item == self.status else self.normal
+        largura = self.s(475)
+        if fonte.measure(texto) > largura:
+            a, b = 0, len(texto)
+            while a+1 < b:
+                meio = (a+b)//2
+                if fonte.measure(texto[:meio] + "…") <= largura:
+                    a = meio
+                else:
+                    b = meio
+            texto = texto[:a] + "…"
+        self.tela.itemconfigure(item, text=texto, fill=cor)
+
+    def log(self, linha):
+        self.registro.configure(state="normal")
+        self.registro.insert("end", linha + "\n")
+        self.registro.see("end-1c linestart -1c")
+        self.registro.configure(state="disabled")
+
+    def barra(self, valor, cor=MENTA, fase=0):
+        if self.animacao is not None:
+            self.app.after_cancel(self.animacao)
+            self.animacao = None
+        inicio, fim = 0, round(40 * valor)
+        if valor < 0:
+            inicio, fim = fase-12, fase
+            self.animacao = self.app.after(33, self.barra, valor, cor, (fase+1) % 52)
+        base = {MENTA: "#50a67b", AMBAR: "#a8823e", COBRE: "#895923"}[cor]
+        for i, (topo, pe) in enumerate(self.blocos):
+            self.tela.itemconfigure(topo, fill=cor if inicio <= i < fim else SOMBRA)
+            self.tela.itemconfigure(pe, fill=base if inicio <= i < fim else SOMBRA)
+
+    def instalar(self):
+        try:
+            self.log(gx.instalar())
+        except Exception as erro:
+            self.log(f"ERRO: {erro}")
+
+    def fechar(self):
+        if self.ocupado:
+            self.escrever(self.detalhe, "Aguarde a conclusão da atualização.", SECUNDARIO)
+        else:
+            self.app.destroy()
+
+    def iniciar(self):
+        if self.ocupado:
+            return
+        self.ocupado = True
+        self.inst = None
+        self.seletor.configure(state="disabled")
+        self.jogar.habilitar(False)
+        self.verificar.habilitar(False)
+        self.registro.configure(state="normal")
+        self.registro.delete("1.0", "end")
+        self.registro.configure(state="disabled")
+        self.escrever(self.status, "Procurando atualizações…")
+        self.escrever(self.detalhe, "")
+        self.barra(-1)
+        alvo = self.alvos[self.seletor.current()]
+        threading.Thread(target=self.executar, args=(alvo,), daemon=True).start()
+        self.app.after(35, self.consultar)
+
+    def executar(self, alvo):
+        def log(s):
+            self.fila.put(("log", s))
+        def etapa(s, p):
+            self.fila.put(("etapa", (s, p)))
+        try:
+            if not self.manifesto:
+                gx.atualizar_launcher(self.config, log)
+            resultado = gx.preparar(self.config, alvo, self.manifesto, log, etapa)
+            self.fila.put(("fim", resultado))
+        except Exception as erro:
+            self.fila.put(("erro", str(erro)))
+
+    def consultar(self):
+        ultima = None
+        while True:
+            try:
+                tipo, dados = self.fila.get_nowait()
+            except queue.Empty:
+                break
+            if tipo == "log":
+                self.log(dados)
+            elif tipo == "etapa":
+                ultima = dados
+            else:
+                self.ocupado = False
+                self.seletor.configure(state="readonly")
+                self.verificar.habilitar(True)
+                if tipo == "erro":
+                    self.escrever(self.status, "Não deu certo", AMBAR)
+                    self.escrever(self.detalhe, dados, SECUNDARIO)
+                    self.log("ERRO: " + dados)
+                    self.barra(1, COBRE)
+                else:
+                    self.pronto(dados)
+                return
+        if ultima:
+            self.escrever(self.status, ultima[0])
+            self.barra(ultima[1])
+        self.app.after(35, self.consultar)
+
+    def pronto(self, inst):
+        self.inst = inst
+        man = inst.manifesto
+        sub = f"Minecraft {man['minecraft']} · Fabric {man['fabricLoader']} · pacote {man['pacote']}"
+        self.escrever(self.sub, sub, SECUNDARIO)
+        self.escrever(self.status, "Sem conexão · usando a versão instalada" if inst.offline else "Tudo pronto")
+        resumo = " · ".join(m["nome"] for m in man["mods"]) if not inst.alvo.importar else inst.dica
+        self.escrever(self.detalhe, resumo, SECUNDARIO)
+        self.barra(1, AMBAR if inst.offline else MENTA)
+        self.jogar.habilitar(True)
+
+    def abrir_pasta(self):
+        try:
+            pasta = self.inst.pasta if self.inst else gx.BASE
+            pasta.mkdir(parents=True, exist_ok=True)
+            gx.abrir_pasta(pasta)
+        except OSError as erro:
+            self.log(f"ERRO: {erro}")
+
+    def abrir(self):
+        inst = self.inst
+        if not inst or self.ocupado:
+            return
+        try:
+            inst.abrir()
+        except OSError as erro:
+            self.escrever(self.status, "Não deu para abrir o " + inst.alvo.nome, AMBAR)
+            self.escrever(self.detalhe, str(erro), SECUNDARIO)
+            self.log(f"ERRO: {erro}")
+            return
+        dica = inst.dica
+        if inst.comando:
+            status = "Abrindo: " + inst.alvo.nome
+        elif inst.alvo.importar:
+            status = "Pacote pronto para importar"
+        else:
+            status = "Instalação pronta"
+            dica = f"Abra o {inst.alvo.nome} manualmente. " + dica
+        self.escrever(self.status, status)
+        self.escrever(self.detalhe, dica, SECUNDARIO)
+        self.log(dica)
+        if inst.comando and inst.alvo.id.startswith(("prism", "oficial")):
+            self.jogar.habilitar(False)
+            self.verificar.habilitar(False)
+            self.seletor.configure(state="disabled")
+            self.app.after(2500, self.app.destroy)
+
 
 def janela(tk, config, alvos, escolha, manifesto):
-    from tkinter import ttk
-
-    fundo, placa, texto, menta, ambar = "#071519", "#0c2126", "#fff1d5", "#78f5b1", "#ffbe53"
     app = tk.Tk()
-    app.title("Galáxico Launcher")
-    app.configure(bg=fundo, padx=30, pady=24)
-    app.columnconfigure(0, weight=1)
-    app.minsize(560, 400)
-    logo = tk.PhotoImage(data=base64.b64encode(gx.recurso("cabecalho.png"))).subsample(3)
-    icone = tk.PhotoImage(data=base64.b64encode(gx.recurso("icone.png")))
-    app.iconphoto(True, icone)
-    tk.Label(app, image=logo, bg=fundo).grid(row=0, column=0, sticky="w")
-    tk.Label(app, text="LINUX   " + config["versao"], bg=fundo, fg=menta,
-             font=("Monospace", 10)).grid(row=0, column=1, sticky="e")
-    painel = tk.Frame(app, bg=placa, padx=20, pady=18)
-    painel.grid(row=1, column=0, columnspan=2, sticky="nsew", pady=(24, 18))
-    painel.columnconfigure(0, weight=1)
-    app.rowconfigure(1, weight=1)
-    tk.Label(painel, text="Jogar com", bg=placa, fg=texto, font=("Sans", 12, "bold")).grid(
-        row=0, column=0, sticky="w")
-    estilo = ttk.Style()
-    estilo.theme_use("clam")
-    estilo.configure("TCombobox", padding=9, arrowsize=15)
-    estilo.map("TCombobox", fieldbackground=[("readonly", fundo)], foreground=[("readonly", texto)],
-               background=[("readonly", menta)])
-    estilo.configure("TProgressbar", background=menta, troughcolor=fundo, borderwidth=0)
-    ids = list(alvos)
-    seletor = ttk.Combobox(painel, values=[a.nome for a in alvos.values()], state="readonly", font=("Sans", 11))
-    seletor.current(ids.index(escolha))
-    seletor.grid(row=1, column=0, sticky="ew", pady=(8, 12))
-    mensagem = tk.StringVar()
-    tk.Label(painel, textvariable=mensagem, wraplength=455, justify="left", anchor="w",
-             font=("Sans", 10), bg=placa, fg=texto).grid(row=2, column=0, sticky="ew", pady=(0, 15))
-    progresso = ttk.Progressbar(painel, mode="indeterminate")
-    progresso.grid(row=3, column=0, sticky="ew")
-    fila = queue.Queue()
-
-    def alvo():
-        return alvos[ids[seletor.current()]]
-
-    def selecionar(evento=None):
-        if alvo().id == "tlauncher":
-            mensagem.set(f"Feche o TLauncher antes de sincronizar. Pasta do jogo: {alvo().pasta}")
-            jogar.config(text="Jogar" if alvo().comando else "Sincronizar")
-        elif alvo().importar:
-            mensagem.set("Baixe o pacote e importe o .mrpack a cada atualização.")
-            jogar.config(text="Baixar pacote")
-        else:
-            mensagem.set("Feche o jogo antes de atualizar. A conta continua no seu launcher.")
-            jogar.config(text="Jogar" if alvo().comando else "Sincronizar")
-
-    def iniciar():
-        destino = alvo()
-        for controle in (seletor, jogar, menu):
-            controle.configure(state="disabled")
-        progresso.start()
-        app.protocol("WM_DELETE_WINDOW", lambda: mensagem.set("Aguarde a conclusão da atualização."))
-
-        def executar():
-            def log(s):
-                fila.put((False, s))
-            try:
-                if not manifesto:
-                    gx.atualizar_launcher(config, log)
-                resultado = gx.sincronizar(config, destino, manifesto, True, log)
-            except Exception as erro:
-                resultado = f"Falha ao atualizar. {erro}"
-            fila.put((True, resultado))
-
-        threading.Thread(target=executar).start()
-        app.after(80, consultar)
-
-    def consultar():
-        while not fila.empty():
-            final, s = fila.get()
-            mensagem.set(s)
-            if final:
-                progresso.stop()
-                jogar.configure(state="normal")
-                menu.configure(state="normal")
-                seletor.configure(state="readonly")
-                app.protocol("WM_DELETE_WINDOW", app.destroy)
-                return
-        app.after(80, consultar)
-
-    def instalar():
-        try:
-            mensagem.set(gx.instalar())
-            menu.grid_remove()
-        except Exception as erro:
-            mensagem.set(str(erro))
-
-    opcoes = dict(relief="flat", cursor="hand2", padx=20, pady=10, font=("Sans", 11, "bold"),
-                  activebackground=menta, activeforeground=fundo)
-    menu = tk.Button(app, text="Instalar no menu", command=instalar, bg=placa, fg=menta, **opcoes)
-    if not gx.SISTEMA and gx.PACOTE != gx.INSTALADO:
-        menu.grid(row=2, column=0, sticky="w")
-    jogar = tk.Button(app, command=iniciar, bg=ambar, fg=fundo, **opcoes)
-    jogar.grid(row=2, column=1, sticky="e")
-    seletor.bind("<<ComboboxSelected>>", selecionar)
-    selecionar()
+    Janela(app, config, alvos, escolha, manifesto)
     app.mainloop()

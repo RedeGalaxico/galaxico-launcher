@@ -11,6 +11,8 @@ import tempfile
 import urllib.error
 import urllib.request
 import zipfile
+import uuid
+from datetime import datetime, timezone
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -109,6 +111,11 @@ def detectar():
             k = chave + "-flatpak"
             alvos[k] = Alvo(k, nome + " · Flatpak", apps / app / rel,
                             ["flatpak", "run", app] if app in flats else [])
+    for raiz in (HOME / "Documents/curseforge/minecraft", HOME / "curseforge/minecraft"):
+        if (raiz / "Instances").is_dir():
+            comando = next(([c] for c in ("curseforge", "CurseForge") if shutil.which(c)), [])
+            alvos["curseforge"] = Alvo("curseforge", "CurseForge", raiz, comando)
+            break
     alvos["arquivo"] = Alvo("arquivo", "Outro launcher · exportar .mrpack", BASE, [])
     return alvos
 
@@ -128,7 +135,7 @@ def hash_arquivo(p):
     return h.hexdigest()
 
 
-def baixar(item, destino, local=False):
+def baixar(item, destino, local=False, progresso=None):
     esperado = item["sha512"]
     if not re.fullmatch("[0-9a-f]{128}", esperado):
         raise ValueError("SHA-512 inválido.")
@@ -138,7 +145,11 @@ def baixar(item, destino, local=False):
     with tempfile.TemporaryDirectory(dir=destino.parent) as d:
         temp = Path(d) / "download"
         with abrir_url(item["url"], local) as resposta, temp.open("wb") as f:
-            shutil.copyfileobj(resposta, f, 1024 * 1024)
+            total = int(getattr(resposta, "headers", {}).get("Content-Length") or 0)
+            while bloco := resposta.read(1024 * 1024):
+                f.write(bloco)
+                if progresso and total:
+                    progresso(min(1, f.tell() / total))
         if hash_arquivo(temp) != esperado:
             raise ValueError(f"SHA-512 incorreto em {destino.name}. Tente de novo.")
         temp.replace(destino)
@@ -150,7 +161,7 @@ def nome_jar(nome):
     return nome
 
 
-def sincronizar_mods(jogo, mods, local, log):
+def sincronizar_mods(jogo, mods, local, log, etapa):
     pasta = jogo / "mods"
     controle = jogo / "launcher/galaxico-mods.json"
     if jogo.is_symlink() or pasta.is_symlink() or controle.parent.is_symlink():
@@ -161,10 +172,12 @@ def sincronizar_mods(jogo, mods, local, log):
         raise ValueError("Lista de mods incompleta ou duplicada.")
     pasta.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=pasta) as d:
-        for item in mods:
+        for i, item in enumerate(mods):
             nome = item["arquivo"]
             p = pasta / nome
-            log("Conferindo " + item["nome"])
+            rotulo = "Conferindo " + item["nome"]
+            etapa(rotulo, i / len(mods))
+            log(rotulo)
             if p.is_symlink():
                 raise ValueError(f"Link inesperado em {p}")
             if p.exists():
@@ -173,7 +186,10 @@ def sincronizar_mods(jogo, mods, local, log):
                     continue
                 if atual != antigos.get(nome):
                     raise ValueError(f"Guarde o arquivo modificado antes de continuar: {p}")
-            baixar(item, Path(d) / nome, local)
+            rotulo = "Baixando " + item["nome"]
+            log(rotulo)
+            etapa(rotulo, i / len(mods))
+            baixar(item, Path(d) / nome, local, lambda f: etapa(rotulo, (i + f) / len(mods)))
         # Só troca a instalação após validar todos os downloads.
         for p in Path(d).iterdir():
             p.replace(pasta / p.name)
@@ -182,6 +198,7 @@ def sincronizar_mods(jogo, mods, local, log):
         if p.is_file() and not p.is_symlink() and hash_arquivo(p) == antigos[nome]:
             p.unlink()
     gravar(controle, novos)
+    etapa("Mods conferidos", 1)
 
 
 def memoria(args, chave, padrao):
@@ -189,7 +206,7 @@ def memoria(args, chave, padrao):
     return int(m[1]) * (1024 if m[2].lower() == "g" else 1) if m else padrao
 
 
-def configurar_prism(alvo, man, local, log):
+def configurar_prism(alvo, man, local, log, etapa):
     raiz = alvo.pasta
     cfg = raiz / "prismlauncher.cfg"
     diretorio = "instances"
@@ -220,7 +237,7 @@ def configurar_prism(alvo, man, local, log):
     componentes = [dict(uid="net.minecraft", version=mc, important=True),
                    dict(uid="net.fabricmc.intermediary", version=mc, dependencyOnly=True),
                    dict(uid="net.fabricmc.fabric-loader", version=man["fabricLoader"])]
-    sincronizar_mods(jogo, man["mods"], local, log)
+    sincronizar_mods(jogo, man["mods"], local, log, etapa)
     gravar(raiz / "icons/galaxico.png", recurso("icone.png"))
     gravar(inst / "mmc-pack.json", dict(formatVersion=1, components=componentes))
     gravar(arquivo, ("\n".join(conteudo) + "\n").encode())
@@ -251,7 +268,61 @@ def alvo_tlauncher(pasta=None):
     return Alvo("tlauncher", "TLauncher", pasta if pasta is not None else pasta_tlauncher(), comando)
 
 
-def configurar_tlauncher(alvo, man, local, log):
+def perfil_fabric(mc, loader, log):
+    # Usa a receita original do Fabric, mesmo se o TLauncher reescrever o perfil após uma partida.
+    identificador = f"fabric-loader-{loader}-{mc}"
+    cache = BASE / "fabric" / (identificador + ".json")
+    perfil = ler(cache)
+    if perfil is None:
+        log(f"Preparando Fabric {loader}")
+        with abrir_url(f"https://meta.fabricmc.net/v2/versions/loader/{mc}/{loader}/profile/json") as f:
+            perfil = json.load(f)
+    if (perfil.get("id") != identificador or perfil.get("inheritsFrom") != mc
+            or perfil.get("mainClass") != "net.fabricmc.loader.impl.launch.knot.KnotClient"
+            or not any(lib.get("name") == "net.fabricmc:fabric-loader:" + loader
+                       for lib in perfil.get("libraries", []))):
+        raise ValueError("O perfil do Fabric não corresponde à versão solicitada.")
+    if not cache.exists():
+        gravar(cache, perfil)
+    return perfil
+
+
+def configurar_curseforge(alvo, man, local, log, etapa):
+    # Mesmo formato de minecraftinstance.json de AlvoCurseForge em src/Alvos.cs.
+    jogo = alvo.pasta / "Instances/Galáxico"
+    arquivo = jogo / "minecraftinstance.json"
+    controle = jogo / "launcher/galaxico-mods.json"
+    if jogo.is_symlink() or arquivo.is_symlink() or (jogo.exists() and not controle.is_file()):
+        raise ValueError(f"Confira a instância Galáxico já existente em {jogo}.")
+    mc, loader = man["minecraft"], man["fabricLoader"]
+    fabric = perfil_fabric(mc, loader, log)
+    for lib in fabric["libraries"]:
+        lib["url"] = "https://fabricmc.forgecdn.net/"
+    fabric["arguments"] = dict(game=[], jvm=fabric.get("arguments", {}).get("jvm", []))
+    base = dict(forgeVersion=loader, name=f"fabric-{loader}-{mc}", type=4, installMethod=4,
+                downloadUrl=f"https://fabricmc.forgecdn.net/net/fabricmc/fabric-loader/{loader}/fabric-loader-{loader}.jar",
+                filename=f"fabric-loader-{loader}.jar", latest=True, recommended=True,
+                versionJson=json.dumps(fabric), minecraftVersion=mc,
+                librariesInstallLocation="{0}libraries/net/fabricmc/fabric-loader/" + loader)
+    dados = ler(arquivo)
+    if dados is None:
+        agora = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        dados = dict(name="Galáxico", gameTypeID=432, guid=str(uuid.uuid4()), isUnlocked=True,
+                     isValid=True, isVanilla=False, isEnabled=True, installDate=agora,
+                     installedAddons=[], installedGamePrerequisites=[], modpackOverrides=[], cachedScans=[],
+                     playedCount=0, timePlayed=0, projectID=0, fileID=0, preferenceReleaseType=1,
+                     syncProfile=dict(PreferenceEnabled=False, PreferenceAutoSync=True, SyncProfileID=0))
+    icone = jogo / "galaxico.png"
+    dados.update(baseModLoader=base, gameVersion=mc, installPath=str(jogo) + "/",
+                 isMemoryOverride=True, allocatedMemory=memoria(man["javaArgs"], "Xmx", 6144),
+                 memoryAllocatedType=1, profileImagePath=str(icone))
+    sincronizar_mods(jogo, man["mods"], local, log, etapa)
+    gravar(icone, recurso("icone.png"))
+    gravar(arquivo, dados)
+    return jogo
+
+
+def configurar_tlauncher(alvo, man, local, log, etapa):
     mc, loader = man["minecraft"], man["fabricLoader"]
     raiz = alvo.pasta
     if not raiz.is_absolute() or not raiz.is_dir():
@@ -265,21 +336,7 @@ def configurar_tlauncher(alvo, man, local, log):
         raise ValueError("Confira os links na pasta de versões do TLauncher.")
     if arquivo.exists() and not controle.is_file():
         raise ValueError(f"Versão pessoal já existente em {arquivo}. Preserve-a antes de sincronizar.")
-    # Usa a receita original do Fabric, mesmo se o TLauncher reescrever o perfil após uma partida.
-    identificador = f"fabric-loader-{loader}-{mc}"
-    cache = BASE / "fabric" / (identificador + ".json")
-    perfil = ler(cache)
-    if perfil is None:
-        log(f"Preparando Fabric {loader} para o TLauncher")
-        with abrir_url(f"https://meta.fabricmc.net/v2/versions/loader/{mc}/{loader}/profile/json") as f:
-            perfil = json.load(f)
-    if (perfil.get("id") != identificador or perfil.get("inheritsFrom") != mc
-            or perfil.get("mainClass") != "net.fabricmc.loader.impl.launch.knot.KnotClient"
-            or not any(lib.get("name") == "net.fabricmc:fabric-loader:" + loader
-                       for lib in perfil.get("libraries", []))):
-        raise ValueError("O perfil do Fabric não corresponde à versão solicitada.")
-    if not cache.exists():
-        gravar(cache, perfil)
+    perfil = perfil_fabric(mc, loader, log)
     perfil["id"] = nome
     args = perfil.setdefault("arguments", {})
     args.setdefault("game", [])
@@ -288,7 +345,7 @@ def configurar_tlauncher(alvo, man, local, log):
            or not a.startswith(("-Dfabric.modsFolder=", "-Dfabric.addMods="))]
     args["jvm"] = jvm + ["-Dfabric.modsFolder=" + str(jogo / "mods")]
     log(f"Instalando em {jogo / 'mods'}")
-    sincronizar_mods(jogo, man["mods"], local, log)
+    sincronizar_mods(jogo, man["mods"], local, log, etapa)
     gravar(arquivo, perfil)
     return jogo
 
@@ -320,7 +377,7 @@ def diagnostico_tlauncher(alvo):
               ("listado pelo Fabric no log" if achou else "sem confirmação no log"))
 
 
-def configurar_oficial(alvo, man, local, log):
+def configurar_oficial(alvo, man, local, log, etapa):
     mc, loader = man["minecraft"], man["fabricLoader"]
     versao = f"fabric-loader-{loader}-{mc}"
     raiz = alvo.pasta
@@ -342,7 +399,7 @@ def configurar_oficial(alvo, man, local, log):
         gravar(destino, fabric)
     if ler(destino).get("id") != versao:
         raise ValueError(f"Confira o perfil do Fabric em {destino}")
-    sincronizar_mods(jogo, man["mods"], local, log)
+    sincronizar_mods(jogo, man["mods"], local, log, etapa)
     args = perfil.get("javaArgs") or man["javaArgs"]
     args = re.sub(r"-Xmx\d+[mMgG]", "", args).strip()
     perfil.update(name="Galáxico", type="custom", lastVersionId=versao, gameDir=str(visivel),
@@ -394,14 +451,35 @@ def atualizar_launcher(config, log):
         log("Usando a versão instalada do launcher.")
 
 
-def sincronizar(config, alvo, manifesto, jogar, log=print):
+@dataclass
+class Instalacao:
+    alvo: Alvo
+    pasta: Path
+    manifesto: dict
+    offline: bool
+    comando: list
+    dica: str
+
+    def abrir(self):
+        if self.alvo.importar and shutil.which("xdg-open"):
+            abrir_pasta(self.pasta)
+        if self.comando:
+            subprocess.Popen(self.comando)
+
+
+def abrir_pasta(pasta):
+    subprocess.Popen(["xdg-open", str(pasta)])
+
+
+def preparar(config, alvo, manifesto, log=print, etapa=lambda texto, fracao: None):
+    etapa("Procurando atualizações…", -1)
     local = manifesto is not None
     cache = BASE / ("manifesto-" + alvo.id + ".json")
     offline = False
     if local:
         man = json.loads(manifesto.read_bytes())
     else:
-        log("Buscando a atualização mais recente")
+        log("Manifesto: " + config["manifesto"])
         try:
             with abrir_url(config["manifesto"]) as f:
                 man = json.load(f)
@@ -413,32 +491,44 @@ def sincronizar(config, alvo, manifesto, jogar, log=print):
             log("Sem conexão. Conferindo o pacote instalado.")
     if man["formato"] != 1 or not all(re.fullmatch(r"\d[\w.-]*", man[k]) for k in ("minecraft", "fabricLoader")):
         raise ValueError("Manifesto incompatível. Baixe o launcher mais recente.")
+    etapa("Preparando " + alvo.nome + "…", -1)
     cmd = list(alvo.comando)
     if alvo.importar:
         destino = BASE / "Galaxico.mrpack"
-        baixar(man["mrpack"], destino, local)
-        if jogar and shutil.which("xdg-open"):
-            subprocess.Popen(["xdg-open", str(destino.parent)])
+        baixar(man["mrpack"], destino, local, lambda f: etapa("Baixando Galaxico.mrpack", f))
         dica = f"Importe o arquivo {destino} no launcher escolhido."
+        destino = destino.parent
+    elif alvo.id == "curseforge":
+        destino = configurar_curseforge(alvo, man, local, log, etapa)
+        dica = ("No CurseForge, abra Minecraft e clique em Jogar no perfil Galáxico. "
+                "Se ele não aparecer, feche e abra o CurseForge de novo.")
     elif alvo.id == "tlauncher":
-        destino = configurar_tlauncher(alvo, man, local, log)
+        destino = configurar_tlauncher(alvo, man, local, log, etapa)
         dica = f"Selecione {destino.name} no TLauncher. Se necessário, feche e reabra o TLauncher."
     elif alvo.id.startswith("prism"):
-        destino = configurar_prism(alvo, man, local, log)
+        destino = configurar_prism(alvo, man, local, log, etapa)
         if cmd:
             cmd += ["--launch", "Galaxico"]
         dica = "Selecione a instância Galáxico no Prism."
     else:
-        destino = configurar_oficial(alvo, man, local, log)
+        destino = configurar_oficial(alvo, man, local, log, etapa)
         dica = "Selecione Galáxico no Minecraft Launcher."
+    log("Pasta do jogo: " + str(destino))
     if not alvo.importar:
+        etapa("Verificando as texturas…", -1)
         texturas(destino, config, log)
     if not local:
         gravar(cache, man)
         gravar(BASE / "preferencias.json", {"alvo": alvo.id})
-    if jogar and cmd:
-        subprocess.Popen(cmd)
-    return f"{man['pacote']}{' · offline' if offline else ''}  ·  {dica}"
+    log(f"Tudo em dia (pacote {man['pacote']}).")
+    return Instalacao(alvo, destino, man, offline, cmd, dica)
+
+
+def sincronizar(config, alvo, manifesto, jogar, log=print):
+    inst = preparar(config, alvo, manifesto, log)
+    if jogar:
+        inst.abrir()
+    return f"{inst.manifesto['pacote']}{' · offline' if inst.offline else ''}  ·  {inst.dica}"
 
 
 def main():

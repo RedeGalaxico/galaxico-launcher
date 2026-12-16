@@ -174,19 +174,88 @@ class Linux(unittest.TestCase):
             reinicio.assert_called_once()
         self.assertEqual(instalado.read_bytes(), self.app.read_bytes())
 
-    @unittest.skipUnless(sys.platform.startswith("linux") and os.environ.get("DISPLAY"), "requer tela Linux")
+    def test_curseforge(self):
+        self.preparar_fabric()
+        raiz = self.home / "Documents/curseforge/minecraft/Instances"
+        raiz.mkdir(parents=True)
+        self.assertIn("curseforge · CurseForge", self.rodar("--listar"))
+        args = ("--sincronizar", "--launcher", "curseforge")
+        jogo = raiz / "Galáxico"
+        self.rodar(*args)
+        perfil = gx.ler(jogo / "minecraftinstance.json")
+        self.assertEqual(perfil["allocatedMemory"], 6144)
+        self.assertEqual(perfil["baseModLoader"]["name"], "fabric-0.19.5-26.3")
+        self.assertEqual(json.loads(perfil["baseModLoader"]["versionJson"])["inheritsFrom"], "26.3")
+        self.assertEqual(len(list((jogo / "mods").glob("*.jar"))), 4)
+        self.rodar(*args)
+        self.assertEqual(perfil, gx.ler(jogo / "minecraftinstance.json"))
+        (jogo / "launcher/galaxico-mods.json").unlink()
+        self.assertIn("já existente", self.rodar(*args, falha=True))
+
+    @unittest.skipUnless(os.environ.get("DISPLAY") or os.environ.get("TESTAR_TK"), "requer tela")
     def test_janela(self):
+        import time
         import tkinter as tk
         import janela
-        with zipfile.ZipFile(self.app) as z:
-            config = json.loads(z.read("config.json"))
-        def conferir(app):
+        self.preparar_fabric()
+        self.man["pacote"] = "1+26.3"
+        gx.gravar(self.arq, self.man)
+        alvos = {"curseforge": gx.Alvo("curseforge", "CurseForge", self.home / "curseforge", ["curseforge"]),
+                 "prism": gx.Alvo("prism", "Prism Launcher", self.prism, ["prismlauncher"])}
+        app = tk.Tk()
+        self.addCleanup(app.destroy)
+        with patch.multiple(gx, BASE=self.dados / "galaxico", PACOTE=self.app), \
+                patch.object(gx.subprocess, "Popen") as abrir:
+            tela = janela.Janela(app, {"texturas": []}, alvos, "curseforge", self.arq)
+            def aguardar():
+                limite = time.monotonic() + 8
+                while tela.ocupado and time.monotonic() < limite:
+                    app.update()
+                    time.sleep(0.01)
+                app.update()
+                self.assertFalse(tela.ocupado)
+            def clicar(botao):
+                botao.event_generate("<ButtonPress-1>", x=10, y=10)
+                botao.event_generate("<ButtonRelease-1>", x=10, y=10)
+            self.assertFalse(tela.jogar.ativo)
+            aguardar()
+            self.assertEqual(app.title(), "Galáxico")
+            self.assertEqual((app.winfo_width(), app.winfo_height()), (tela.s(560), tela.s(482)))
+            self.assertEqual(len(tela.blocos), 40)
+            self.assertTrue(tela.jogar.ativo, tela.registro.get("1.0", "end"))
+            self.assertIn("Fabric 0.19.5", tela.tela.itemcget(tela.sub, "text"))
+            clicar(tela.verificar)
+            self.assertTrue(tela.ocupado)
+            clicar(tela.jogar)
+            aguardar()
+            abrir.assert_not_called()
+            clicar(tela.pasta)
+            abrir.assert_called_once_with(["xdg-open", str(self.home / "curseforge/Instances/Galáxico")])
+            clicar(tela.jogar)
+            abrir.assert_called_with(["curseforge"])
+            self.assertEqual(tela.tela.itemcget(tela.status, "text"), "Abrindo: CurseForge")
+            self.assertIn("clique em Jogar", tela.registro.get("1.0", "end"))
+            if os.environ.get("PREVIA_LINUX"):
+                from PIL import ImageGrab
+                app.update()
+                x, y = app.winfo_rootx(), app.winfo_rooty()
+                ImageGrab.grab((x, y, x+app.winfo_width(), y+app.winfo_height())).save("dist/janela-linux.png")
+            self.arq.write_bytes(b"{}")
+            clicar(tela.verificar)
+            aguardar()
+            self.assertFalse(tela.jogar.ativo)
+            self.assertTrue(tela.verificar.ativo)
+            self.assertIn("ERRO", tela.registro.get("1.0", "end"))
+            gx.gravar(self.arq, self.man)
+            tela.seletor.current(1)
+            tela.seletor.event_generate("<<ComboboxSelected>>")
+            aguardar()
+            self.assertEqual(tela.inst.alvo.id, "prism")
+            app.focus_force()
             app.update()
-            self.assertGreater(app.winfo_width(), 500)
-            self.assertEqual(app.title(), "Galáxico Launcher")
-            app.destroy()
-        with patch.object(gx, "PACOTE", self.app), patch.object(tk.Tk, "mainloop", conferir):
-            janela.janela(tk, config, gx.detectar(), "arquivo", None)
+            app.event_generate("<Return>")
+            abrir.assert_called_with(["prismlauncher", "--launch", "Galaxico"])
+            self.assertFalse(tela.jogar.ativo)
 
 
 if __name__ == "__main__":
