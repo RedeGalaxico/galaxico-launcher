@@ -13,14 +13,15 @@ import net.minecraft.server.packs.repository.*;
 public final class Pilha {
     private static final String PREFIXO="galaxico_oficial_";
     private static final List<String> HASH=List.of(
-        "1236de2570a93a5d35f07ac2815b23abb15499ab",
-        "fef9bcc89302aab594f303b485315a21d678ff92",
+        "165a6e029fb01e3e08e54611fb26ec4d1cab3094",
+        "54db94ef66d79cec3fbeaa28fec7d989e12136aa",
         "de222be2c4f894c68619391f2ebf11259fc8567c",
         "cabecf15b04baf70e17c88b222db8e2ea61655a5",
-        "893ec7e969c4a34c3a951ece256802fc2675a286",
-        "07255d0f3ed389361e55fedc615c9c2abba6a7f9",
-        "0998d854f5f6ddae585374322495ea0df1999d10",
-        "b0f161f4aa1fb265847b4c3ccf110742afc51f77"
+        "8ee866685c484654aef838d71b19df602aff747c",
+        "e2735dcc85ca443d8a08f3285b58491498a4ddfd",
+        "b5877ec64fdf58ad2d9a47f65d1049d83b8df8af",
+        "392dc04190bba31596259c335610cc0e22748147",
+        "3024277945ad6b8506f639e7f64dcf32fe5d2b34"
     );
     static final byte[] assinatura=HexFormat.of().parseHex(String.join("",HASH));
     private static String nome(int i){return PREFIXO+"0"+(HASH.size()-1-i)+"_"+HASH.get(i);}

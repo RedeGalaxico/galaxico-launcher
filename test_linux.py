@@ -108,12 +108,12 @@ class Linux(unittest.TestCase):
         self.assertFalse((raiz / "launcher_profiles.json").exists())
         self.assertFalse((self.home / ".minecraft").exists())
         gx.gravar(self.dados / "galaxico/manifesto-tlauncher.json", self.man)
-        gx.gravar(raiz / "logs/latest.log", b"private\n[GX_CACHE] Pilha local conferida 8\n\t- galaxico 1\n\t- fabric-api 1\n")
+        gx.gravar(raiz / "logs/latest.log", b"private\n[GX_CACHE] Pilha local conferida 9\n\t- galaxico 1\n\t- fabric-api 1\n")
         saida = self.rodar("--diagnostico-tlauncher")
         self.assertEqual(saida.count("listado pelo Fabric"), 2)
         self.assertEqual(saida.count("sem confirmação"), 2)
         self.assertNotIn("private", saida)
-        self.assertIn("Texturas conferidas pelo mod: 8", saida)
+        self.assertIn("Texturas conferidas pelo mod: 9", saida)
 
     def test_tlauncher_padrao_e_manual(self):
         self.preparar_fabric()

@@ -20,10 +20,10 @@ A janela segue as medidas, cores e controles da versão Windows. A decoração d
 
 Na [release oficial do GitHub](https://github.com/RedeGalaxico/galaxico-launcher/releases/latest), baixe o arquivo `.pkg.tar.zst` e `SHA256SUMS` na mesma pasta. Mantenha o pacote compactado. Se usar o artefato de testes do GitHub Actions, extraia somente o ZIP externo.
 
-Na pasta dos dois arquivos, confira o SHA-256 e instale. O exemplo usa a versão 1.1.2-1. Se o pacote tiver outra versão, ajuste o nome.
+Na pasta dos dois arquivos, confira o SHA-256 e instale. O exemplo usa a versão 1.1.3-1. Se o pacote tiver outra versão, ajuste o nome.
 
 ```sh
-sha256sum -c SHA256SUMS && sudo pacman -U ./galaxico-launcher-1.1.2-1-any.pkg.tar.zst
+sha256sum -c SHA256SUMS && sudo pacman -U ./galaxico-launcher-1.1.3-1-any.pkg.tar.zst
 ```
 
 O pacote instala o programa em `/usr/bin/galaxico-launcher`, o ícone e o atalho **Galáxico Launcher** para todos os usuários. O pacman resolve as dependências Python, Tk e xdg-utils. Escolha e instale à parte um launcher de Minecraft compatível. Para migrar de uma cópia que você instalou por usuário, retire antes o atalho pessoal com `python3 ~/.local/share/galaxico/GalaxicoLauncher-Linux.pyz --desinstalar`.
@@ -47,7 +47,7 @@ sudo pacman -R galaxico-launcher
 ```sh
 sudo pacman -S --needed base-devel python tk xdg-utils
 python3 build.py --arch
-sudo pacman -U ./dist/galaxico-launcher-1.1.2-1-any.pkg.tar.zst
+sudo pacman -U ./dist/galaxico-launcher-1.1.3-1-any.pkg.tar.zst
 ```
 
 O comando de build roda como usuário comum. Ele prepara a receita de `linux/arch/PKGBUILD.in` com a versão de `launcherLinux` e os hashes dos arquivos locais, depois chama o `makepkg`. Avance `pkgrel` para revisões exclusivas do empacotamento e volte a 1 a cada nova versão do aplicativo. O fluxo do Arch gera um artefato por 90 dias, independente das releases oficiais. O pacote local não tem assinatura GPG. Baixe-o somente do projeto e mantenha as políticas de assinatura do sistema.
@@ -93,11 +93,11 @@ O launcher salva preferências e o pacote de importação em `$XDG_DATA_HOME/gal
 
 ### Texturas no Linux
 
-A partir do launcher Linux 1.1.1, nas instalações diretas, a verificação prepara as texturas antes de habilitar **JOGAR**. O programa reutiliza arquivos válidos de `launcher/packs` e `downloads` e busca cada parte ausente uma vez pela rota oficial. Confere o tamanho e o SHA-512 antes de instalar. A pilha atual tem oito partes e ocupa cerca de 426 MiB. No TLauncher e nos demais perfis por versão, a preparação cobre tanto a pasta da versão quanto a raiz configurada do jogo.
+A partir do launcher Linux 1.1.1, nas instalações diretas, a verificação prepara as texturas antes de habilitar **JOGAR**. O programa reutiliza arquivos válidos de `launcher/packs` e `downloads` e busca cada parte ausente uma vez pela rota oficial. Confere o tamanho e o SHA-512 antes de instalar. A pilha atual tem nove partes e ocupa cerca de 404 MiB. No TLauncher e nos demais perfis por versão, a preparação cobre tanto a pasta da versão quanto a raiz configurada do jogo.
 
-Confira **Texturas do Galáxico verificadas 8/8** no registro. Se aparecer **texturas pendentes**, clique em **Verificar**. As partes válidas ficam salvas. Sem rede ou com `--manifesto` local, só há reaproveitamento. A importação de `.mrpack` não dá acesso à pasta final. Nesse caso, ou se o mod não confirmar a pilha ativa, o servidor pode oferecer o download na entrada.
+Confira **Texturas do Galáxico verificadas 9/9** no registro. Se aparecer **texturas pendentes**, clique em **Verificar**. As partes válidas ficam salvas. Sem rede ou com `--manifesto` local, só há reaproveitamento. A importação de `.mrpack` não dá acesso à pasta final. Nesse caso, ou se o mod não confirmar a pilha ativa, o servidor pode oferecer o download na entrada.
 
-Para investigar no TLauncher, execute `galaxico-launcher --diagnostico-tlauncher` após jogar. Procure a confirmação do mod no diagnóstico ou a linha `[GX_CACHE] Pilha local conferida 8` no `logs/latest.log` do jogo. Essa linha indica a leitura local dos arquivos. A dispensa do download também depende da ordem ativa e da comunicação com o servidor.
+Para investigar no TLauncher, execute `galaxico-launcher --diagnostico-tlauncher` após jogar. Procure a confirmação do mod no diagnóstico ou a linha `[GX_CACHE] Pilha local conferida 9` no `logs/latest.log` do jogo. Essa linha indica a leitura local dos arquivos. A dispensa do download também depende da ordem ativa e da comunicação com o servidor.
 
 ### TLauncher no Linux
 
@@ -210,7 +210,7 @@ git commit -m "Descreva a mudança e a versão"
 git push origin main
 ```
 
-Para incluir o pacote Arch já testado, coloque o `.pkg.tar.zst` em `dist/` e passe `--arch` com o nome do arquivo nas duas etapas. O publicador compara o executável interno com a build portátil, registra o SHA-256 e inclui `SHA256SUMS`. Se a entrega usar uma versão oficial diferente da versão do mod, passe `--entrega` junto com `--mod` e `--rev`. Na entrega 2.10.14, o mod e o servidor usam a mesma versão. Use `--arch galaxico-launcher-1.1.2-1-any.pkg.tar.zst` nas duas etapas.
+Para incluir o pacote Arch já testado, coloque o `.pkg.tar.zst` em `dist/` e passe `--arch` com o nome do arquivo nas duas etapas. O publicador compara o executável interno com a build portátil, registra o SHA-256 e inclui `SHA256SUMS`. Se a entrega usar uma versão oficial diferente da versão do mod, passe `--entrega` junto com `--mod` e `--rev`. Na entrega 2.10.15, o mod e o servidor usam a mesma versão. Use `--arch galaxico-launcher-1.1.3-1-any.pkg.tar.zst` nas duas etapas.
 
 ### Publicar a entrega aprovada
 
@@ -243,6 +243,6 @@ Link fixo para os jogadores: https://github.com/RedeGalaxico/galaxico-launcher/r
 
 ## Pré-carga do cliente 2.10.10
 
-O launcher 1.4.1 verifica cada ZIP por tamanho e SHA-512 em %APPDATA%\.galaxico\launcher\packs. Quando falta uma parte, procura no cache do Minecraft e do CurseForge antes de baixar do domínio oficial. Se a pré-carga falhar, o servidor ainda oferece a pilha na entrada. O mod usa a ordem e os SHA-1 dos oito ZIPs para confirmar a carga. A importação manual do mrpack não realiza a etapa do executável.
+O launcher 1.4.2 verifica cada ZIP por tamanho e SHA-512 em %APPDATA%\.galaxico\launcher\packs. Quando falta uma parte, procura no cache do Minecraft e do CurseForge antes de baixar do domínio oficial. Se a pré-carga falhar, o servidor ainda oferece a pilha na entrada. O mod usa a ordem e os SHA-1 dos nove ZIPs para confirmar a carga. A importação manual do mrpack não realiza a etapa do executável.
 
 Quando mudar a pilha, sincronize as partes de src/Recursos.cs e de Pilha.java com o manifesto validado e avance também a versão do launcher. Uma divergência de assinatura mantém a entrega pelo servidor. Os 6 GiB são o máximo do heap Java, e o uso total do processo pode ultrapassar esse valor.
