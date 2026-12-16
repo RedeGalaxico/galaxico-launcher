@@ -31,6 +31,7 @@ final class PoeiraOrbital {
         var mc=Minecraft.getInstance();
         if(mc.player==null || mc.level==null || !mc.level.getBiome(mc.player.blockPosition()).is(ESPACO))return;
         double passo=Math.sqrt(dx*dx+dy*dy+dz*dz);
+        if(br.com.galaxico.atmosferas.Orbita.velocidadeCruzeiro()>=0)return;
         if(!(passo>.12 && passo<7))return;
         float k=suave(((float)passo-.12f)/1.96f);
         var cam=ctx.levelState().cameraRenderState.pos;
@@ -56,7 +57,7 @@ final class PoeiraOrbital {
                 float d=(float)Math.sqrt(d2);
                 float borda=1-f*f/d2;
                 float alfa=suave((d-3.8f)/3.5f)*suave((27-d)/8)*suave(borda/.16f)
-                    *suave((k-.42f*r)/.55f)*(.26f+.69f*r);
+                    *suave((k-.42f*r)/.55f)*(.23f+.57f*r);
                 if(alfa<.025f)continue;
                 // Vetor de voo em coordenadas do mundo. A cauda aponta para a posição anterior
                 // do grão na imagem. A câmera do piloto pode olhar em qualquer direção.

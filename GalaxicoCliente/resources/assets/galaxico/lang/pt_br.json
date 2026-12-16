@@ -8,5 +8,7 @@
   "galaxico.opcao.animacoes.sim": "Animações do corpo ligadas",
   "galaxico.opcao.animacoes.nao": "Animações do corpo desligadas",
   "galaxico.opcao.primeira_pessoa.sim": "Mãos animadas ligadas",
-  "galaxico.opcao.primeira_pessoa.nao": "Mãos animadas desligadas"
+  "galaxico.opcao.primeira_pessoa.nao": "Mãos animadas desligadas",
+  "key.category.galaxico.naves": "Galáxico · Naves",
+  "key.galaxico.rotas": "Abrir rotas no espaço"
 }

@@ -36,7 +36,7 @@ abstract class CeuMixin {
         var id=level.dimension().identifier();
         float tempo=(Math.floorMod(level.getGameTime(),24000)+t)/20f;
         ((Estado)(Object)s).galaxico$tempo(tempo);
-        ((Estado)(Object)s).galaxico$orbita(Orbita.extrair(id,cam.position()));
+        ((Estado)(Object)s).galaxico$orbita(Orbita.extrair(id,cam.position(),t));
         Planeta p=Planeta.resolver(id);
         ((Estado)(Object)s).galaxico$planeta(p);
         if(p==null){
@@ -100,10 +100,8 @@ abstract class CeuMixin {
     private void galaxico$espaco(RenderPass pass,PoseStack pose,float sol,float lua,float estrelas,MoonPhase fase,float chuva,float brilho,CallbackInfo ci){
         if(galaxico$orbita!=null){
             Planeta alvo=galaxico$orbita.mundo();
-            if(alvo==null||galaxico$orbita.raio()<.01f)return;
-            Globo corpo=galaxico$globos.get(alvo);
-            if(corpo==null){corpo=new Globo(celestialsAtlas,alvo);galaxico$globos.put(alvo,corpo);}
-            corpo.desenhar(pass,galaxico$orbita);
+            if(alvo==null)return;
+            galaxico$desenhar(pass,galaxico$orbita);
             if(Transicao.intensidade()==0)return;
             if(galaxico$bruma==null)galaxico$bruma=new Bruma(celestialsAtlas);
             galaxico$bruma.imersao(pass,alvo);
@@ -111,6 +109,13 @@ abstract class CeuMixin {
             if(galaxico$bruma==null)galaxico$bruma=new Bruma(celestialsAtlas);
             galaxico$bruma.imersao(pass,galaxico$ativo.mundo);
         }
+    }
+    @Unique private void galaxico$desenhar(RenderPass pass,Orbita.Vista vista){
+        if(vista.seguinte()!=null)galaxico$desenhar(pass,vista.seguinte());
+        var alvo=vista.mundo();
+        Globo corpo=galaxico$globos.get(alvo);
+        if(corpo==null){corpo=new Globo(celestialsAtlas,alvo);galaxico$globos.put(alvo,corpo);}
+        corpo.desenhar(pass,vista);
     }
     @Inject(method="renderSun",at=@At("HEAD"),cancellable=true)
     private void galaxico$sol(RenderPass pass,float luz,PoseStack pose,CallbackInfo ci){

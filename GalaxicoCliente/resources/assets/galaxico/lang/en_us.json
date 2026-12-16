@@ -8,5 +8,7 @@
   "galaxico.opcao.animacoes.sim": "Body animations on",
   "galaxico.opcao.animacoes.nao": "Body animations off",
   "galaxico.opcao.primeira_pessoa.sim": "Animated hands on",
-  "galaxico.opcao.primeira_pessoa.nao": "Animated hands off"
+  "galaxico.opcao.primeira_pessoa.nao": "Animated hands off",
+  "key.category.galaxico.naves": "Galáxico · Ships",
+  "key.galaxico.rotas": "Open routes in space"
 }

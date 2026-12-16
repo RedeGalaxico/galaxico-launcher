@@ -25,7 +25,8 @@ public final class Instrumentos {
         // Vertical exata não tem azimute, então conservar o último rumo válido.
         double rumo=Math.hypot(frente.x,frente.z)<.0001?ultimo:
                 (360+Math.toDegrees(Math.atan2(frente.x,-frente.z)))%360;
-        int kmh=fase==0?0:(int)Math.round(3.6*Math.hypot(horizontal,subida));
+        double virtual=br.com.galaxico.atmosferas.Orbita.velocidadeCruzeiro();
+        int kmh=fase==0?0:(int)Math.round(3.6*(virtual>=0?virtual:Math.hypot(horizontal,subida)));
         return new Leitura(kmh,kmh>0&&motor<-.05f,(float)rumo,frente.y,
                 q.transform(new Vector3f(1,0,0)).y,q.transform(new Vector3f(0,1,0)).y);
     }
@@ -77,7 +78,7 @@ public final class Instrumentos {
         void velocidade(Leitura d) {
             int c=d.re?0xffff8b68:OURO;
             texto(d.re?"R KM/H":"KM/H",50,5,1.55f,c);
-            texto(Integer.toString(d.kmh),50,20,4.15f,BRANCO);
+            texto(Integer.toString(d.kmh),50,d.kmh>=10000?23:20,d.kmh>=10000?2.95f:d.kmh>=1000?3.56f:4.15f,BRANCO);
             int segmentos=ReguaOrbital.segmentos(d.kmh,System.nanoTime());
             for(int i=0;i<18;i++){
                 float h=i%3==0?8:5;
