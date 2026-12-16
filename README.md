@@ -8,9 +8,9 @@ Use Python 3.9 ou mais recente. A janela usa Tk (`python3-tk` no Ubuntu/Debian o
 
 ### Arch Linux com pacman
 
-Baixe o artefato **galaxico-launcher-arch** na [execução mais recente com sucesso do Launcher Linux que inclua o job arch](https://github.com/RedeGalaxico/galaxico-launcher/actions/workflows/linux.yml). Entre no GitHub para baixar o ZIP e extraia-o em uma pasta vazia. O arquivo de instalação termina em `.pkg.tar.zst`. Mantenha-o compactado.
+Na [release oficial do GitHub](https://github.com/RedeGalaxico/galaxico-launcher/releases/latest), baixe o arquivo `.pkg.tar.zst` e `SHA256SUMS` na mesma pasta. Mantenha o pacote compactado. Se usar o artefato de testes do GitHub Actions, extraia somente o ZIP externo.
 
-Na pasta extraída, confira o SHA-256 e instale. O exemplo usa a versão 1.0.2-1. Se o pacote tiver outra versão, ajuste o nome.
+Na pasta dos dois arquivos, confira o SHA-256 e instale. O exemplo usa a versão 1.0.2-1. Se o pacote tiver outra versão, ajuste o nome.
 
 ```sh
 sha256sum -c SHA256SUMS && sudo pacman -U ./galaxico-launcher-1.0.2-1-any.pkg.tar.zst
@@ -44,7 +44,7 @@ O comando de build roda como usuário comum. Ele prepara a receita de `linux/arc
 
 ### Versão portátil para Linux
 
-Baixe `GalaxicoLauncher-Linux.pyz` nos arquivos da release ou extraia o ZIP do artefato **galaxico-launcher-linux** no [GitHub Actions](https://github.com/RedeGalaxico/galaxico-launcher/actions/workflows/linux.yml). Na pasta do download, execute
+Baixe [GalaxicoLauncher-Linux.pyz](https://github.com/RedeGalaxico/galaxico-launcher/releases/latest/download/GalaxicoLauncher-Linux.pyz) nos arquivos da release ou extraia o ZIP do artefato **galaxico-launcher-linux** no [GitHub Actions](https://github.com/RedeGalaxico/galaxico-launcher/actions/workflows/linux.yml). Na pasta do download, execute
 
 ```sh
 python3 GalaxicoLauncher-Linux.pyz
@@ -187,6 +187,8 @@ git diff --cached --stat
 git commit -m "Descreva a mudança e a versão"
 git push origin main
 ```
+
+Para incluir o pacote Arch já testado, coloque o `.pkg.tar.zst` em `dist/` e passe `--arch` com o nome do arquivo nas duas etapas. O publicador compara o executável interno com a build portátil, registra o SHA-256 e inclui `SHA256SUMS`. Se a entrega usar uma versão oficial diferente da versão do mod, passe `--entrega` junto com `--mod` e `--rev`. Na entrega 2.10.11, os argumentos foram `--mod 2.10.10 --rev 1 --entrega 2.10.11 --arch galaxico-launcher-1.0.2-1-any.pkg.tar.zst`.
 
 ### Publicar a entrega aprovada
 

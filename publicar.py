@@ -9,6 +9,8 @@ e baixa o que mudou. Então, para os jogadores receberem uma versão nova do mod
     4. publique:               python publicar.py --notas "o que mudou"
 
 Opções:
+    --entrega X.Y.Z número oficial do pacote ao reutilizar o mod com --mod e --rev
+    --arch ARQUIVO  inclui o pacote verificado de dist/ e SHA256SUMS
     --preparar      sincroniza as fontes para revisão e commit, sem publicar
     --notas TEXTO   texto da release, mostrado no registro do launcher após atualizar
     --rev N         republica a mesma versão do mod com outra revisão (ex.: trocou o Sodium)
@@ -198,9 +200,29 @@ def dados_linux(pacote, linux, url):
                        "sha512": sha512(linux)}, indent=2).encode()
 
 
+def arquivos_arch(pacote, linux):
+    arch = pacote.get("arch")
+    if not arch:
+        return []
+    nome = arch["arquivo"]
+    pasta = ROOT / "dist"
+    dados = (pasta / nome).read_bytes()
+    if hashlib.sha256(dados).hexdigest() != arch["sha256"]:
+        raise SystemExit("O pacote do Arch mudou após a preparação.")
+    # O tar do Windows precisa receber o nome relativo em diretórios Unicode.
+    resultado = subprocess.run(["tar", "-xOf", nome, "usr/bin/galaxico-launcher"],
+                               cwd=pasta, capture_output=True, check=True)
+    if resultado.stdout != linux.read_bytes():
+        raise SystemExit("O executável do pacote Arch difere do launcher Linux desta entrega.")
+    soma = (arch["sha256"] + "  " + nome + "\n").encode()
+    return [(nome, dados, "application/octet-stream"), ("SHA256SUMS", soma, "text/plain")]
+
+
 def publicar_local(pasta, pacote, id_pacote, notas, galaxico, exe, linux):
     pasta = Path(pasta).resolve()
     pasta.mkdir(parents=True, exist_ok=True)
+    for nome, dados, _ in arquivos_arch(pacote, linux):
+        (pasta / nome).write_bytes(dados)
     copias = {}
     for arq in (galaxico[1], exe, linux):
         destino = pasta / nome_asset(arq.name)
@@ -233,14 +255,21 @@ def publicar_github(pacote, tag, id_pacote, notas, galaxico, exe, linux, sha):
 
     base = f"https://github.com/{repo}/releases/download/{tag}/"
     man = montar_manifesto(pacote, id_pacote, notas, galaxico, exe, lambda a: base + nome_asset(a.name))
-    corpo = (notas or "") + "\n\n" + "\n".join(f"- {m['nome']}" for m in man["mods"])
+    arch = arquivos_arch(pacote, linux)
+    corpo = (notas or "") + "\n\n"
+    if arch:
+        nome = arch[0][0]
+        corpo += (f"### Arch Linux\n\nBaixe o [pacote do pacman]({base}{nome}) e "
+                  f"[SHA256SUMS]({base}SHA256SUMS) na mesma pasta. Execute\n\n"
+                  f"~~~sh\nsha256sum -c SHA256SUMS && sudo pacman -U ./{nome}\ngalaxico-launcher\n~~~\n\n")
+    corpo += (f"### Linux portátil\n\nBaixe [{linux.name}]({base}{linux.name}). "
+              f"Use Python 3.9 ou superior e Tk para a janela.\n\n~~~sh\npython3 {linux.name}\n~~~\n\n"
+              "### Mods do pacote\n\n")
+    corpo += "\n".join(f"- {m['nome']}" for m in man["mods"])
     corpo += ("\n\nWindows: baixe e abra o **GalaxicoLauncher.exe**. Ele instala e atualiza tudo sozinho "
               "(Minecraft Launcher oficial, Prism e outros launchers)."
               f"\n\nQuem prefere importar à mão no Modrinth App, ATLauncher ou HMCL: **{MRPACK}** (não se atualiza sozinho).")
 
-    corpo += (f"\n\n**Linux** — baixe {linux.name} e execute "
-              f"`python3 {linux.name}`. Use Python 3.9+ com Tk para a janela. "
-              "O Prism Launcher e o Minecraft Launcher oferecem sincronização direta.")
     metadados_linux = dados_linux(pacote, linux, base + linux.name)
     conferir_destino(repo, tag, sha, token)
     if versionar.REGISTRO.read_text("utf8") != versionar.registro(pacote, tag, galaxico):
@@ -261,7 +290,7 @@ def publicar_github(pacote, tag, id_pacote, notas, galaxico, exe, linux, sha):
                   (linux.name, linux.read_bytes(), "application/octet-stream"),
                   ("linux.json", metadados_linux, "application/json"),
                   (MRPACK, mrpack, "application/x-modrinth-modpack+zip"),
-                  ("manifest.json", manifesto_bytes, "application/json")]
+                  ("manifest.json", manifesto_bytes, "application/json")] + arch
         if (hashlib.sha512(envios[0][1]).hexdigest() != man["mods"][0]["sha512"]
                 or hashlib.sha512(envios[1][1]).hexdigest() != man["launcher"]["sha512"]
                 or hashlib.sha512(envios[2][1]).hexdigest() != json.loads(metadados_linux)["sha512"]
@@ -272,6 +301,8 @@ def publicar_github(pacote, tag, id_pacote, notas, galaxico, exe, linux, sha):
             a = pedir(url, "POST", dados, token, tipo)
             if a["name"] != nome:
                 raise SystemExit(f"O GitHub renomeou {nome} para {a['name']}; o manifesto ficaria errado.")
+            if a.get("digest") and a["digest"] != "sha256:" + hashlib.sha256(dados).hexdigest():
+                raise SystemExit(f"Hash incorreto no GitHub para {nome}.")
             print(f"  enviado {nome} ({len(dados)} bytes)")
         conferir_destino(repo, tag, sha, token)
     except BaseException:
@@ -294,6 +325,8 @@ def publicar_github(pacote, tag, id_pacote, notas, galaxico, exe, linux, sha):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--notas", default="")
+    ap.add_argument("--entrega", help="versão oficial da entrega quando for diferente do mod")
+    ap.add_argument("--arch", help="nome do pacote .pkg.tar.zst em dist")
     ap.add_argument("--rev", type=int, default=0)
     modo = ap.add_mutually_exclusive_group()
     modo.add_argument("--preparar", action="store_true")
@@ -310,8 +343,21 @@ def main():
         raise SystemExit('Defina "repositorio" (dono/nome) em pacote.json.')
 
     galaxico = jar_galaxico(pacote, a.mod)
-    id_pacote = f"{galaxico[0]}+{pacote['minecraft']}" + (f"-r{a.rev}" if a.rev else "")
-    tag = f"v{galaxico[0]}-mc{pacote['minecraft']}" + (f"-r{a.rev}" if a.rev else "")
+    if a.entrega and (not a.mod or a.rev < 1 or not re.fullmatch(r"\d+\.\d+\.\d+", a.entrega)):
+        ap.error("--entrega exige X.Y.Z, --mod e --rev positivo.")
+    entrega = a.entrega or galaxico[0]
+    if a.arch:
+        versao_linux = re.escape(pacote["launcherLinux"])
+        if not re.fullmatch(rf"galaxico-launcher-{versao_linux}-\d+-any\.pkg\.tar\.zst", a.arch):
+            ap.error("--arch deve indicar o nome do pacote em dist da versão Linux escolhida.")
+        arquivo = ROOT / "dist" / a.arch
+        if not arquivo.is_file() or arquivo.is_symlink():
+            ap.error("Pacote do Arch ausente ou link inesperado.")
+        pacote["arch"] = {"arquivo": a.arch, "sha256": hashlib.sha256(arquivo.read_bytes()).hexdigest()}
+        if a.preparar:
+            arquivos_arch(pacote, build.compilar_linux())
+    id_pacote = f"{entrega}+{pacote['minecraft']}" + (f"-r{a.rev}" if a.rev else "")
+    tag = f"v{entrega}-mc{pacote['minecraft']}" + (f"-r{a.rev}" if a.rev else "")
     if a.preparar:
         versionar.preparar(pacote, tag, galaxico, reutilizar=a.mod is not None)
         return

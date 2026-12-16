@@ -66,6 +66,20 @@ class Publicacao(unittest.TestCase):
             versionar.preparar(self.pacote, self.tag, self.mod, False)
         self.assertEqual(set(versionar.arquivos(copia)), {"src/X.java", "resources/fabric.mod.json", "build.py"})
 
+    def test_arch_rejeita_binario_diferente(self):
+        import hashlib
+        (self.raiz / "dist").mkdir()
+        (self.raiz / "dist/arch.pkg.tar.zst").write_bytes(b"pacote")
+        self.pacote["arch"] = dict(arquivo="arch.pkg.tar.zst", sha256=hashlib.sha256(b"pacote").hexdigest())
+        with patch.object(publicar, "ROOT", self.raiz), patch.object(publicar.subprocess, "run") as tar:
+            tar.return_value.stdout = b"antigo"
+            with self.assertRaisesRegex(SystemExit, "difere"):
+                publicar.arquivos_arch(self.pacote, self.linux)
+            tar.return_value.stdout = self.linux.read_bytes()
+            saida = publicar.arquivos_arch(self.pacote, self.linux)
+            self.assertEqual(saida[1][0], "SHA256SUMS")
+            self.assertIn(b"  arch.pkg.tar.zst", saida[1][1])
+
     def test_publicacao_fixa_commit(self):
         ref = {"object": {"sha": self.sha}}
         self.git.side_effect = [self.sha, ""]

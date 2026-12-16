@@ -45,6 +45,8 @@ def registro(pacote, tag, galaxico):
     versao, jar = galaxico
     dados = {"tag": tag, "launcherLinux": pacote["launcherLinux"], "launcher": pacote["launcher"], "minecraft": pacote["minecraft"],
              "mod": versao, "jar_sha256": hashlib.sha256(jar.read_bytes()).hexdigest()}
+    if pacote.get("arch"):
+        dados["arch"] = pacote["arch"]
     return json.dumps(dados, indent=2, ensure_ascii=False) + "\n"
 
 
