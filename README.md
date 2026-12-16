@@ -10,10 +10,10 @@ Use Python 3.9 ou mais recente. A janela usa Tk (`python3-tk` no Ubuntu/Debian o
 
 Baixe o artefato **galaxico-launcher-arch** na [execução mais recente com sucesso do Launcher Linux que inclua o job arch](https://github.com/RedeGalaxico/galaxico-launcher/actions/workflows/linux.yml). Entre no GitHub para baixar o ZIP e extraia-o em uma pasta vazia. O arquivo de instalação termina em `.pkg.tar.zst`. Mantenha-o compactado.
 
-Na pasta extraída, confira o SHA-256 e instale. O exemplo usa a versão 1.0.1-1. Se o pacote tiver outra versão, ajuste o nome.
+Na pasta extraída, confira o SHA-256 e instale. O exemplo usa a versão 1.0.2-1. Se o pacote tiver outra versão, ajuste o nome.
 
 ```sh
-sha256sum -c SHA256SUMS && sudo pacman -U ./galaxico-launcher-1.0.1-1-any.pkg.tar.zst
+sha256sum -c SHA256SUMS && sudo pacman -U ./galaxico-launcher-1.0.2-1-any.pkg.tar.zst
 ```
 
 O pacote instala o programa em `/usr/bin/galaxico-launcher`, o ícone e o atalho **Galáxico Launcher** para todos os usuários. O pacman resolve as dependências Python, Tk e xdg-utils. Escolha e instale à parte um launcher de Minecraft compatível. Para migrar de uma cópia que você instalou pelo botão **Instalar no menu**, retire antes o atalho pessoal com `python3 ~/.local/share/galaxico/GalaxicoLauncher-Linux.pyz --desinstalar`.
@@ -37,14 +37,14 @@ sudo pacman -R galaxico-launcher
 ```sh
 sudo pacman -S --needed base-devel python tk xdg-utils
 python3 build.py --arch
-sudo pacman -U ./dist/galaxico-launcher-1.0.1-1-any.pkg.tar.zst
+sudo pacman -U ./dist/galaxico-launcher-1.0.2-1-any.pkg.tar.zst
 ```
 
 O comando de build roda como usuário comum. Ele prepara a receita de `linux/arch/PKGBUILD.in` com a versão de `launcherLinux` e os hashes dos arquivos locais, depois chama o `makepkg`. Avance `pkgrel` para revisões exclusivas do empacotamento e volte a 1 a cada nova versão do aplicativo. O fluxo do Arch gera um artefato por 90 dias, independente das releases oficiais. O pacote local não tem assinatura GPG. Baixe-o somente do projeto e mantenha as políticas de assinatura do sistema.
 
 ### Versão portátil para Linux
 
-Baixe `GalaxicoLauncher-Linux.pyz` quando ele estiver nos arquivos da release. Na pasta do download, execute
+Baixe `GalaxicoLauncher-Linux.pyz` nos arquivos da release ou extraia o ZIP do artefato **galaxico-launcher-linux** no [GitHub Actions](https://github.com/RedeGalaxico/galaxico-launcher/actions/workflows/linux.yml). Na pasta do download, execute
 
 ```sh
 python3 GalaxicoLauncher-Linux.pyz
@@ -58,6 +58,7 @@ Escolha **Jogar com** e clique em **Jogar**. Para manter o aplicativo no computa
 |---|---|
 | [Prism Launcher](https://prismlauncher.org/wiki/getting-started/data-location/) nativo ou Flatpak | Cria a instância `Galaxico`, configura Minecraft, Fabric e memória e abre com `--launch Galaxico`. Respeita `InstanceDir` e `PRISMLAUNCHER_DATA_DIR`. |
 | [Minecraft Launcher](https://www.minecraft.net/download) nativo ou [Flatpak da comunidade](https://github.com/flathub/com.mojang.Minecraft) | Instala o Fabric e cria o perfil **Galáxico**. Selecione esse perfil no launcher. Os mods ficam em `.minecraft/galaxico/mods` dentro da instalação escolhida. |
+| [TLauncher](#tlauncher-no-linux) | Cria a versão Fabric `Galaxico-26.3` com diretório de mods separado. Selecione essa versão no TLauncher. |
 | [Modrinth App e ATLauncher](https://support.modrinth.com/en/articles/8802250-modpacks-on-modrinth), nativos ou Flatpak | Abre o aplicativo detectado e a pasta de `Galaxico.mrpack`. Importe o arquivo pelo seletor do aplicativo a cada atualização. |
 | Outros launchers compatíveis com Modrinth | Selecione **Outro launcher** e importe o arquivo indicado na janela. |
 
@@ -75,6 +76,21 @@ python3 GalaxicoLauncher-Linux.pyz --desinstalar
 ```
 
 O launcher salva preferências e o pacote de importação em `$XDG_DATA_HOME/galaxico` (por padrão `~/.local/share/galaxico`). A desinstalação preserva instâncias, mundos e mods. A sincronização verifica o SHA-512 de cada download antes da troca. Só remove versões antigas que instalou e que continuam com o hash original. Sem conexão, reutiliza o último manifesto válido da instalação escolhida. As texturas já baixadas pelo Minecraft podem ser reaproveitadas em `launcher/packs`. O servidor oferece as partes ausentes ao entrar.
+
+### TLauncher no Linux
+
+Abra o TLauncher uma vez, confira o diretório do Minecraft nas configurações e feche o TLauncher e o jogo. No Galáxico Launcher 1.0.2 ou mais recente, escolha **TLauncher** em **Jogar com**. Clique em **Sincronizar** ou **Jogar**. Ao abrir o TLauncher, selecione a versão **Galaxico-26.3** para Minecraft 26.3. Se o TLauncher já estava aberto, reinicie-o para recarregar a lista. Quem usa o TLauncher em JAR pode precisar abri-lo manualmente.
+
+O launcher lê `minecraft.gamedir` de `~/.tlauncher/tlauncher-2.0.properties` ou usa `~/.minecraft` por padrão. O perfil Fabric fica em `versions/Galaxico-26.3` dentro dessa pasta. O argumento `-Dfabric.modsFolder` aponta para a subpasta `mods` da versão. Os mods globais e o perfil do launcher oficial ficam intactos.
+
+Para forçar a sincronização se o TLauncher não aparecer na lista, use o primeiro comando. Use o segundo se o caminho for diferente, indicando a pasta que contém `versions`. A opção `--minecraft` vale só para o comando atual. No pacote portátil, troque `galaxico-launcher` por `python3 GalaxicoLauncher-Linux.pyz`.
+
+```sh
+galaxico-launcher --sincronizar --launcher tlauncher
+galaxico-launcher --sincronizar --launcher tlauncher --minecraft "$HOME/Jogos/Minecraft"
+```
+
+Após iniciar o perfil, execute `galaxico-launcher --diagnostico-tlauncher`. Se usou um caminho personalizado, repita `--minecraft` com a mesma pasta. O diagnóstico confere o SHA-512 de cada JAR e procura Galáxico, Fabric API, Iris e Sodium na lista do Fabric no log mais recente. Rode logo depois da tentativa, antes de abrir outro perfil. Se faltar confirmação, confira a versão escolhida, o diretório e o Java 25 no TLauncher. Ao pedir ajuda, envie apenas o resumo do comando, omitindo caminhos pessoais.
 
 ### Gerar e testar a build Linux
 

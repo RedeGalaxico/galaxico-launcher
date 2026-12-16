@@ -86,6 +86,10 @@ def detectar():
                                                  text=True, timeout=5, stderr=subprocess.DEVNULL).split())
         except (OSError, subprocess.SubprocessError):
             pass
+    sinal_tl = (HOME / ".tlauncher/tlauncher-2.0.properties").is_file() or any(
+        (HOME / ".minecraft" / nome).exists() for nome in ("TlauncherProfiles.json", "TLauncherProfiles.json"))
+    if sinal_tl or shutil.which("tlauncher") or shutil.which("TLauncher"):
+        alvos["tlauncher"] = alvo_tlauncher()
     prism = Path(os.environ.get("PRISMLAUNCHER_DATA_DIR") or DADOS / "PrismLauncher")
     for chave, nome, cmds, app, nativo, rel in (
         ("prism", "Prism Launcher", ["prismlauncher"], "org.prismlauncher.PrismLauncher",
@@ -98,7 +102,8 @@ def detectar():
          DADOS / "ATLauncher", "data/ATLauncher"),
     ):
         cmd = next(([c] for c in cmds if shutil.which(c)), [])
-        if cmd or nativo.is_dir():
+        so_tlauncher = chave == "oficial" and "tlauncher" in alvos and not (nativo / "launcher_profiles.json").exists()
+        if cmd or nativo.is_dir() and not so_tlauncher:
             alvos[chave] = Alvo(chave, nome, nativo, cmd)
         if app in flats or (apps / app / rel).is_dir():
             k = chave + "-flatpak"
@@ -222,6 +227,99 @@ def configurar_prism(alvo, man, local, log):
     return jogo
 
 
+def pasta_tlauncher():
+    """Lê só o caminho da instalação. O TLauncher mantém as contas separadas."""
+    props = HOME / ".tlauncher/tlauncher-2.0.properties"
+    if not props.is_file():
+        return HOME / ".minecraft"
+    dados = props.read_bytes()
+    try:
+        texto = dados.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        texto = dados.decode("latin1")
+    # java.util.Properties permite escapes Unicode e espaços protegidos.
+    linhas = re.findall(r"(?m)^[ \t]*minecraft\.gamedir[ \t]*(?:[=:]|[ \t])[ \t]*(.*)$", texto)
+    if not linhas or not linhas[-1].strip():
+        return HOME / ".minecraft"
+    valor = re.sub(r"\\u([0-9A-Fa-f]{4})|\\(.)",
+                   lambda m: chr(int(m[1], 16)) if m[1] else m[2], linhas[-1].strip())
+    return Path(valor).expanduser()
+
+
+def alvo_tlauncher(pasta=None):
+    comando = next(([c] for c in ("tlauncher", "TLauncher") if shutil.which(c)), [])
+    return Alvo("tlauncher", "TLauncher", pasta if pasta is not None else pasta_tlauncher(), comando)
+
+
+def configurar_tlauncher(alvo, man, local, log):
+    mc, loader = man["minecraft"], man["fabricLoader"]
+    raiz = alvo.pasta
+    if not raiz.is_absolute() or not raiz.is_dir():
+        raise ValueError("Confira a pasta do TLauncher ou informe --launcher tlauncher --minecraft PASTA.")
+    nome = "Galaxico-" + mc
+    versoes = raiz / "versions"
+    jogo = versoes / nome
+    arquivo = jogo / (nome + ".json")
+    controle = jogo / "launcher/galaxico-mods.json"
+    if versoes.is_symlink() or jogo.is_symlink() or arquivo.is_symlink():
+        raise ValueError("Confira os links na pasta de versões do TLauncher.")
+    if arquivo.exists() and not controle.is_file():
+        raise ValueError(f"Versão pessoal já existente em {arquivo}. Preserve-a antes de sincronizar.")
+    # Usa a receita original do Fabric, mesmo se o TLauncher reescrever o perfil após uma partida.
+    identificador = f"fabric-loader-{loader}-{mc}"
+    cache = BASE / "fabric" / (identificador + ".json")
+    perfil = ler(cache)
+    if perfil is None:
+        log(f"Preparando Fabric {loader} para o TLauncher")
+        with abrir_url(f"https://meta.fabricmc.net/v2/versions/loader/{mc}/{loader}/profile/json") as f:
+            perfil = json.load(f)
+    if (perfil.get("id") != identificador or perfil.get("inheritsFrom") != mc
+            or perfil.get("mainClass") != "net.fabricmc.loader.impl.launch.knot.KnotClient"
+            or not any(lib.get("name") == "net.fabricmc:fabric-loader:" + loader
+                       for lib in perfil.get("libraries", []))):
+        raise ValueError("O perfil do Fabric não corresponde à versão solicitada.")
+    if not cache.exists():
+        gravar(cache, perfil)
+    perfil["id"] = nome
+    args = perfil.setdefault("arguments", {})
+    args.setdefault("game", [])
+    # O TLauncher pode iniciar o cliente na pasta global em vez da pasta do perfil.
+    jvm = [a for a in args.get("jvm", []) if not isinstance(a, str)
+           or not a.startswith(("-Dfabric.modsFolder=", "-Dfabric.addMods="))]
+    args["jvm"] = jvm + ["-Dfabric.modsFolder=" + str(jogo / "mods")]
+    log(f"Instalando em {jogo / 'mods'}")
+    sincronizar_mods(jogo, man["mods"], local, log)
+    gravar(arquivo, perfil)
+    return jogo
+
+
+def diagnostico_tlauncher(alvo):
+    """Confere arquivos e marcações do Fabric sem expor o conteúdo dos logs."""
+    man = ler(BASE / "manifesto-tlauncher.json")
+    if not man:
+        raise ValueError("Sincronize o TLauncher antes de conferir a instalação.")
+    nome = "Galaxico-" + man["minecraft"]
+    jogo = alvo.pasta / "versions" / nome
+    perfil = ler(jogo / (nome + ".json"), {})
+    jvm = perfil.get("arguments", {}).get("jvm", [])
+    print(f"Perfil {nome} em {jogo}")
+    if "-Dfabric.modsFolder=" + str(jogo / "mods") not in jvm:
+        print("Perfil ausente ou modificado. Feche o TLauncher e sincronize novamente.")
+    logs = [p / "logs/latest.log" for p in (jogo, alvo.pasta) if (p / "logs/latest.log").is_file()]
+    texto = ""
+    if logs:
+        ultimo = max(logs, key=lambda p: p.stat().st_mtime)
+        with ultimo.open(encoding="utf8", errors="replace") as f:
+            texto = f.read(1024 * 1024)
+        print(f"Último log consultado: {ultimo}")
+    for item in man["mods"]:
+        p = jogo / "mods" / nome_jar(item["arquivo"])
+        estado = "confere" if p.is_file() and hash_arquivo(p) == item["sha512"] else "ausente ou diferente"
+        achou = re.search(r"(?m)^\s*-\s+" + re.escape(item["id"]) + r"\s+\S+", texto)
+        print(f"{item['nome']} — arquivo {estado}, " +
+              ("listado pelo Fabric no log" if achou else "sem confirmação no log"))
+
+
 def configurar_oficial(alvo, man, local, log):
     mc, loader = man["minecraft"], man["fabricLoader"]
     versao = f"fabric-loader-{loader}-{mc}"
@@ -322,6 +420,9 @@ def sincronizar(config, alvo, manifesto, jogar, log=print):
         if jogar and shutil.which("xdg-open"):
             subprocess.Popen(["xdg-open", str(destino.parent)])
         dica = f"Importe o arquivo {destino} no launcher escolhido."
+    elif alvo.id == "tlauncher":
+        destino = configurar_tlauncher(alvo, man, local, log)
+        dica = f"Selecione {destino.name} no TLauncher. Se necessário, feche e reabra o TLauncher."
     elif alvo.id.startswith("prism"):
         destino = configurar_prism(alvo, man, local, log)
         if cmd:
@@ -347,6 +448,8 @@ def main():
     modo = ap.add_mutually_exclusive_group()
     for acao in ("listar", "sincronizar", "jogar", "instalar", "desinstalar"):
         modo.add_argument("--" + acao, action="store_true")
+    modo.add_argument("--diagnostico-tlauncher", action="store_true", help="confere os JARs e o último log do Fabric")
+    ap.add_argument("--minecraft", type=Path, help="pasta de jogo do TLauncher que contém versions/")
     ap.add_argument("--launcher", help="identificador mostrado por --listar")
     ap.add_argument("--manifesto", type=Path, help="manifesto de teste em disco")
     a = ap.parse_args()
@@ -360,7 +463,16 @@ def main():
             p.unlink(missing_ok=True)
         print("Atalho e launcher removidos. Suas instalações foram preservadas.")
         return
+    if a.diagnostico_tlauncher:
+        a.launcher = "tlauncher"
+    if a.minecraft and a.launcher != "tlauncher":
+        ap.error("Use --minecraft com --launcher tlauncher.")
     alvos = detectar()
+    if a.launcher == "tlauncher":
+        alvos["tlauncher"] = alvo_tlauncher(a.minecraft.expanduser().absolute() if a.minecraft else None)
+    if a.diagnostico_tlauncher:
+        diagnostico_tlauncher(alvos["tlauncher"])
+        return
     if a.listar:
         for k, alvo in alvos.items():
             print(k, "·", alvo.nome)

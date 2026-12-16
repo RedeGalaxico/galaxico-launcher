@@ -35,6 +35,13 @@ jobs:
           sha256sum dist/GalaxicoLauncher-Linux.pyz
           xvfb-run -a /usr/bin/python3 -m unittest -v test_linux test_publicar
 
+      - name: Disponibilizar versão portátil para Linux
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: galaxico-launcher-linux
+          path: dist/GalaxicoLauncher-Linux.pyz
+          if-no-files-found: error
+
   arch:
     runs-on: ubuntu-24.04
     timeout-minutes: 12

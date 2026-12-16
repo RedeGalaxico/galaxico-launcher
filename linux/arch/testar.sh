@@ -17,7 +17,9 @@ pacman -Qkk galaxico-launcher
 desktop-file-validate /usr/share/applications/br.com.redegalaxico.Launcher.desktop
 cmp dist/GalaxicoLauncher-Linux.pyz /usr/bin/galaxico-launcher
 sudo -Hu jogador galaxico-launcher --versao
-sudo -Hu jogador galaxico-launcher --listar
+sudo -Hu jogador mkdir -p /home/jogador/.tlauncher /home/jogador/.minecraft
+sudo -Hu jogador touch /home/jogador/.tlauncher/tlauncher-2.0.properties
+sudo -Hu jogador galaxico-launcher --listar | grep -F 'tlauncher · TLauncher'
 if sudo -Hu jogador galaxico-launcher --instalar; then exit 1; fi
 if sudo -Hu jogador galaxico-launcher --desinstalar; then exit 1; fi
 Xvfb :97 -screen 0 1024x768x24 &

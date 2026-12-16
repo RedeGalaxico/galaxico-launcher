@@ -72,6 +72,61 @@ class Linux(unittest.TestCase):
         self.item["arquivo"] = "../escape.jar"
         self.assertIn("inválido", self.rodar(*args, falha=True))
 
+    def preparar_fabric(self):
+        nome = "fabric-loader-0.19.5-26.3"
+        fabric = {"id": nome, "inheritsFrom": "26.3",
+                  "mainClass": "net.fabricmc.loader.impl.launch.knot.KnotClient",
+                  "libraries": [{"name": "net.fabricmc:fabric-loader:0.19.5"}],
+                  "arguments": {"jvm": ["-XX:+UnlockDiagnosticVMOptions"], "game": []}}
+        gx.gravar(self.dados / "galaxico/fabric" / (nome + ".json"), fabric)
+        for mod in ("fabric-api", "iris", "sodium"):
+            self.man["mods"].append(dict(self.item, id=mod, nome=mod, arquivo=mod + ".jar"))
+
+    def test_tlauncher_diretorio_personalizado(self):
+        self.preparar_fabric()
+        raiz = self.home / "Meus jogos" / "Galáxia"
+        (raiz / "mods").mkdir(parents=True)
+        pessoal = raiz / "mods/pessoal.jar"
+        pessoal.write_bytes(b"pessoal")
+        props = self.home / ".tlauncher/tlauncher-2.0.properties"
+        dados = ("minecraft.gamedir=" + raiz.as_posix().replace("á", "\\u00e1").replace(" ", "\\ ") + "\n").encode()
+        gx.gravar(props, dados)
+        self.assertIn("tlauncher · TLauncher", self.rodar("--listar"))
+        for _ in range(2):
+            self.assertIn("Galaxico-26.3", self.rodar("--sincronizar", "--launcher", "tlauncher"))
+        jogo = raiz / "versions/Galaxico-26.3"
+        perfil = gx.ler(jogo / "Galaxico-26.3.json")
+        self.assertEqual(perfil["id"], jogo.name)
+        self.assertEqual(perfil["inheritsFrom"], "26.3")
+        self.assertEqual(perfil["arguments"]["jvm"], ["-XX:+UnlockDiagnosticVMOptions",
+                         "-Dfabric.modsFolder=" + str(jogo / "mods")])
+        self.assertEqual({p.name for p in (jogo / "mods").iterdir()}, {m["arquivo"] for m in self.man["mods"]})
+        self.assertEqual(props.read_bytes(), dados)
+        self.assertEqual(list((raiz / "mods").iterdir()), [pessoal])
+        self.assertFalse((raiz / "launcher_profiles.json").exists())
+        self.assertFalse((self.home / ".minecraft").exists())
+        gx.gravar(self.dados / "galaxico/manifesto-tlauncher.json", self.man)
+        gx.gravar(raiz / "logs/latest.log", b"private\n\t- galaxico 1\n\t- fabric-api 1\n")
+        saida = self.rodar("--diagnostico-tlauncher")
+        self.assertEqual(saida.count("listado pelo Fabric"), 2)
+        self.assertEqual(saida.count("sem confirmação"), 2)
+        self.assertNotIn("private", saida)
+
+    def test_tlauncher_padrao_e_manual(self):
+        self.preparar_fabric()
+        raiz = self.home / ".minecraft"
+        gx.gravar(raiz / "TlauncherProfiles.json", {})
+        self.assertIn("tlauncher · TLauncher", self.rodar("--listar"))
+        args = ("--sincronizar", "--launcher", "tlauncher")
+        self.rodar(*args)
+        self.assertTrue((raiz / "versions/Galaxico-26.3/mods/galaxico-1.jar").exists())
+        outra = self.home / "Instância manual"
+        outra.mkdir()
+        arq = outra / "versions/Galaxico-26.3/Galaxico-26.3.json"
+        gx.gravar(arq, {"pessoal": True})
+        self.assertIn("Versão pessoal", self.rodar(*args, "--minecraft", str(outra), falha=True))
+        self.assertEqual(gx.ler(arq), {"pessoal": True})
+
     def test_oficial_flatpak(self):
         raiz = self.home / ".var/app/com.mojang.Minecraft/.minecraft"
         versao = "fabric-loader-0.19.5-26.3"

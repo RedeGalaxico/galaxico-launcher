@@ -48,7 +48,10 @@ def janela(tk, config, alvos, escolha, manifesto):
         return alvos[ids[seletor.current()]]
 
     def selecionar(evento=None):
-        if alvo().importar:
+        if alvo().id == "tlauncher":
+            mensagem.set(f"Feche o TLauncher antes de sincronizar. Pasta do jogo: {alvo().pasta}")
+            jogar.config(text="Jogar" if alvo().comando else "Sincronizar")
+        elif alvo().importar:
             mensagem.set("Baixe o pacote e importe o .mrpack a cada atualização.")
             jogar.config(text="Baixar pacote")
         else:
