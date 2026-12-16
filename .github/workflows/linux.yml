@@ -52,7 +52,12 @@ jobs:
       - name: Gerar, instalar, abrir e remover no Arch Linux
         run: |
           mkdir -p dist
-          docker run --rm -v "$PWD:/repo:ro" -v "$PWD/dist:/out" archlinux:base-devel bash /repo/linux/arch/testar.sh
+          imagem=ghcr.io/archlinux/archlinux:base-devel
+          if ! docker pull "$imagem"; then
+            imagem=quay.io/archlinux/archlinux:base-devel
+            docker pull "$imagem"
+          fi
+          docker run --rm -v "$PWD:/repo:ro" -v "$PWD/dist:/out" "$imagem" bash /repo/linux/arch/testar.sh
       - name: Disponibilizar pacote verificado
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
