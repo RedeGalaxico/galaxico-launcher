@@ -175,7 +175,8 @@ public final class Gxi {
         try { return Identifier.parse(r); } catch (RuntimeException e) { return null; }
     }
 
-    Gxi(JsonObject j, String origem) {
+    Gxi(JsonObject j, String origem) { this(j,origem,null); }
+    Gxi(JsonObject j, String origem, java.nio.file.Path cache) {
         this.origem = origem;
         if (!"gxi/1".equals(s(j, "format"))) throw new IllegalArgumentException("format diferente de gxi/1");
         modelo = s(j, "id") == null ? origem : s(j, "id");
@@ -219,6 +220,7 @@ public final class Gxi {
             }
         }
         float[] min = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE}, max = {-Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+        boolean pronto=CacheGxi.ler(cache,min,max,quads,quadsLuz,quadsTransl);
         boolean luz = false, transl = false;
         for (int i = 0; i < n; i++) {
             var o = objs[i];
@@ -230,6 +232,7 @@ public final class Gxi {
             for (int a = 0; a < 3; a++) { pivo[i * 3 + a] = pv[a]; repouso[i * 3 + a] = rt[a] * RAD; }
             ossoVisivel[i] = b(o, "visible", true);
             ancoraOsso[i] = parteDoCorpo(s(o, "attach"));
+            if(!pronto){
             boolean ossoLuz = b(o, "emissive", false);
             var fosco = new ArrayList<float[]>();
             var aceso = new ArrayList<float[]>();
@@ -243,9 +246,11 @@ public final class Gxi {
             quads[i] = juntar(fosco);
             quadsLuz[i] = juntar(aceso);
             quadsTransl[i] = juntar(vidro);
+            }
             luz |= quadsLuz[i].length > 0;
             transl |= quadsTransl[i].length > 0;
         }
+        if(!pronto)CacheGxi.gravar(cache,min,max,quads,quadsLuz,quadsTransl);
         temLuz = luz;
         temTransl = transl;
         // ossos virtuais (sem cubos): 1ª pessoa própria e braços/tronco animados em 3ª pessoa

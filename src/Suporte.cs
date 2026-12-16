@@ -132,7 +132,7 @@ namespace Galaxico.Launcher
             throw new Exception("Falha ao baixar " + Path.GetFileName(destino) + ": " + ultimo.Message, ultimo);
         }
 
-        static void BaixarUmaVez(string url, string destino, string sha512, Action<long> progresso)
+        internal static void BaixarUmaVez(string url, string destino, string sha512, Action<long> progresso)
         {
             string parte = destino + ".part";
             string obtido;

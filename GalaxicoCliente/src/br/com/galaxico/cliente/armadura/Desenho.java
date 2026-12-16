@@ -104,10 +104,11 @@ public final class Desenho {
                               int claridade, int camada, boolean encantada) {
         var tipo = encantada ? RenderTypes.armorCutoutNoCullGlint(modelo.textura) : RenderTypes.entityCutout(modelo.textura);
         boolean luz = modelo.temLuz(peca);
-        fila.submitCustomGeometry(pilha, tipo, (pose, saida) -> {
+        net.minecraft.client.renderer.SubmitNodeCollector.CustomGeometryRenderer original = (pose, saida) -> {
             modelo.desenhar(pose, saida, ossos, false, claridade, camada);
             if (luz) modelo.desenhar(pose, saida, ossos, true, claridade, camada);
-        });
+        };
+        fila.submitCustomGeometry(pilha,tipo,encantada?original:new br.com.galaxico.cliente.jetpack.Instancias(modelo,ossos,modelo.foscos,luz?modelo.acesos:null,null,claridade,camada,original));
         // Segunda passada só com as luzes: é a que os shaders reconhecem como emissiva.
         if (luz) fila.order(1).submitCustomGeometry(pilha, RenderTypes.eyes(modelo.textura),
             (pose, saida) -> modelo.desenhar(pose, saida, ossos, true, claridade, camada));

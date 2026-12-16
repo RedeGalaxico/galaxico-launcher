@@ -127,6 +127,9 @@ public final class AgulhaCliente {
     public static boolean pilotando(int id){return find(id)!=null||VagaLumeCliente.pilotando(id);}
     public static boolean local(){var p=Minecraft.getInstance().player;return p!=null&&p.isPassenger()&&pilotando(p.getId());}
     static void render(LevelRenderContext ctx){
+        LuzesNaves.Malha.novoQuadro();
+        FrotaGpu.quadro();
+
         if(!live())return;
         long now=System.nanoTime();
         cursor=Math.max(cursor,(now-epoch)/50000000.0-2.15);
@@ -148,6 +151,8 @@ public final class AgulhaCliente {
     }
     static final class Model {
         final int id;final Identifier texture,gray;
+        // Índices em ordem de desenho. A malha é imutável depois da montagem.
+        final int[][] ativos=new int[3][];
         final float[][][] skin=new float[3][N+2][];
         final LuzesNaves.Malha malha;
         final JatoModelo.Fogo flame=new JatoModelo.Fogo();
@@ -160,6 +165,12 @@ public final class AgulhaCliente {
                 }
             }
             Instrumentos.ajustar(id,skin);
+            for(int side=0;side<skin.length;side++){
+                int[] indices=new int[skin[side].length];
+                int usados=0;
+                for(int b=0;b<indices.length;b++)if(skin[side][b].length!=0)indices[usados++]=b;
+                ativos[side]=java.util.Arrays.copyOf(indices,usados);
+            }
             malha=new LuzesNaves.Malha(id,skin,Hull::slot,false);
             int[][] palette={{0xfffadb,0xffc479,0x28edff,0x0873ab},{0xf6ffff,0x8effed,0x12cdde,0x025eae},{0xfff7bf,0xffb323,0xff5515,0xc0200a},{0xfff2ff,0xe798ff,0x9f43ff,0x4410ac},{0xf8fdff,0xadfaff,0x278aff,0x213be1}};
             flame.cores=new int[4][3];
@@ -268,7 +279,9 @@ public final class AgulhaCliente {
             var root=new Matrix4f().translation(x,y+1.95f,z).rotate(q).scale(1.95f/16).translate(0,-16,0);
             int base=Math.min(59,(int)(gear*60));float fraction=gear*60-base;
             Matrix4f[] bones=new Matrix4f[N+2];
-            for(int b=0;b<N;b++)bones[b]=root.mul(GEAR[base][b].lerp(GEAR[base+1][b],fraction,new Matrix4f()),new Matrix4f());
+            // Só o destino final de cada osso é retido pela fila.
+            var interpolada=new Matrix4f();
+            for(int b=0;b<N;b++)bones[b]=root.mul(GEAR[base][b].lerp(GEAR[base+1][b],fraction,interpolada),new Matrix4f());
             if(gear==0){
                 // Terrain.ground reserva 0,015 bloco. A sola fica 0,002 acima do piso.
                 // Medir no referencial desenhado, inclusive ao interpolar o passageiro.
@@ -302,11 +315,18 @@ public final class AgulhaCliente {
                 int bit=1<<parts[i];sources|=bit;
                 for(int rgb:paint[i])if(rgb!=-1)dyed|=bit;
             }
+            // Só o casco estacionado. Preserva piloto, propulsores e emissores fora do campo.
+            var frustum=ctx.levelState().cameraRenderState.cullFrustum;
+            boolean oculto=!own&&latest.pilot<0&&latest.phase==0&&dist>16*16&&frustum!=null
+                && !frustum.isVisible(new net.minecraft.world.phys.AABB(cur.x-16,cur.y-16,cur.z-16,cur.x+16,cur.y+16,cur.z+16));
+            if(!oculto&&!own&&latest.pilot<0&&latest.phase==0)
+                oculto=Parede.cobre(cam,cur.x,cur.y,cur.z);
             luzes.iniciar(bones,cam,paint,dist,now);
             for(Model model:models){
                 int bit=1<<model.id;
                 if((sources&bit)==0)continue;
                 luzes.incluir(model.malha,parts);
+                if(oculto)continue;
                 var ambiente=model.malha.amostrar(bones,cam,parts,dist>64*64);
                 submit(ctx,bones,model,false,ambiente);
                 if((dyed&bit)!=0)submit(ctx,bones,model,true,ambiente);
@@ -374,15 +394,23 @@ public final class AgulhaCliente {
         void submit(LevelRenderContext ctx,Matrix4f[] bones,Model model,boolean painted,LuzesNaves.Quadro ambiente){
             var queue=ctx.submitNodeCollector();var stack=ctx.poseStack();
             var texture=painted?model.gray:model.texture;
-            queue.submitCustomGeometry(stack,RenderTypes.entityCutout(texture),(pose,out)->geometry(pose.pose(),out,bones,0,model,painted,ambiente));
+            var opaco=RenderTypes.entityCutout(texture);
+            if(latest.phase==0&&latest.pilot<0){
+                queue.submitCustomGeometry(stack,opaco,new FrotaGpu(this,model,painted,model.ativos[0],parts,paint,bones,ambiente,false,
+                    (pose,out,ini,fim)->geometry(pose,out,bones,0,model,painted,ambiente,ini,fim)));
+            }else queue.submitCustomGeometry(stack,opaco,(pose,out)->geometry(pose.pose(),out,bones,0,model,painted,ambiente));
             queue.order(1).submitCustomGeometry(stack,RenderTypes.eyes(texture),(pose,out)->geometry(pose.pose(),out,bones,1,model,painted,ambiente));
             queue.order(2).submitCustomGeometry(stack,RenderTypes.entityTranslucent(texture),(pose,out)->geometry(pose.pose(),out,bones,2,model,painted,ambiente));
         }
         void geometry(Matrix4f pose,VertexConsumer out,Matrix4f[] bones,int side,Model model,boolean painted,LuzesNaves.Quadro ambiente){
+            geometry(pose,out,bones,side,model,painted,ambiente,0,model.ativos[side].length);
+        }
+        void geometry(Matrix4f pose,VertexConsumer out,Matrix4f[] bones,int side,Model model,boolean painted,LuzesNaves.Quadro ambiente,int ini,int fim){
             var m=new Matrix4f();
-            for(int b=0;b<N+2;b++){
+            for(int kOsso=ini;kOsso<fim;kOsso++){
+                int b=model.ativos[side][kOsso];
                 int slot=slot(b);if(parts[slot]!=model.id)continue;
-                var data=model.skin[side][b];if(data.length==0)continue;
+                var data=model.skin[side][b];
                 pose.mul(bones[b],m);
                 for(int j=0;j<data.length;j+=24){
                     int ch=(int)data[j+3];
@@ -391,11 +419,12 @@ public final class AgulhaCliente {
                     float nx=data[j],ny=data[j+1],nz=data[j+2];
                     float ax=m.m00()*nx+m.m10()*ny+m.m20()*nz,ay=m.m01()*nx+m.m11()*ny+m.m21()*nz,az=m.m02()*nx+m.m12()*ny+m.m22()*nz;
                     float len=1f/(float)Math.sqrt(ax*ax+ay*ay+az*az+1e-12f);
+                    ax*=len;ay*=len;az*=len;
                     int color=(side==2?0xbd000000:0xff000000)|(rgb&0xffffff);
                     int luz=ambiente.face(side,b,j/24);
                     for(int v=j+4;v<j+24;v+=5){
                         float px=data[v],py=data[v+1],pz=data[v+2];
-                        out.addVertex(m.m00()*px+m.m10()*py+m.m20()*pz+m.m30(),m.m01()*px+m.m11()*py+m.m21()*pz+m.m31(),m.m02()*px+m.m12()*py+m.m22()*pz+m.m32(),color,data[v+3],data[v+4],OverlayTexture.NO_OVERLAY,luz,ax*len,ay*len,az*len);
+                        out.addVertex(m.m00()*px+m.m10()*py+m.m20()*pz+m.m30(),m.m01()*px+m.m11()*py+m.m21()*pz+m.m31(),m.m02()*px+m.m12()*py+m.m22()*pz+m.m32(),color,data[v+3],data[v+4],OverlayTexture.NO_OVERLAY,luz,ax,ay,az);
                     }
                 }
             }

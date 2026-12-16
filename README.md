@@ -28,13 +28,13 @@ Não precisa instalar nada: o `.exe` usa o .NET Framework 4, que já vem no Wind
 
 ## Launchers
 
-Os jars do pacote ficam numa pasta só: `%APPDATA%\.galaxico\mods`. A memória vem do `-Xmx` de `javaArgs` em `pacote.json` (hoje **9G**). O launcher troca só o `-Xmx` e mantém os outros argumentos do jogador.
+Os jars do pacote ficam numa pasta só: `%APPDATA%\.galaxico\mods`. A memória vem do `-Xmx` de `javaArgs` em `pacote.json` (hoje **6G**). O launcher troca só o `-Xmx` e mantém os outros argumentos do jogador.
 
 | Launcher | Como o Galáxico entra | Atualiza sozinho? |
 |---|---|---|
 | Minecraft Launcher oficial | Instalação "Galáxico" (`gameDir` = `.galaxico`) com a versão `fabric-loader-0.19.5-26.3` | Sim |
 | Prism Launcher, Fjord, PollyMC, PolyMC | Instância `Galaxico` (`instance.cfg` + `mmc-pack.json`, `MaxMemAlloc=9216`), mods copiados para `minecraft\mods`. Abre com `--launch Galaxico` | Sim, sempre que o Galáxico Launcher roda |
-| TLauncher, Legacy Launcher, SKlauncher, HMCL | Versão `Galaxico-26.3` em `.minecraft\versions` (cópia do perfil do Fabric com `-Dfabric.addMods=<.galaxico\mods>` e `-Xmx9G`). Legacy/TLauncher: também grava em `minecraft.gamedir` e marca `login.version` | Sim (os mods são lidos da pasta do Galáxico) |
+| TLauncher, Legacy Launcher, SKlauncher, HMCL | Versão `Galaxico-26.3` em `.minecraft\versions` (cópia do perfil do Fabric com `-Dfabric.addMods=<.galaxico\mods>` e `-Xmx6G`). Legacy/TLauncher: também grava em `minecraft.gamedir` e marca `login.version` | Sim (os mods são lidos da pasta do Galáxico) |
 | CurseForge | Perfil "Galáxico" em `%USERPROFILE%\curseforge\minecraft\Instances\Galáxico` (`minecraftinstance.json` no formato do app, `allocatedMemory=9216`), mods copiados para `mods`. O app pode precisar ser reaberto para mostrar o perfil | Sim, sempre que o Galáxico Launcher roda |
 | Modrinth App | Importa o `Galaxico.mrpack` (o app guarda as instâncias num banco SQLite, então não dá para criar por fora) | Não: importar de novo a cada versão |
 | ATLauncher, GDLauncher | Detectados; o launcher abre e mostra o `Galaxico.mrpack` para importar | Não |
@@ -49,7 +49,7 @@ Detalhes que vieram da pesquisa (dez/2026):
   - No Fabric de 26.x, o Prism ainda pede o componente `net.fabricmc.intermediary`, que é um stub vazio.
   - Prism, Fjord e PolyMC exigem uma conta Microsoft com o jogo. PollyMC e UltimMC aceitam conta offline.
 - **Versão própria:** o `fabric.addMods` aceita pastas, separadas por `;`. O HMCL isola versões com mod (pasta de jogo `versions\<id>\`), o que não atrapalha, porque os mods vêm do `addMods`.
-- **Memória nos launchers offline:** o TLauncher e parecidos têm um controle de memória global, e o deles pode prevalecer sobre o `-Xmx9G` da versão. A dica na janela pede para ajustar.
+- **Memória nos launchers offline:** o TLauncher e parecidos têm um controle de memória global, e o deles pode prevalecer sobre o `-Xmx6G` da versão. A dica na janela pede para ajustar.
 - **TLauncher:** há denúncias de spyware ou PUP (Malwarebytes, a remoção do AUR). Para jogo offline, recomende o Legacy Launcher, o SKlauncher ou o HMCL.
 - **Prism 12:** pede confirmação ao importar `.mrpack` com arquivos fora do `cdn.modrinth.com`, como o nosso jar no GitHub. A instância criada pelo Galáxico Launcher evita esse aviso.
 
@@ -114,3 +114,9 @@ O token do GitHub vem de `GITHUB_TOKEN`/`GH_TOKEN` ou do `gh auth login`. Ele pr
 - O `.exe` não é assinado, então o Windows SmartScreen mostra um aviso na primeira vez: **Mais informações → Executar assim mesmo**.
 
 Link fixo para os jogadores: https://github.com/RedeGalaxico/galaxico-launcher/releases/latest/download/GalaxicoLauncher.exe
+
+## Pré-carga do cliente 2.10.10
+
+O launcher 1.4.0 verifica cada ZIP por tamanho e SHA-512 em %APPDATA%\.galaxico\launcher\packs. Quando falta uma parte, procura no cache do Minecraft e do CurseForge antes de baixar do domínio oficial. Se a pré-carga falhar, o servidor ainda oferece a pilha na entrada. O mod usa a ordem e os SHA-1 dos oito ZIPs para confirmar a carga. A importação manual do mrpack não realiza a etapa do executável.
+
+Quando mudar a pilha, sincronize as partes de src/Recursos.cs e de Pilha.java com o manifesto validado e avance também a versão do launcher. Uma divergência de assinatura mantém a entrega pelo servidor. Os 6 GiB são o máximo do heap Java, e o uso total do processo pode ultrapassar esse valor.

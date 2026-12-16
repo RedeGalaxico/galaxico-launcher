@@ -106,12 +106,14 @@ public final class Itens3D {
         POR_MODELO.clear();
         TODOS.clear();
         limpar();
-        erros = 0;
+        erros = 0; CacheGxi.acertos=0;
         var achados = rm.listResources("itens3d", id -> id.getNamespace().equals("galaxico") && id.getPath().endsWith(".gxi.json"));
         int ordem = 0;
         for (var e : achados.entrySet()) {
-            try (Reader leitor = e.getValue().openAsReader()) {
-                var g = new Gxi(JsonParser.parseReader(leitor).getAsJsonObject(), e.getKey().toString());
+            try (var fluxo = e.getValue().open()) {
+                byte[] fonte=fluxo.readAllBytes();
+                var leitor=new java.io.InputStreamReader(new java.io.ByteArrayInputStream(fonte),java.nio.charset.StandardCharsets.UTF_8);
+                var g = new Gxi(JsonParser.parseReader(leitor).getAsJsonObject(), e.getKey().toString(),CacheGxi.chave(fonte));
                 g=modeloCompativel(rm,e.getKey(),g);
                 TODOS.add(g);
                 for (var r : g.regras) POR_MODELO.computeIfAbsent(r.itemModel(), k -> new ArrayList<>())
@@ -123,6 +125,7 @@ public final class Itens3D {
         }
         // regras com mais condições primeiro; empate pelo id
         for (var l : POR_MODELO.values()) l.sort((a, b) -> a.especificidade != b.especificidade ? b.especificidade - a.especificidade : a.g.id.compareTo(b.g.id));
+        System.out.println("[GX_CACHE] Malhas lidas do cache "+CacheGxi.acertos);
         System.out.println("[Galáxico] itens 3D: " + TODOS.size() + " .gxi, " + POR_MODELO.size() + " item_model" + (erros > 0 ? ", " + erros + " com erro" : ""));
     }
 

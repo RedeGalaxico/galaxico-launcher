@@ -86,10 +86,11 @@ public final class Desenhista implements SpecialModelRenderer<Quadro> {
     static void desenhar(Quadro q, Matrix4f[] ossos, PoseStack pilha, SubmitNodeCollector fila, int luz, int camada, boolean encanto) {
         var g = q.g;
         var tipo = encanto ? RenderTypes.armorCutoutNoCullGlint(g.textura) : RenderTypes.entityCutout(g.textura);
-        fila.submitCustomGeometry(pilha, tipo, (pose, saida) -> {
+        net.minecraft.client.renderer.SubmitNodeCollector.CustomGeometryRenderer original = (pose, saida) -> {
             for (int i = 0; i < ossos.length; i++) emitir(saida, pose.pose(), ossos[i], g.quads[i], luz, camada, "agua_lab".equals(g.ossoNome[i])?0xff429aff:-1);
             if (g.temLuz) for (int i = 0; i < ossos.length; i++) emitir(saida, pose.pose(), ossos[i], g.quadsLuz[i], LightCoordsUtil.FULL_BRIGHT, camada, -1);
-        });
+        };
+        fila.submitCustomGeometry(pilha,tipo,encanto?original:new br.com.galaxico.cliente.jetpack.Instancias(g,ossos,g.quads,g.temLuz?g.quadsLuz:null,g.ossoNome,luz,camada,original));
         // segunda passada só com as luzes: é a que os shaders reconhecem como emissiva
         if (g.emissiva != null) fila.order(1).submitCustomGeometry(pilha, RenderTypes.eyes(g.emissiva), (pose, saida) -> {
             for (int i = 0; i < ossos.length; i++) {

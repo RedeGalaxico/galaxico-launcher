@@ -90,8 +90,13 @@ public final class LuzesNaves {
             }
             if(peso>.25f)fontes.add(new Fonte(b,slot[b],soma.div(peso),nivel,pintado>peso*.5f));
         }
+        // Amostras de uma única extração. Nunca conservar luz entre quadros ou mundos.
+        private static final Long2IntOpenHashMap amostras=new Long2IntOpenHashMap();
+        static void novoQuadro(){amostras.clear();}
         Quadro amostrar(Matrix4f[] ossos,Vec3 camera,int[] pecas,boolean longe){
-            var luz=new int[3][ossos.length][];
+            var luz=new int[3][][];
+            luz[0]=new int[ossos.length][];
+            luz[2]=new int[ossos.length][];
             var local=new BlockPos.MutableBlockPos();
             var p=new Vector3f();
             var mundo=Minecraft.getInstance().level;
@@ -103,7 +108,10 @@ public final class LuzesNaves {
                     for(int i=0;i<valores.length;i++){
                         ossos[b].transformPosition(g.pontos[i],p);
                         local.set(camera.x+p.x,camera.y+p.y,camera.z+p.z);
-                        valores[i]=ambiente(mundo,local);
+                        long pos=local.asLong();
+                        int valor=amostras.getOrDefault(pos,-1);
+                        if(valor==-1){valor=ambiente(mundo,local);amostras.put(pos,valor);}
+                        valores[i]=valor;
                     }
                 }
             }
@@ -112,6 +120,8 @@ public final class LuzesNaves {
     }
 
     record Quadro(Celulas[][] grupos,int[][][] luz){
+        int amostras(int osso){return grupos[0][osso].pontos.length;}
+        int celula(int osso,int f){return grupos[0][osso].face[f];}
         int face(int lado,int osso,int indice){
             if(lado==1)return LightCoordsUtil.FULL_BRIGHT;
             int[] valores=luz[lado][osso];
