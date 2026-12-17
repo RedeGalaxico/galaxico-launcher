@@ -66,7 +66,7 @@ public final class Orbita implements ClientModInitializer {
             String nome=new String(msg,b.position(),n,StandardCharsets.US_ASCII);
             b.position(b.position()+n);
             int x=b.getInt(),y=b.getInt(),z=b.getInt(),raio=b.getInt();
-            if(raio!=1000)return;
+            if(raio!=2000)return;
             for(Planeta p:Planeta.values())if(p.nome.equals(nome)&&vistos.add(p)){
                 corpos[i]=new Corpo(p,x,y,z,raio);
                 break;
@@ -79,7 +79,7 @@ public final class Orbita implements ClientModInitializer {
         static final Type<Ola> TYPE=new Type<>(Identifier.fromNamespaceAndPath("galaxico","orbita_ola1"));
         static final StreamCodec<FriendlyByteBuf,Ola> CODEC=new StreamCodec<>(){
             public Ola decode(FriendlyByteBuf b){b.readByte();return new Ola();}
-            public void encode(FriendlyByteBuf b,Ola p){b.writeByte(3);}
+            public void encode(FriendlyByteBuf b,Ola p){b.writeByte(4);}
         };
         public Type<Ola> type(){return TYPE;}
     }
