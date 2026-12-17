@@ -26,7 +26,7 @@ Para configurar manualmente no jogo importado, use chaves `texturas.naves`, `tex
 | Média | 8,2 GiB | 0,84 GiB |
 | Baixa | 8,1 GiB | 0,63 GiB |
 
-Os valores usam a mesma qualidade nos cinco grupos e o mesmo perfil de geometria. RAM é o pico físico do cliente até o menu no teste local. VRAM é a estimativa para os atlas de itens e blocos em RGBA8 sem mipmaps, pelas dimensões registradas no jogo. O botão **RAM e VRAM** mostra os valores no launcher. O uso total depende da GPU, dos mods, das configurações e da cena. O modo Compatível pode consumir mais RAM.
+Os valores usam a mesma qualidade nos cinco grupos e o mesmo perfil de geometria. RAM é o pico físico do cliente até o menu no teste local. VRAM é a estimativa para os atlas de itens e blocos em RGBA8 sem mipmaps, pelas dimensões registradas no jogo. O botão **Ver impacto**, disponível desde a entrega 2.10.26, compara Alta, Média e Baixa em cada categoria de textura e por família de nave. Texturas mostram MiB de pixels RGBA8 antes de montar os atlas. Modelos mostram triângulos e MiB dos dados das malhas, somados pelas variantes de cada família. O destaque indica a seleção atual, mesmo antes de salvar. O consumo de RAM e VRAM depende da composição dos atlas, do cache e da cena. O uso total depende da GPU, dos mods, das configurações e da cena. O modo Compatível pode consumir mais RAM.
 
 ## Linux
 
@@ -46,10 +46,10 @@ A janela segue as medidas, cores e controles da versão Windows. A decoração d
 
 Na [release oficial do GitHub](https://github.com/RedeGalaxico/galaxico-launcher/releases/latest), baixe o arquivo `.pkg.tar.zst` e `SHA256SUMS` na mesma pasta. Mantenha o pacote compactado. Se usar o artefato de testes do GitHub Actions, extraia somente o ZIP externo.
 
-Na pasta dos dois arquivos, confira o SHA-256 e instale. O exemplo usa a versão 1.2.2-1. Se o pacote tiver outra versão, ajuste o nome.
+Na pasta dos dois arquivos, confira o SHA-256 e instale. O exemplo usa a versão 1.2.3-1. Se o pacote tiver outra versão, ajuste o nome.
 
 ```sh
-sha256sum -c SHA256SUMS && sudo pacman -U ./galaxico-launcher-1.2.2-1-any.pkg.tar.zst
+sha256sum -c SHA256SUMS && sudo pacman -U ./galaxico-launcher-1.2.3-1-any.pkg.tar.zst
 ```
 
 O pacote instala o programa em `/usr/bin/galaxico-launcher`, o ícone e o atalho **Galáxico Launcher** para todos os usuários. O pacman resolve as dependências Python, Tk e xdg-utils. Escolha e instale à parte um launcher de Minecraft compatível. Para migrar de uma cópia que você instalou por usuário, retire antes o atalho pessoal com `python3 ~/.local/share/galaxico/GalaxicoLauncher-Linux.pyz --desinstalar`.
@@ -73,7 +73,7 @@ sudo pacman -R galaxico-launcher
 ```sh
 sudo pacman -S --needed base-devel python tk xdg-utils
 python3 build.py --arch
-sudo pacman -U ./dist/galaxico-launcher-1.2.2-1-any.pkg.tar.zst
+sudo pacman -U ./dist/galaxico-launcher-1.2.3-1-any.pkg.tar.zst
 ```
 
 O comando de build roda como usuário comum. Ele prepara a receita de `linux/arch/PKGBUILD.in` com a versão de `launcherLinux` e os hashes dos arquivos locais, depois chama o `makepkg`. Avance `pkgrel` para revisões exclusivas do empacotamento e volte a 1 a cada nova versão do aplicativo. O fluxo do Arch gera um artefato por 90 dias, independente das releases oficiais. O pacote local não tem assinatura GPG. Baixe-o somente do projeto e mantenha as políticas de assinatura do sistema.
@@ -236,7 +236,7 @@ git commit -m "Descreva a mudança e a versão"
 git push origin main
 ```
 
-Para incluir o pacote Arch já testado, coloque o `.pkg.tar.zst` em `dist/` e passe `--arch` com o nome do arquivo nas duas etapas. O publicador compara o executável interno com a build portátil, registra o SHA-256 e inclui `SHA256SUMS`. Se a entrega usar uma versão oficial diferente da versão do mod, passe `--entrega` junto com `--mod` e `--rev`. Na entrega 2.10.25, use `--arch galaxico-launcher-1.2.2-1-any.pkg.tar.zst` nas duas etapas.
+Para incluir o pacote Arch já testado, coloque o `.pkg.tar.zst` em `dist/` e passe `--arch` com o nome do arquivo nas duas etapas. O publicador compara o executável interno com a build portátil, registra o SHA-256 e inclui `SHA256SUMS`. Se a entrega usar uma versão oficial diferente da versão do mod, passe `--entrega` junto com `--mod` e `--rev`. Na entrega 2.10.26, use `--mod 2.10.25 --entrega 2.10.26 --rev 1 --arch galaxico-launcher-1.2.3-1-any.pkg.tar.zst` nas duas etapas.
 
 ### Publicar a entrega aprovada
 

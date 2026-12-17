@@ -520,6 +520,10 @@ Baixa   •   RAM 8,1 GiB   •   VRAM dos atlas 0,63 GiB
 RAM física no pico de abertura. VRAM estimada dos atlas de itens e blocos, sem mipmaps. O total varia por PC e cena. O modo Compatível pode usar mais RAM."""
 
 
+def ler_impacto():
+    return json.loads(recurso("impacto.json"))
+
+
 def arquivo_qualidade(raiz):
     arquivo = raiz / "launcher/qualidade.properties"
     if any(p.is_symlink() for p in (raiz, arquivo.parent, arquivo)):

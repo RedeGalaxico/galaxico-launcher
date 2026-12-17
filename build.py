@@ -61,6 +61,7 @@ def compilar():
         f"/out:{saida}", f"/win32icon:{rec / 'icone.ico'}", f"/win32manifest:{rec / 'app.manifest'}",
         f"/resource:{rec / 'icone.png'},Galaxico.icone.png",
         f"/resource:{rec / 'cabecalho.png'},Galaxico.cabecalho.png",
+        f"/resource:{rec / 'impacto.json'},Galaxico.impacto.json",
         "/r:System.Web.Extensions.dll", "/r:System.Windows.Forms.dll", "/r:System.Drawing.dll",
         *map(str, fontes),
     ]
@@ -92,7 +93,7 @@ def compilar_linux():
         dados = (ROOT / "linux" / nome).read_text("utf8")
         compile(dados, nome, "exec")
         arquivos[nome] = dados.encode()
-    for nome in ("icone.png", "cabecalho.png"):
+    for nome in ("icone.png", "cabecalho.png", "impacto.json"):
         arquivos[nome] = (ROOT / "recursos" / nome).read_bytes()
     with saida.open("wb") as f:
         f.write(b"#!/usr/bin/env python3\n")

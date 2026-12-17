@@ -368,6 +368,22 @@ class Linux(unittest.TestCase):
             campos[6].set("Média")
             campos[7].set("Baixa")
             campos[8].set("Compatível")
+            ver, = [w for w in menu.winfo_children() if w.winfo_class() == "TButton" and w["text"] == "Ver impacto"]
+            ver.invoke()
+            app.update()
+            impacto, = [w for w in menu.winfo_children() if isinstance(w, tk.Toplevel)]
+            linhas = [[w["text"] for w in quadro.winfo_children()] for quadro in impacto.winfo_children()
+                      if isinstance(quadro, tk.Frame)]
+            self.assertEqual(len(linhas), 2)
+            self.assertIn("Economia máx.", linhas[0])
+            self.assertEqual([linhas[0][i] for i in (7, 12, 17, 22, 27)],
+                             ["Itens", "Naves", "Mobs", "Armaduras", "NPCs"])
+            self.assertIn("Vaga-Lume", linhas[1])
+            self.assertIn("143.960 · 8,1 MiB", linhas[1])
+            voltar, = [w for w in impacto.winfo_children() if w.winfo_class() == "TButton"]
+            voltar.invoke()
+            self.assertFalse(impacto.winfo_exists())
+            self.assertEqual(menu.grab_current(), menu)
             salvar, = [w for w in menu.winfo_children() if w.winfo_class() == "TButton" and w["text"] == "Salvar"]
             salvar.invoke()
             app.update()

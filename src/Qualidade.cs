@@ -14,14 +14,6 @@ namespace Galaxico.Launcher
         readonly Dictionary<string, string> dados = new Dictionary<string, string>();
         readonly Label resumo;
         readonly Seletor renderizacao;
-        const string MemoriaTexturas = @"Estimativa com os cinco grupos no mesmo nível.
-
-Alta   •   RAM 8,9 GiB   •   VRAM dos atlas 1,81 GiB
-Média   •   RAM 8,2 GiB   •   VRAM dos atlas 0,84 GiB
-Baixa   •   RAM 8,1 GiB   •   VRAM dos atlas 0,63 GiB
-
-RAM física no pico de abertura. VRAM estimada dos atlas de itens e blocos, sem mipmaps. O total varia por PC e cena. O modo Compatível pode usar mais RAM.";
-
         int S(int n) { return (int)Math.Round(n * escala); }
 
         public Qualidade(string jogo, float k)
@@ -61,12 +53,14 @@ RAM física no pico de abertura. VRAM estimada dos atlas de itens e blocos, sem 
             renderizacao.SelectedIndex = modo == "compativel" ? 1 : 0;
             Controls.Add(renderizacao);
             Rotulo("Abra o Minecraft novamente.", 24, 470, 10, Cores.Secundario);
-            var memoria = new Botao("RAM e VRAM", false) {
+            var memoria = new Botao("Ver impacto", false) {
                 Location = new Point(S(310), S(459)), Size = new Size(S(126), S(36)),
                 Font = Fontes.Texto(10, true)
             };
             memoria.Click += delegate {
-                MessageBox.Show(this, MemoriaTexturas, "Memória das texturas", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                using (var janela = new ImpactoQualidade(
+                    chave => Valor(chave) ?? (chave.StartsWith("naves.") ? Valor("naves") : "alta"), escala))
+                    janela.ShowDialog(this);
             };
             Controls.Add(memoria);
             var cancelar = new Botao("Cancelar", false) { Location = new Point(S(24),S(512)), Size = new Size(S(142),S(42)), Font = Fontes.Texto(11,true) };

@@ -1,0 +1,117 @@
+{
+  "texturas": [
+    {
+      "id": "texturas.itens",
+      "nome": "Itens",
+      "niveis": [
+        {
+          "bytes": 989696768
+        },
+        {
+          "bytes": 250855424
+        },
+        {
+          "bytes": 69205760
+        }
+      ]
+    },
+    {
+      "id": "texturas.naves",
+      "nome": "Naves",
+      "niveis": [
+        {
+          "bytes": 477102080
+        },
+        {
+          "bytes": 119275520
+        },
+        {
+          "bytes": 29818880
+        }
+      ]
+    },
+    {
+      "id": "texturas.mobs",
+      "nome": "Mobs",
+      "niveis": [
+        {
+          "bytes": 195608576
+        },
+        {
+          "bytes": 48902144
+        },
+        {
+          "bytes": 12652544
+        }
+      ]
+    },
+    {
+      "id": "texturas.armaduras",
+      "nome": "Armaduras",
+      "niveis": [
+        {
+          "bytes": 182853632
+        },
+        {
+          "bytes": 45719552
+        },
+        {
+          "bytes": 13918208
+        }
+      ]
+    },
+    {
+      "id": "texturas.npcs",
+      "nome": "NPCs",
+      "niveis": [
+        {
+          "bytes": 97583104
+        },
+        {
+          "bytes": 24395776
+        },
+        {
+          "bytes": 6098944
+        }
+      ]
+    }
+  ],
+  "modelos": [
+    {
+      "id": "naves.agulha",
+      "nome": "Agulha",
+      "niveis": [
+        {
+          "triangulos": 121280,
+          "bytes": 10662444
+        },
+        {
+          "triangulos": 95786,
+          "bytes": 6352908
+        },
+        {
+          "triangulos": 48494,
+          "bytes": 3232332
+        }
+      ]
+    },
+    {
+      "id": "naves.vagalume",
+      "nome": "Vaga-Lume",
+      "niveis": [
+        {
+          "triangulos": 360004,
+          "bytes": 31727424
+        },
+        {
+          "triangulos": 284336,
+          "bytes": 15697152
+        },
+        {
+          "triangulos": 143960,
+          "bytes": 8474880
+        }
+      ]
+    }
+  ]
+}

@@ -3,7 +3,7 @@ import base64
 import queue
 import threading
 import tkinter as tk
-from tkinter import font, messagebox, ttk
+from tkinter import font, ttk
 
 import galaxico as gx
 
@@ -363,9 +363,15 @@ class Janela:
         aviso = tk.Label(janela, text="A mudança vale ao reabrir o Minecraft.", bg=FUNDO,
                          fg=SECUNDARIO, wraplength=self.s(340))
         aviso.grid(row=len(gx.FAMILIAS)+3, column=0, padx=margem, pady=margem)
-        ttk.Button(janela, text="RAM e VRAM", command=lambda: messagebox.showinfo(
-            "Memória das texturas", gx.MEMORIA_TEXTURAS, parent=janela)
-        ).grid(row=len(gx.FAMILIAS)+3, column=1, padx=margem, pady=margem)
+        def escolha(chave):
+            campo, niveis = campos[chave]
+            nivel = niveis[campo.current()]
+            if chave.startswith("naves.") and not nivel:
+                campo_geral, niveis_gerais = campos["naves"]
+                return niveis_gerais[campo_geral.current()]
+            return nivel
+
+        ttk.Button(janela, text="Ver impacto", command=lambda: self.mostrar_impacto(janela, escolha)).grid(row=len(gx.FAMILIAS)+3, column=1, padx=margem, pady=margem)
 
         def salvar():
             opcoes = {k: valores[c.current()] for k, (c, valores) in campos.items()}
@@ -383,6 +389,68 @@ class Janela:
         ttk.Button(janela, text="Cancelar", command=janela.destroy).grid(row=len(gx.FAMILIAS)+4, column=0, pady=margem, padx=margem)
         ttk.Button(janela, text="Salvar", command=salvar).grid(row=len(gx.FAMILIAS)+4, column=1, pady=margem)
         janela.bind("<Escape>", lambda e: janela.destroy())
+
+    def mostrar_impacto(self, pai, escolha):
+        dados = gx.ler_impacto()
+        janela = tk.Toplevel(pai, bg=FUNDO)
+        janela.title("Galáxico · Impacto das opções")
+        janela.transient(pai)
+        janela.resizable(False, False)
+        janela.grab_set()
+        margem = self.s(14)
+        numeros = str.maketrans(",.", ".,")
+
+        def mib(valor, casas=0):
+            return f"{valor / 1048576:,.{casas}f}".translate(numeros) + " MiB"
+
+        def tabela(chave, titulo, descricao):
+            modelo = chave == "modelos"
+            quadro = tk.Frame(janela, bg=FUNDO)
+            quadro.pack(fill="x", padx=margem, pady=(self.s(9), 0))
+            tk.Label(quadro, text=titulo, bg=FUNDO, fg=MENTA,
+                     font=("Sans", -self.s(17), "bold")).grid(row=0, columnspan=5, sticky="w")
+            tk.Label(quadro, text=descricao, bg=FUNDO, fg=SECUNDARIO,
+                     wraplength=self.s(625), justify="left").grid(row=1, columnspan=5, sticky="w", pady=(0, self.s(5)))
+
+            def celula(texto, linha, col, destaque=False, cabecalho=False):
+                larguras = (12, 16, 16, 16, 17)
+                tk.Label(quadro, text=texto, width=larguras[col], anchor="w",
+                         bg=RELEVO if destaque or cabecalho else PLACA,
+                         fg=MENTA if destaque else MARFIM, padx=self.s(4), pady=self.s(3)
+                         ).grid(row=linha, column=col, sticky="nsew", padx=1, pady=1)
+
+            nomes = ["Nave" if modelo else "Categoria", *gx.NIVEIS.values(),
+                     "Redução" if modelo else "Economia máx."]
+            for col, nome in enumerate(nomes):
+                celula(nome, 2, col, cabecalho=True)
+            for num, item in enumerate(dados[chave], 3):
+                selecionado = escolha(item["id"])
+                niveis = item["niveis"]
+                celula(item["nome"], num, 0)
+                for col, (nivel, valores) in enumerate(zip(gx.NIVEIS, niveis), 1):
+                    texto = mib(valores["bytes"], 1 if modelo else 0)
+                    if modelo:
+                        texto = f'{valores["triangulos"]:,}'.translate(numeros) + " · " + texto
+                    celula(texto, num, col, destaque=nivel == selecionado)
+                maximo = (f'{1 - niveis[2]["triangulos"] / niveis[0]["triangulos"]:.0%}' if modelo
+                          else mib(niveis[0]["bytes"] - niveis[2]["bytes"]))
+                celula(maximo, num, 4)
+
+        tabela("texturas", "Texturas por categoria",
+               "Pixels RGBA8 antes do atlas. Economia de Alta para Baixa. Verde marca sua seleção.")
+        tabela("modelos", "Modelos 3D das naves",
+               "Triângulos e dados de malha por família. A última coluna compara Alta com Baixa.")
+        tk.Label(janela, text=gx.MEMORIA_TEXTURAS, bg=FUNDO, fg=MARFIM, justify="left",
+                 wraplength=self.s(625)).pack(fill="x", padx=margem, pady=self.s(10))
+
+        def fechar(evento=None):
+            janela.destroy()
+            pai.grab_set()
+            pai.focus_set()
+
+        janela.protocol("WM_DELETE_WINDOW", fechar)
+        janela.bind("<Escape>", fechar)
+        ttk.Button(janela, text="Voltar", command=fechar).pack(anchor="e", padx=margem, pady=(0, self.s(10)))
 
     def abrir_pasta(self):
         try:
