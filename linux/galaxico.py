@@ -506,6 +506,36 @@ def baixar_textura(destino, chave, sha, tamanho, progresso):
         temp.replace(destino)
 
 
+NIVEIS = {"alta": "Alta", "media": "Média", "baixa": "Baixa"}
+FAMILIAS = {"naves": "Naves", "naves.agulha": "Agulha", "naves.vagalume": "Vaga-Lume"}
+
+
+def arquivo_qualidade(raiz):
+    arquivo = raiz / "launcher/qualidade.properties"
+    if any(p.is_symlink() for p in (raiz, arquivo.parent, arquivo)):
+        raise ValueError(f"Confira os links em {raiz}.")
+    return arquivo
+
+
+def ler_qualidade(raiz):
+    arquivo = arquivo_qualidade(raiz)
+    opcoes = {"naves": "alta"}
+    if arquivo.is_file():
+        for linha in arquivo.read_text("utf-8").splitlines():
+            chave, _, valor = linha.partition("=")
+            if chave.strip() in FAMILIAS and valor.strip() in NIVEIS:
+                opcoes[chave.strip()] = valor.strip()
+    return opcoes
+
+
+def salvar_qualidade(raiz, opcoes):
+    arquivo = arquivo_qualidade(raiz)
+    linhas = arquivo.read_text("utf-8").splitlines() if arquivo.is_file() else []
+    linhas = [l for l in linhas if l.partition("=")[0].strip() not in FAMILIAS]
+    linhas.extend(f"{k}={v}" for k, v in opcoes.items() if k in FAMILIAS and v in NIVEIS)
+    gravar(arquivo, ("\n".join(linhas) + "\n").encode())
+
+
 def texturas(jogo, alvo, config, log, etapa, online):
     partes = config["texturas"]
     if not partes:

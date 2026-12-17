@@ -158,7 +158,7 @@ public final class AgulhaCliente {
         final JatoModelo.Fogo flame=new JatoModelo.Fogo();
         Model(int i)throws IOException{
             id=i;gray=id("textures/agulhas/paint"+i+".png");texture=id("textures/agulhas/"+i+".png");
-            try(var data=input("agulha"+id+".bin")){
+            try(var data=Qualidade.malha("agulha",id)){
                 for(float[][] side:skin)for(int b=0;b<N+2;b++){
                     int size=data.readInt();float[] buf=side[b]=new float[size];
                     for(int k=0;k<size;k++)buf[k]=data.readFloat();

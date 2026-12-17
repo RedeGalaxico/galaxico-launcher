@@ -2,6 +2,12 @@
 
 O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
 
+## Qualidade das naves
+
+A partir do cliente 2.10.16, abra **Qualidade** no launcher, escolha **Alta** (padrão), **Média** ou **Baixa** e salve antes de iniciar o Minecraft. Se ele já estiver aberto, feche e abra novamente. **Seguir Naves** usa o nível geral. Também é possível escolher níveis diferentes para Agulha e Vaga-Lume. Só a geometria local dessas naves muda.
+
+No Linux, a opção fica disponível após verificar uma instância com instalação direta. Na importação manual, crie o arquivo UTF-8 `launcher/qualidade.properties` na pasta do jogo importado. Use `naves=media`, por exemplo. As chaves opcionais `naves.agulha` e `naves.vagalume` aceitam os mesmos valores `alta`, `media` e `baixa`.
+
 ## Linux
 
 Use Python 3.9 ou mais recente. A janela usa Tk (`python3-tk` no Ubuntu/Debian ou `python3-tkinter` no Fedora). O terminal funciona sem Tk. A conta e o Java 25 do Minecraft ficam no launcher escolhido. Abra esse launcher uma vez e feche o jogo antes de sincronizar.
@@ -20,10 +26,10 @@ A janela segue as medidas, cores e controles da versão Windows. A decoração d
 
 Na [release oficial do GitHub](https://github.com/RedeGalaxico/galaxico-launcher/releases/latest), baixe o arquivo `.pkg.tar.zst` e `SHA256SUMS` na mesma pasta. Mantenha o pacote compactado. Se usar o artefato de testes do GitHub Actions, extraia somente o ZIP externo.
 
-Na pasta dos dois arquivos, confira o SHA-256 e instale. O exemplo usa a versão 1.1.3-1. Se o pacote tiver outra versão, ajuste o nome.
+Na pasta dos dois arquivos, confira o SHA-256 e instale. O exemplo usa a versão 1.2.0-1. Se o pacote tiver outra versão, ajuste o nome.
 
 ```sh
-sha256sum -c SHA256SUMS && sudo pacman -U ./galaxico-launcher-1.1.3-1-any.pkg.tar.zst
+sha256sum -c SHA256SUMS && sudo pacman -U ./galaxico-launcher-1.2.0-1-any.pkg.tar.zst
 ```
 
 O pacote instala o programa em `/usr/bin/galaxico-launcher`, o ícone e o atalho **Galáxico Launcher** para todos os usuários. O pacman resolve as dependências Python, Tk e xdg-utils. Escolha e instale à parte um launcher de Minecraft compatível. Para migrar de uma cópia que você instalou por usuário, retire antes o atalho pessoal com `python3 ~/.local/share/galaxico/GalaxicoLauncher-Linux.pyz --desinstalar`.
@@ -47,7 +53,7 @@ sudo pacman -R galaxico-launcher
 ```sh
 sudo pacman -S --needed base-devel python tk xdg-utils
 python3 build.py --arch
-sudo pacman -U ./dist/galaxico-launcher-1.1.3-1-any.pkg.tar.zst
+sudo pacman -U ./dist/galaxico-launcher-1.2.0-1-any.pkg.tar.zst
 ```
 
 O comando de build roda como usuário comum. Ele prepara a receita de `linux/arch/PKGBUILD.in` com a versão de `launcherLinux` e os hashes dos arquivos locais, depois chama o `makepkg`. Avance `pkgrel` para revisões exclusivas do empacotamento e volte a 1 a cada nova versão do aplicativo. O fluxo do Arch gera um artefato por 90 dias, independente das releases oficiais. O pacote local não tem assinatura GPG. Baixe-o somente do projeto e mantenha as políticas de assinatura do sistema.
@@ -210,7 +216,7 @@ git commit -m "Descreva a mudança e a versão"
 git push origin main
 ```
 
-Para incluir o pacote Arch já testado, coloque o `.pkg.tar.zst` em `dist/` e passe `--arch` com o nome do arquivo nas duas etapas. O publicador compara o executável interno com a build portátil, registra o SHA-256 e inclui `SHA256SUMS`. Se a entrega usar uma versão oficial diferente da versão do mod, passe `--entrega` junto com `--mod` e `--rev`. Na entrega 2.10.15, o mod e o servidor usam a mesma versão. Use `--arch galaxico-launcher-1.1.3-1-any.pkg.tar.zst` nas duas etapas.
+Para incluir o pacote Arch já testado, coloque o `.pkg.tar.zst` em `dist/` e passe `--arch` com o nome do arquivo nas duas etapas. O publicador compara o executável interno com a build portátil, registra o SHA-256 e inclui `SHA256SUMS`. Se a entrega usar uma versão oficial diferente da versão do mod, passe `--entrega` junto com `--mod` e `--rev`. Na entrega 2.10.16, use `--arch galaxico-launcher-1.2.0-1-any.pkg.tar.zst` nas duas etapas.
 
 ### Publicar a entrega aprovada
 
@@ -243,6 +249,6 @@ Link fixo para os jogadores: https://github.com/RedeGalaxico/galaxico-launcher/r
 
 ## Pré-carga do cliente 2.10.10
 
-O launcher 1.4.2 verifica cada ZIP por tamanho e SHA-512 em %APPDATA%\.galaxico\launcher\packs. Quando falta uma parte, procura no cache do Minecraft e do CurseForge antes de baixar do domínio oficial. Se a pré-carga falhar, o servidor ainda oferece a pilha na entrada. O mod usa a ordem e os SHA-1 dos nove ZIPs para confirmar a carga. A importação manual do mrpack não realiza a etapa do executável.
+O launcher 1.5.0 verifica cada ZIP por tamanho e SHA-512 em %APPDATA%\.galaxico\launcher\packs. Quando falta uma parte, procura no cache do Minecraft e do CurseForge antes de baixar do domínio oficial. Se a pré-carga falhar, o servidor ainda oferece a pilha na entrada. O mod usa a ordem e os SHA-1 dos nove ZIPs para confirmar a carga. A importação manual do mrpack não realiza a etapa do executável.
 
 Quando mudar a pilha, sincronize as partes de src/Recursos.cs e de Pilha.java com o manifesto validado e avance também a versão do launcher. Uma divergência de assinatura mantém a entrega pelo servidor. Os 6 GiB são o máximo do heap Java, e o uso total do processo pode ultrapassar esse valor.

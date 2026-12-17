@@ -150,9 +150,10 @@ class Janela:
         self.seletor.place(x=s(116), y=s(368), width=s(420), height=s(30))
         self.seletor.current(list(alvos).index(escolha))
         self.seletor.bind("<<ComboboxSelected>>", lambda e: self.iniciar())
-        self.jogar = Botao(tela, s, 24, 240, "JOGAR", (sans, -s(18.67), "bold"), self.abrir, True)
-        self.pasta = Botao(tela, s, 276, 124, "Abrir pasta", negrito, self.abrir_pasta)
-        self.verificar = Botao(tela, s, 412, 124, "Verificar", negrito, self.iniciar)
+        self.jogar = Botao(tela, s, 24, 166, "JOGAR", (sans, -s(18.67), "bold"), self.abrir, True)
+        self.qualidade = Botao(tela, s, 200, 112, "Qualidade", negrito, self.escolher_qualidade)
+        self.pasta = Botao(tela, s, 322, 106, "Abrir pasta", negrito, self.abrir_pasta)
+        self.verificar = Botao(tela, s, 438, 98, "Verificar", negrito, self.iniciar)
         app.bind("<Return>", lambda e: self.jogar.invocar())
         app.bind("<KP_Enter>", lambda e: self.jogar.invocar())
         app.protocol("WM_DELETE_WINDOW", self.fechar)
@@ -214,6 +215,7 @@ class Janela:
         self.seletor.configure(state="disabled")
         self.jogar.habilitar(False)
         self.verificar.habilitar(False)
+        self.qualidade.habilitar(False)
         self.registro.configure(state="normal")
         self.registro.delete("1.0", "end")
         self.registro.configure(state="disabled")
@@ -283,6 +285,52 @@ class Janela:
         self.escrever(self.detalhe, resumo, SECUNDARIO)
         self.barra(1, AMBAR if inst.offline or not inst.texturas_prontas else MENTA)
         self.jogar.habilitar(True)
+        self.qualidade.habilitar(not inst.alvo.importar)
+
+    def escolher_qualidade(self):
+        inst = self.inst
+        if not inst or inst.alvo.importar:
+            return
+        try:
+            atual = gx.ler_qualidade(inst.pasta)
+        except (OSError, ValueError) as erro:
+            self.log(f"Erro ao ler a qualidade das naves — {erro}")
+            return
+        janela = tk.Toplevel(self.app, bg=FUNDO)
+        janela.title("Galáxico · Qualidade")
+        janela.transient(self.app)
+        janela.resizable(False, False)
+        janela.grab_set()
+        margem = self.s(16)
+        tk.Label(janela, text="Qualidade das naves", bg=FUNDO, fg=MENTA,
+                 font=("Sans", -self.s(18), "bold")).grid(row=0, columnspan=2, pady=margem)
+        campos = {}
+        for i, (chave, titulo) in enumerate(gx.FAMILIAS.items(), 1):
+            tk.Label(janela, text=titulo, bg=FUNDO, fg=MARFIM).grid(row=i, column=0, sticky="w", padx=margem)
+            nomes = dict(gx.NIVEIS) if chave == "naves" else {"": "Seguir Naves", **gx.NIVEIS}
+            campo = ttk.Combobox(janela, state="readonly", values=list(nomes.values()))
+            campo.set(nomes[atual.get(chave, "")])
+            campo.grid(row=i, column=1, padx=margem, pady=6)
+            campos[chave] = campo, list(nomes)
+        aviso = tk.Label(janela, text="A mudança vale ao reabrir o Minecraft.", bg=FUNDO,
+                         fg=SECUNDARIO, wraplength=self.s(340))
+        aviso.grid(row=4, columnspan=2, padx=margem, pady=margem)
+
+        def salvar():
+            opcoes = {k: valores[c.current()] for k, (c, valores) in campos.items()}
+            try:
+                if inst.alvo.id in gx.VERSOES and inst.alvo.pasta != inst.pasta:
+                    gx.salvar_qualidade(inst.alvo.pasta, opcoes)
+                gx.salvar_qualidade(inst.pasta, opcoes)
+            except (OSError, ValueError) as erro:
+                aviso.configure(text=str(erro), fg=AMBAR)
+                return
+            janela.destroy()
+            self.log("Qualidade salva. Abra o Minecraft novamente para aplicar.")
+
+        ttk.Button(janela, text="Cancelar", command=janela.destroy).grid(row=5, column=0, pady=margem, padx=margem)
+        ttk.Button(janela, text="Salvar", command=salvar).grid(row=5, column=1, pady=margem)
+        janela.bind("<Escape>", lambda e: janela.destroy())
 
     def abrir_pasta(self):
         try:
@@ -317,6 +365,7 @@ class Janela:
         if inst.comando and (inst.alvo.prism or inst.alvo.id.startswith("oficial")):
             self.jogar.habilitar(False)
             self.verificar.habilitar(False)
+            self.qualidade.habilitar(False)
             self.seletor.configure(state="disabled")
             self.app.after(2500, self.app.destroy)
 

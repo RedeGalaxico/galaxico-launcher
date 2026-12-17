@@ -151,6 +151,18 @@ class Linux(unittest.TestCase):
         self.rodar("--sincronizar", "--launcher", "arquivo")
         self.assertEqual((self.dados / "galaxico/Galaxico.mrpack").read_bytes(), b"teste")
 
+    def test_qualidade_naves(self):
+        self.assertEqual(gx.ler_qualidade(self.home), {"naves": "alta"})
+        arquivo = gx.arquivo_qualidade(self.home)
+        gx.gravar(arquivo, b"itens=alta\nnaves=erro\n")
+        self.assertEqual(gx.ler_qualidade(self.home), {"naves": "alta"})
+        for nivel in ("alta", "media", "baixa"):
+            opcoes = {"naves": nivel, "naves.agulha": "media", "naves.vagalume": "baixa"}
+            gx.salvar_qualidade(self.home, opcoes)
+            self.assertEqual(gx.ler_qualidade(self.home), opcoes)
+        gx.salvar_qualidade(self.home, {"naves": "alta", "naves.agulha": ""})
+        self.assertEqual(arquivo.read_text(), "itens=alta\nnaves=alta\n")
+
     def test_jogar_e_offline(self):
         destino = gx.Alvo("prism-flatpak", "Prism", self.prism,
                           ["flatpak", "run", "org.prismlauncher.PrismLauncher"])

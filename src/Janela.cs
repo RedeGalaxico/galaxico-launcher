@@ -132,11 +132,18 @@ namespace Galaxico.Launcher
                 Location = new Point(poco.X + S(14), poco.Y + S(10)), Size = new Size(poco.Width - S(20), poco.Height - S(20))
             };
 
-            jogar = new Botao("JOGAR", true) { Location = new Point(S(24), S(414)), Size = new Size(S(240), S(48)), Font = Fontes.Texto(14F, true) };
-            pasta = new Botao("Abrir pasta", false) { Location = new Point(S(276), S(414)), Size = new Size(S(124), S(48)), Font = Fontes.Texto(10.5F, true) };
-            verificar = new Botao("Verificar", false) { Location = new Point(S(412), S(414)), Size = new Size(S(124), S(48)), Font = Fontes.Texto(10.5F, true) };
+            jogar = new Botao("JOGAR", true) { Location = new Point(S(24), S(414)), Size = new Size(S(166), S(48)), Font = Fontes.Texto(11.5F, true) };
+            pasta = new Botao("Abrir pasta", false) { Location = new Point(S(322), S(414)), Size = new Size(S(106), S(48)), Font = Fontes.Texto(10.5F, true) };
+            verificar = new Botao("Verificar", false) { Location = new Point(S(438), S(414)), Size = new Size(S(98), S(48)), Font = Fontes.Texto(10.5F, true) };
             jogar.Enabled = false;
 
+            var qualidade = new Botao("Qualidade", false) { Location = new Point(S(200), S(414)), Size = new Size(S(112), S(48)), Font = Fontes.Texto(10.5F, true) };
+            qualidade.Click += delegate {
+                try {
+                    using (var janela = new Qualidade(op.Jogo, k))
+                        if (janela.ShowDialog(this) == DialogResult.OK) AdicionarLog("Qualidade salva. Abra o Minecraft novamente para aplicar.");
+                } catch (Exception erro) { MessageBox.Show(this, erro.Message, "Qualidade"); }
+            };
             jogar.Click += delegate { Jogar(); };
             pasta.Click += delegate { AbrirPasta(); };
             verificar.Click += delegate { Iniciar(); };
@@ -150,7 +157,7 @@ namespace Galaxico.Launcher
             abrirCom.DrawItem += DesenharOpcao;
             abrirCom.SelectedIndexChanged += delegate { if (abrirCom.Focused) SalvarPreferencia(); };
 
-            Controls.AddRange(new Control[] { status, barra, detalhe, registro, abrirCom, jogar, pasta, verificar });
+            Controls.AddRange(new Control[] { status, barra, detalhe, registro, abrirCom, jogar, qualidade, pasta, verificar });
             ResumeLayout(false);
             Shown += delegate { Iniciar(); };
             KeyPreview = true;

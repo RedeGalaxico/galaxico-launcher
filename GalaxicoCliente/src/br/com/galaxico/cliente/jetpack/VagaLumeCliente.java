@@ -148,7 +148,7 @@ public final class VagaLumeCliente {
         final JatoModelo.Fogo flame=new JatoModelo.Fogo();
         Model(int i)throws IOException{
             id=i;gray=id("textures/vagalumes/paint"+i+".png");texture=id("textures/vagalumes/"+i+".png");
-            try(var data=input("vagalume"+id+".bin")){
+            try(var data=Qualidade.malha("vagalume",id)){
                 for(float[][] side:skin)for(int b=0;b<N+4;b++){
                     int size=data.readInt();float[] buf=side[b]=new float[size];
                     for(int k=0;k<size;k++)buf[k]=data.readFloat();
