@@ -4,5 +4,9 @@
   "launcher": "1.5.4",
   "minecraft": "26.3",
   "mod": "2.10.25",
-  "jar_sha256": "82b9dc583b1da673db7065d48960ea2125e77c799e91ec207164886a1e49d4cf"
+  "jar_sha256": "82b9dc583b1da673db7065d48960ea2125e77c799e91ec207164886a1e49d4cf",
+  "arch": {
+    "arquivo": "galaxico-launcher-1.2.4-1-any.pkg.tar.zst",
+    "sha256": "fe01af22725831a664dd959394641b2bd98bceab48f87e8eea0d01f9333e861c"
+  }
 }
