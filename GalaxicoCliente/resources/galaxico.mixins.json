@@ -55,6 +55,7 @@
     "MaosMixin",
     "PainelMixin",
     "DiarioMixin",
+    "CursorDiarioMixin",
     "CabineMixin",
     "ParallaxCameraMixin",
     "PartDefinitionAccessor",

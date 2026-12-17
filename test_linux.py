@@ -108,12 +108,12 @@ class Linux(unittest.TestCase):
         self.assertFalse((raiz / "launcher_profiles.json").exists())
         self.assertFalse((self.home / ".minecraft").exists())
         gx.gravar(self.dados / "galaxico/manifesto-tlauncher.json", self.man)
-        gx.gravar(raiz / "logs/latest.log", b"private\n[GX_CACHE] Pilha local conferida 9\n\t- galaxico 1\n\t- fabric-api 1\n")
+        gx.gravar(raiz / "logs/latest.log", b"private\n[GX_CACHE] Pilha local conferida 10\n\t- galaxico 1\n\t- fabric-api 1\n")
         saida = self.rodar("--diagnostico-tlauncher")
         self.assertEqual(saida.count("listado pelo Fabric"), 2)
         self.assertEqual(saida.count("sem confirmação"), 2)
         self.assertNotIn("private", saida)
-        self.assertIn("Texturas conferidas pelo mod: 9", saida)
+        self.assertIn("Texturas conferidas pelo mod: 10", saida)
 
     def test_tlauncher_padrao_e_manual(self):
         self.preparar_fabric()
@@ -345,6 +345,21 @@ class Linux(unittest.TestCase):
             menu, = [w for w in app.winfo_children() if isinstance(w, tk.Toplevel)]
             campos = [w for w in menu.winfo_children() if w.winfo_class() == "TCombobox"]
             self.assertEqual([c.get() for c in campos], ["Alta", "Seguir Naves", "Seguir Naves"])
+            for campo in (tela.seletor, *campos):
+                self.assertEqual(str(campo["style"]), "Galaxico.TCombobox")
+                self.assertTrue(campo.instate(["readonly"]))
+                self.assertGreaterEqual(campo.winfo_height(), tela.s(24))
+            # A lista é outra janela Tk. Sua paleta precisa ser verificada separadamente.
+            campo = campos[0]
+            campo.tk.call("ttk::combobox::Post", str(campo))
+            app.update()
+            lista = str(campo) + ".popdown.f.l"
+            for op, cor in (("background", janela.PLACA), ("foreground", janela.MARFIM),
+                            ("selectbackground", janela.VERDE), ("selectforeground", janela.MENTA)):
+                self.assertEqual(str(campo.tk.call(lista, "cget", "-" + op)), cor)
+            campo.tk.call("ttk::combobox::Unpost", str(campo))
+            app.update()
+            self.assertTrue(menu.winfo_exists())
             campos[0].set("Média")
             campos[1].set("Baixa")
             salvar, = [w for w in menu.winfo_children() if w.winfo_class() == "TButton" and w["text"] == "Salvar"]

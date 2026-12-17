@@ -21,7 +21,8 @@ public final class Pilha {
         "e2735dcc85ca443d8a08f3285b58491498a4ddfd",
         "b5877ec64fdf58ad2d9a47f65d1049d83b8df8af",
         "392dc04190bba31596259c335610cc0e22748147",
-        "3024277945ad6b8506f639e7f64dcf32fe5d2b34"
+        "3024277945ad6b8506f639e7f64dcf32fe5d2b34",
+        "db2fd237fe1472227eac2b6fab50ac5b3c22671a"
     );
     static final byte[] assinatura=HexFormat.of().parseHex(String.join("",HASH));
     private static String nome(int i){return PREFIXO+"0"+(HASH.size()-1-i)+"_"+HASH.get(i);}

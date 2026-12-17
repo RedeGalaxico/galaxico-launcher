@@ -1,6 +1,8 @@
 package br.com.galaxico.cliente;
 
 import java.util.Optional;
+import net.minecraft.client.gui.components.events.ContainerEventHandler;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.components.AbstractContainerWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.FocusableTextWidget;
@@ -18,17 +20,24 @@ public final class DiarioVisual {
 
     private DiarioVisual() {}
 
+    public static boolean ehDiario(GuiEventListener componente) {
+        if (componente instanceof FocusableTextWidget texto)
+            return texto.getMessage().visit((estilo, trecho) ->
+                estilo.getFont() instanceof FontDescription.Resource fonte && CENA.equals(fonte.id())
+                    && estilo.getClickEvent() instanceof ClickEvent.Custom clique
+                    && "galaxico_diario".equals(clique.id().getNamespace())
+                    ? Optional.of(true) : Optional.empty(), Style.EMPTY).isPresent();
+        if (componente instanceof ContainerEventHandler grupo)
+            for (var filho : grupo.children()) if (ehDiario(filho)) return true;
+        return false;
+    }
+
     public static void centralizar(ScrollableLayout corpo, Button aviso, int altura) {
         if (altura < ALTURA + aviso.getHeight()) return;
         corpo.visitWidgets(widget -> {
             if (!(widget instanceof AbstractContainerWidget janela) || janela.children().size() != 1
                     || !(janela.children().getFirst() instanceof FocusableTextWidget texto)) return;
-            boolean diario = texto.getMessage().visit((estilo, trecho) ->
-                estilo.getFont() instanceof FontDescription.Resource fonte && CENA.equals(fonte.id())
-                    && estilo.getClickEvent() instanceof ClickEvent.Custom clique
-                    && "galaxico_diario".equals(clique.id().getNamespace())
-                    ? Optional.of(true) : Optional.empty(), Style.EMPTY).isPresent();
-            if (!diario) return;
+            if (!ehDiario(texto)) return;
 
             int topo = Math.max(aviso.getHeight(), (altura - ALTURA) / 2);
             int y = topo - ORIGEM - texto.getPadding();

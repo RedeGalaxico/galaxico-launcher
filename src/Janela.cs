@@ -148,20 +148,17 @@ namespace Galaxico.Launcher
             pasta.Click += delegate { AbrirPasta(); };
             verificar.Click += delegate { Iniciar(); };
 
-            abrirCom = new ComboBox
+            abrirCom = new Seletor("Jogar com", k)
             {
-                DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, DrawMode = DrawMode.OwnerDrawFixed,
-                BackColor = Cores.Placa, ForeColor = Cores.Marfim, Font = Fontes.Texto(10.5F, false),
-                Location = new Point(S(116), S(368)), Size = new Size(S(420), S(30)), ItemHeight = S(24), Enabled = false
+                Location = new Point(S(116), S(368)), Width = S(420), Enabled = false
             };
-            abrirCom.DrawItem += DesenharOpcao;
-            abrirCom.SelectedIndexChanged += delegate { if (abrirCom.Focused) SalvarPreferencia(); };
+            abrirCom.SelectionChangeCommitted += delegate { SalvarPreferencia(); };
 
             Controls.AddRange(new Control[] { status, barra, detalhe, registro, abrirCom, jogar, qualidade, pasta, verificar });
             ResumeLayout(false);
             Shown += delegate { Iniciar(); };
             KeyPreview = true;
-            KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter && jogar.Enabled) Jogar(); };
+            KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter && !abrirCom.DroppedDown && jogar.Enabled) Jogar(); };
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -289,16 +286,6 @@ namespace Galaxico.Launcher
                 File.WriteAllText(ArquivoPreferencias, Json.Escrever(d), Utf8.SemBom);
             }
             catch { }
-        }
-
-        void DesenharOpcao(object s, DrawItemEventArgs e)
-        {
-            if (e.Index < 0) return;
-            bool marcado = (e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0;
-            using (var b = new SolidBrush(marcado ? Cores.VerdeFundo : Cores.Placa)) e.Graphics.FillRectangle(b, e.Bounds);
-            TextRenderer.DrawText(e.Graphics, abrirCom.Items[e.Index].ToString(), abrirCom.Font,
-                new Rectangle(e.Bounds.X + S(8), e.Bounds.Y, e.Bounds.Width - S(8), e.Bounds.Height),
-                abrirCom.Enabled ? Cores.Marfim : Cores.Inativo, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
         }
 
         void Jogar()

@@ -50,10 +50,18 @@ namespace Galaxico.Launcher
             Controls.AddRange(new Control[] { cancelar, salvar });
             KeyPreview = true;
             KeyDown += (s,e) => {
+                var campo = ActiveControl as ComboBox;
+                if (campo != null && campo.DroppedDown) return;
                 if (e.KeyCode == Keys.Escape) Close();
-                if (e.KeyCode == Keys.Enter && !(ActiveControl is ComboBox && ((ComboBox)ActiveControl).DroppedDown))
+                if (e.KeyCode == Keys.Enter)
                     { if (ActiveControl == cancelar) Close(); else confirmar(); }
             };
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            Nativo.TituloEscuro(Handle);
         }
 
         Label Rotulo(string texto, int x, int y, float pt, Color cor)
@@ -66,10 +74,10 @@ namespace Galaxico.Launcher
 
         void Adicionar(string chave, string nome, int y, bool herdar)
         {
-            Rotulo(nome, herdar ? 42 : 24, y+3, 11, herdar ? Cores.Marfim : Cores.Ambar);
-            var c = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat,
-                Location = new Point(S(194), S(y)), Size = new Size(S(242),S(32)), Font = Fontes.Texto(11,false),
-                BackColor = Cores.Placa, ForeColor = Cores.Marfim, AccessibleName = nome };
+            var rotulo = Rotulo(nome, herdar ? 42 : 24, y+3, 11, herdar ? Cores.Marfim : Cores.Ambar);
+            // Reserve a coluna à direita para o seletor, inclusive com escala de tela fracionária.
+            rotulo.Width = S(182) - rotulo.Left;
+            var c = new Seletor(nome, escala) { Location = new Point(S(194), S(y)), Width = S(242) };
             if (herdar) c.Items.Add("Seguir Naves");
             c.Items.AddRange(new object[] { "Alta", "Média", "Baixa" });
             string valor;

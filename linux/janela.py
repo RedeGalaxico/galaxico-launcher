@@ -25,6 +25,52 @@ def placa(tela, x, y, largura, altura, d, cor, luz, sombra):
     camada(y+u, y+altura-u, cor)
 
 
+def configurar_seletores(app, s, familia):
+    """Mesma paleta no campo, na seta e na lista nativa dos dois diálogos."""
+    estilo = ttk.Style(app)
+    estilo.theme_use("clam")
+    fonte = (familia, -s(14))
+    nome = "Galaxico.TCombobox"
+    # A seta em degraus usa as mesmas medidas de Seletor.cs. O Tk mantém a lista e o teclado.
+    def seta(fundo, cor, aberta=False):
+        largura, altura, u = s(32), s(24), s(2)
+        imagem = tk.PhotoImage(master=app, width=largura, height=altura)
+        imagem.put(fundo, to=(0, 0, largura, altura))
+        for i in range(3):
+            w = (5 - 2*i) * u
+            x = (largura - w) // 2
+            y = (altura - 3*u) // 2 + (2-i if aberta else i) * u
+            imagem.put(cor, to=(x, y, x+w, y+u))
+        return imagem
+
+    if "Galaxico.downarrow" not in estilo.element_names():
+        app.setas = seta(VERDE, MENTA), seta(AMBAR, FUNDO, True), seta(RELEVO, INATIVO)
+        normal, aberta, inativa = app.setas
+        estilo.element_create("Galaxico.downarrow", "image", normal, ("disabled", inativa),
+                              ("pressed", aberta), sticky="")
+    estilo.layout(nome, [("Entry.field", {"sticky": "nswe", "children": [
+        ("Galaxico.downarrow", {"side": "right", "sticky": ""}),
+        ("Combobox.padding", {"sticky": "nswe", "children": [
+            ("Combobox.textarea", {"sticky": "nswe"})]})]})])
+    contorno = [("disabled", RELEVO), ("pressed", AMBAR), ("focus", AMBAR),
+                ("active", MENTA), ("readonly", BORDA)]
+    texto = [("disabled", SECUNDARIO), ("readonly", MARFIM)]
+    estilo.configure(nome, padding=(s(10), s(4), s(6), s(4)),
+                     bordercolor=BORDA, lightcolor=PLACA, darkcolor=PLACA,
+                     fieldbackground=PLACA, foreground=MARFIM, background=VERDE)
+    estilo.map(nome, bordercolor=contorno, foreground=texto, selectforeground=texto,
+               selectbackground=[("readonly", PLACA)], fieldbackground=[("readonly", PLACA)],
+               lightcolor=[("readonly", PLACA)], darkcolor=[("readonly", PLACA)])
+    estilo.configure("ComboboxPopdownFrame", background=BORDA, bordercolor=BORDA,
+                     lightcolor=BORDA, darkcolor=BORDA, relief="flat", borderwidth=s(1))
+    for chave, valor in dict(background=PLACA, foreground=MARFIM, font=fonte,
+                             selectBackground=VERDE, selectForeground=MENTA,
+                             borderWidth=s(4), relief="flat", highlightThickness=0,
+                             activeStyle="none").items():
+        app.option_add("*TCombobox*Listbox." + chave, valor)
+    return dict(style=nome, state="readonly", font=fonte, cursor="hand2", exportselection=False)
+
+
 class Botao(tk.Canvas):
     def __init__(self, tela, s, x, largura, texto, fonte, acao, principal=False):
         self.w, self.h, self.d = s(largura), s(48), s(4)
@@ -137,16 +183,8 @@ class Janela:
         self.registro.place(x=s(41), y=s(242), width=s(470), height=s(100))
         rolagem.place(x=s(513), y=s(242), width=s(17), height=s(100))
         tela.create_text(s(28), s(381), anchor="w", text="Jogar com", font=negrito, fill=MARFIM)
-        estilo = ttk.Style(app)
-        estilo.theme_use("clam")
-        estilo.configure("TCombobox", padding=(s(10), 0, 0, 0), arrowsize=s(15), arrowcolor="black",
-                         bordercolor="white", lightcolor=PLACA, darkcolor=PLACA)
-        estilo.map("TCombobox", fieldbackground=[("readonly", PLACA)], background=[("readonly", "#eef2f2")],
-                   foreground=[("readonly", MARFIM)], selectbackground=[("readonly", PLACA)],
-                   selectforeground=[("readonly", MARFIM)])
-        for chave, cor in dict(background=PLACA, foreground=MARFIM, selectBackground=VERDE, selectForeground=MARFIM).items():
-            app.option_add("*TCombobox*Listbox." + chave, cor)
-        self.seletor = ttk.Combobox(tela, state="readonly", font=(sans, -s(14)), values=[a.nome for a in self.alvos])
+        self.estilo_seletor = configurar_seletores(app, s, sans)
+        self.seletor = ttk.Combobox(tela, values=[a.nome for a in self.alvos], **self.estilo_seletor)
         self.seletor.place(x=s(116), y=s(368), width=s(420), height=s(30))
         self.seletor.current(list(alvos).index(escolha))
         self.seletor.bind("<<ComboboxSelected>>", lambda e: self.iniciar())
@@ -306,11 +344,12 @@ class Janela:
                  font=("Sans", -self.s(18), "bold")).grid(row=0, columnspan=2, pady=margem)
         campos = {}
         for i, (chave, titulo) in enumerate(gx.FAMILIAS.items(), 1):
-            tk.Label(janela, text=titulo, bg=FUNDO, fg=MARFIM).grid(row=i, column=0, sticky="w", padx=margem)
+            tk.Label(janela, text=titulo, bg=FUNDO, fg=AMBAR if chave == "naves" else MARFIM,
+                     font=self.estilo_seletor["font"]).grid(row=i, column=0, sticky="w", padx=margem)
             nomes = dict(gx.NIVEIS) if chave == "naves" else {"": "Seguir Naves", **gx.NIVEIS}
-            campo = ttk.Combobox(janela, state="readonly", values=list(nomes.values()))
+            campo = ttk.Combobox(janela, values=list(nomes.values()), **self.estilo_seletor)
             campo.set(nomes[atual.get(chave, "")])
-            campo.grid(row=i, column=1, padx=margem, pady=6)
+            campo.grid(row=i, column=1, padx=margem, pady=self.s(6), sticky="ew")
             campos[chave] = campo, list(nomes)
         aviso = tk.Label(janela, text="A mudança vale ao reabrir o Minecraft.", bg=FUNDO,
                          fg=SECUNDARIO, wraplength=self.s(340))
