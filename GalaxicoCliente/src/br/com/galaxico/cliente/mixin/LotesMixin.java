@@ -1,6 +1,7 @@
 package br.com.galaxico.cliente.mixin;
 
 import br.com.galaxico.cliente.ImagemFria;
+import br.com.galaxico.cliente.CompatibilidadeGrafica;
 import java.util.List;
 import java.util.zip.Deflater;
 import net.minecraft.client.renderer.texture.*;
@@ -25,7 +26,7 @@ abstract class LotesMixin {
         target="Lnet/minecraft/client/renderer/texture/TextureAtlas;uploadInitialContents()V"))
     private void gxEnviar(TextureAtlas atlas){
         var id=atlas.location();
-        if(maxMipLevel!=0 || !(TextureAtlas.LOCATION_ITEMS.equals(id) || TextureAtlas.LOCATION_BLOCKS.equals(id))){
+        if(CompatibilidadeGrafica.ativa() || maxMipLevel!=0 || !(TextureAtlas.LOCATION_ITEMS.equals(id) || TextureAtlas.LOCATION_BLOCKS.equals(id))){
             uploadInitialContents();
             return;
         }
@@ -34,6 +35,7 @@ abstract class LotesMixin {
         byte[] buffer=new byte[1<<20];
         int lotes=0;
         long poupados=0;
+        boolean repetir = false;
         gx$emLotes=true;
         try {
             for(int inicio=0,fim=0;inicio<todos.size();inicio=fim){
@@ -48,10 +50,18 @@ abstract class LotesMixin {
                 lotes++;
                 for(var s:sprites) poupados+=((ImagemFria)(Object)s.contents()).gx$guardar(z,buffer);
             }
+        } catch (RuntimeException | LinkageError falha) {
+            CompatibilidadeGrafica.falha("envio do atlas em lotes", falha);
+            repetir = true;
         } finally {
             sprites=todos;
             gx$emLotes=false;
             z.end();
+        }
+        if (repetir) {
+            for (var sprite : todos) ((ImagemFria)(Object)sprite.contents()).gx$restaurar();
+            uploadInitialContents();
+            return;
         }
         uploadAnimationFrames();
         System.out.println("[GX_RAM] "+id+" lotes="+lotes+" bytesLiberados="+poupados);

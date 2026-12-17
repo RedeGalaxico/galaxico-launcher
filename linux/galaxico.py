@@ -507,7 +507,17 @@ def baixar_textura(destino, chave, sha, tamanho, progresso):
 
 
 NIVEIS = {"alta": "Alta", "media": "Média", "baixa": "Baixa"}
-FAMILIAS = {"naves": "Naves", "naves.agulha": "Agulha", "naves.vagalume": "Vaga-Lume"}
+MODELOS = {"naves": "Naves", "naves.agulha": "Agulha", "naves.vagalume": "Vaga-Lume"}
+TEXTURAS = {"texturas.naves": "Naves", "texturas.armaduras": "Armaduras", "texturas.itens": "Itens",
+            "texturas.mobs": "Mobs", "texturas.npcs": "NPCs"}
+FAMILIAS = MODELOS | TEXTURAS
+MEMORIA_TEXTURAS = """Estimativa com os cinco grupos no mesmo nível.
+
+Alta   •   RAM 8,9 GiB   •   VRAM dos atlas 1,81 GiB
+Média   •   RAM 8,2 GiB   •   VRAM dos atlas 0,84 GiB
+Baixa   •   RAM 8,1 GiB   •   VRAM dos atlas 0,63 GiB
+
+RAM física no pico de abertura. VRAM estimada dos atlas de itens e blocos, sem mipmaps. O total varia por PC e cena. O modo Compatível pode usar mais RAM."""
 
 
 def arquivo_qualidade(raiz):
@@ -528,11 +538,28 @@ def ler_qualidade(raiz):
     return opcoes
 
 
-def salvar_qualidade(raiz, opcoes):
+def ler_renderizacao(raiz):
+    arquivo = arquivo_qualidade(raiz)
+    if arquivo.is_file():
+        for linha in arquivo.read_text("utf-8").splitlines():
+            chave, _, valor = linha.partition("=")
+            if chave.strip() == "renderizacao" and valor.strip() == "compativel":
+                return "compativel"
+    return "auto"
+
+
+def salvar_qualidade(raiz, opcoes, renderizacao=None):
     arquivo = arquivo_qualidade(raiz)
     linhas = arquivo.read_text("utf-8").splitlines() if arquivo.is_file() else []
     linhas = [l for l in linhas if l.partition("=")[0].strip() not in FAMILIAS]
     linhas.extend(f"{k}={v}" for k, v in opcoes.items() if k in FAMILIAS and v in NIVEIS)
+    if renderizacao is not None:
+        anterior = ler_renderizacao(raiz)
+        linhas = [l for l in linhas if l.partition("=")[0].strip() != "renderizacao"]
+        if anterior != renderizacao:
+            linhas = [l for l in linhas if l.partition("=")[0].strip() != "renderizacao.revisao"]
+            linhas.append(f"renderizacao.revisao={os.urandom(16).hex()}")
+        linhas.append(f"renderizacao={renderizacao}")
     gravar(arquivo, ("\n".join(linhas) + "\n").encode())
 
 

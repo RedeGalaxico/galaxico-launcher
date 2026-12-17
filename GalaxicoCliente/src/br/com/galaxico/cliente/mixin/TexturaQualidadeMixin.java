@@ -1,0 +1,21 @@
+package br.com.galaxico.cliente.mixin;
+
+import br.com.galaxico.cliente.TexturasQualidade;
+import net.minecraft.client.renderer.texture.TextureContents;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.ResourceManager;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+@Mixin(TextureContents.class)
+abstract class TexturaQualidadeMixin {
+    @Inject(method = "load", at = @At("RETURN"), cancellable = true)
+    private static void gxImagem(ResourceManager gerente, Identifier id, CallbackInfoReturnable<TextureContents> retorno) {
+        var original = retorno.getReturnValue();
+        if (original == null || !id.getPath().endsWith(".png") || !TexturasQualidade.ativa(id)) return;
+        var menor = TexturasQualidade.reduzir(id, original.image());
+        if (menor != original.image()) retorno.setReturnValue(new TextureContents(menor, original.metadata()));
+    }
+}

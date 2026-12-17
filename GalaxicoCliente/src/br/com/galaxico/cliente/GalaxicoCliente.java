@@ -21,6 +21,7 @@ import net.minecraft.resources.Identifier;
 /** Melhorias visuais do servidor Galáxico. O servidor funciona igual para quem joga sem o mod. */
 public final class GalaxicoCliente implements ClientModInitializer {
     private static boolean apresentado;
+    private static boolean confirmouMenu;
     private static KeyMapping teclaAnimacoes, teclaMaos;
 
     /** Avisa o servidor que este cliente desenha as armaduras sozinho. */
@@ -62,6 +63,11 @@ public final class GalaxicoCliente implements ClientModInitializer {
     }
 
     private static void tick(Minecraft cliente) {
+        if (!confirmouMenu && cliente.gui.screen() instanceof net.minecraft.client.gui.screens.TitleScreen
+            && cliente.gui.overlay() == null) {
+            confirmouMenu = true;
+            CompatibilidadeGrafica.menuCarregado();
+        }
         if (cliente.player == null) return;
         if(!verificado && ClientPlayNetworking.canSend(Pronto.TYPE)){
             verificado=true;

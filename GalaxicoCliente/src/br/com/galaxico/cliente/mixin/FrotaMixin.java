@@ -1,6 +1,7 @@
 package br.com.galaxico.cliente.mixin;
 
 import br.com.galaxico.cliente.jetpack.FrotaGpu;
+import br.com.galaxico.cliente.CompatibilidadeGrafica;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import java.util.*;
 import net.minecraft.client.renderer.feature.*;
@@ -18,7 +19,13 @@ abstract class FrotaMixin {
     @ModifyVariable(method="prepareGroup", at=@At("HEAD"), argsOnly=true, ordinal=0)
     private List<?> gxPreparar(List<?> lista,FeatureFrameContext ctx,List<?> orig,boolean ordenado){
         if(!((Object)this instanceof CustomFeatureRenderer))return lista;
-        var lote=FrotaGpu.preparar(ctx,lista);
+        FrotaGpu.Lote lote;
+        try {
+            lote = FrotaGpu.preparar(ctx, lista);
+        } catch (RuntimeException | LinkageError falha) {
+            CompatibilidadeGrafica.falha("preparo da geometria", falha);
+            return lista;
+        }
         if(lote==null)return lista;
         if(gxLotes==null)gxLotes=new HashMap<>();
         gxLotes.put(groups.size(),lote);
@@ -28,7 +35,17 @@ abstract class FrotaMixin {
     private void gxExecutar(FeatureFrameContext ctx,OitStage oit,RenderPass pass,int i,List<?> lista,boolean ordem,CallbackInfo ci){
         if(gxLotes==null)return;
         var lote=gxLotes.get(i);
-        if(lote!=null){lote.desenhar(ctx,oit,pass);ci.cancel();}
+        if (lote != null) {
+            // O grupo original entrou vazio neste quadro. O emissor padrão volta no próximo.
+            if (!CompatibilidadeGrafica.ativa()) {
+                try {
+                    lote.desenhar(ctx, oit, pass);
+                } catch (RuntimeException | LinkageError falha) {
+                    CompatibilidadeGrafica.falha("desenho da geometria", falha);
+                }
+            }
+            ci.cancel();
+        }
     }
     @Inject(method="finishExecute",at=@At("TAIL"))
     private void gxFim(FeatureFrameContext ctx,CallbackInfo ci){

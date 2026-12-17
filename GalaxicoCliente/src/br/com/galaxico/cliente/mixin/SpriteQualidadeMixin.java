@@ -1,0 +1,26 @@
+package br.com.galaxico.cliente.mixin;
+
+import br.com.galaxico.cliente.TexturasQualidade;
+import com.mojang.blaze3d.platform.NativeImage;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Set;
+import net.minecraft.client.renderer.texture.atlas.SpriteResourceLoader;
+import net.minecraft.client.resources.metadata.animation.AnimationMetadataSection;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.Resource;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Redirect;
+
+@Mixin(SpriteResourceLoader.class)
+interface SpriteQualidadeMixin {
+    @Redirect(method = "lambda$create$0", at = @At(value = "INVOKE",
+        target = "Lcom/mojang/blaze3d/platform/NativeImage;read(Ljava/io/InputStream;)Lcom/mojang/blaze3d/platform/NativeImage;"))
+    private static NativeImage gxImagem(InputStream arquivo, Set<?> secoes, Identifier id, Resource recurso) throws IOException {
+        boolean reduzir = TexturasQualidade.ativa(id)
+            && recurso.metadata().getSection(AnimationMetadataSection.TYPE).isEmpty();
+        NativeImage imagem = NativeImage.read(arquivo);
+        return reduzir ? TexturasQualidade.reduzir(id, imagem) : imagem;
+    }
+}

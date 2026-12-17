@@ -13,11 +13,21 @@ namespace Galaxico.Launcher
         readonly Dictionary<string, ComboBox> opcoes = new Dictionary<string, ComboBox>();
         readonly Dictionary<string, string> dados = new Dictionary<string, string>();
         readonly Label resumo;
+        readonly Seletor renderizacao;
+        const string MemoriaTexturas = @"Estimativa com os cinco grupos no mesmo nível.
+
+Alta   •   RAM 8,9 GiB   •   VRAM dos atlas 1,81 GiB
+Média   •   RAM 8,2 GiB   •   VRAM dos atlas 0,84 GiB
+Baixa   •   RAM 8,1 GiB   •   VRAM dos atlas 0,63 GiB
+
+RAM física no pico de abertura. VRAM estimada dos atlas de itens e blocos, sem mipmaps. O total varia por PC e cena. O modo Compatível pode usar mais RAM.";
+
         int S(int n) { return (int)Math.Round(n * escala); }
 
         public Qualidade(string jogo, float k)
         {
-            escala = k;
+            var area = Screen.FromPoint(Cursor.Position).WorkingArea;
+            escala = Math.Min(k, Math.Min((area.Height - 54F) / 570F, (area.Width - 32F) / 460F));
             arquivo = Path.Combine(jogo, "launcher", "qualidade.properties");
             if (File.Exists(arquivo))
                 foreach (var linha in File.ReadAllLines(arquivo)) {
@@ -27,20 +37,40 @@ namespace Galaxico.Launcher
             Text = "Galáxico · Qualidade";
             BackColor = Cores.Petroleo;
             AutoScaleMode = AutoScaleMode.None;
-            ClientSize = new Size(S(460), S(368));
+            ClientSize = new Size(S(460), S(570));
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
-            Rotulo("Qualidade dos modelos", 24, 18, 15, Cores.Menta);
-            Rotulo("Média simplifica detalhes. Baixa corta 60% dos triângulos.", 24, 52, 9.5F, Cores.Marfim);
-            Adicionar("naves", "Naves", 95, false);
-            Adicionar("naves.agulha", "Agulha", 142, true);
-            Adicionar("naves.vagalume", "Vaga-Lume", 186, true);
-            resumo = Rotulo("", 24, 237, 10, Cores.Menta);
+            Rotulo("Modelos de naves", 24, 14, 15, Cores.Menta);
+            Adicionar("naves", "Naves", 45, false);
+            Adicionar("naves.agulha", "Agulha", 81, true);
+            Adicionar("naves.vagalume", "Vaga-Lume", 117, true);
+            resumo = Rotulo("", 24, 153, 10, Cores.Menta);
             Atualizar();
-            Rotulo("A mudança vale ao abrir o Minecraft novamente.", 24, 264, 10, Cores.Secundario);
-            var cancelar = new Botao("Cancelar", false) { Location = new Point(S(24),S(305)), Size = new Size(S(142),S(42)), Font = Fontes.Texto(11,true) };
-            var salvar = new Botao("Salvar", true) { Location = new Point(S(178),S(305)), Size = new Size(S(258),S(42)), Font = Fontes.Texto(11,true) };
+            Rotulo("Texturas", 24, 187, 15, Cores.Menta);
+            Adicionar("texturas.naves", "Naves", 220, false);
+            Adicionar("texturas.armaduras", "Armaduras", 256, false);
+            Adicionar("texturas.itens", "Itens", 292, false);
+            Adicionar("texturas.mobs", "Mobs", 328, false);
+            Adicionar("texturas.npcs", "NPCs", 364, false);
+            Rotulo("Renderização", 24, 413, 11, Cores.Menta);
+            renderizacao = new Seletor("Renderização", escala) { Location = new Point(S(194), S(410)), Width = S(242) };
+            renderizacao.Items.AddRange(new object[] { "GPU automática", "Compatível" });
+            string modo;
+            dados.TryGetValue("renderizacao", out modo);
+            renderizacao.SelectedIndex = modo == "compativel" ? 1 : 0;
+            Controls.Add(renderizacao);
+            Rotulo("Abra o Minecraft novamente.", 24, 470, 10, Cores.Secundario);
+            var memoria = new Botao("RAM e VRAM", false) {
+                Location = new Point(S(310), S(459)), Size = new Size(S(126), S(36)),
+                Font = Fontes.Texto(10, true)
+            };
+            memoria.Click += delegate {
+                MessageBox.Show(this, MemoriaTexturas, "Memória das texturas", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+            Controls.Add(memoria);
+            var cancelar = new Botao("Cancelar", false) { Location = new Point(S(24),S(512)), Size = new Size(S(142),S(42)), Font = Fontes.Texto(11,true) };
+            var salvar = new Botao("Salvar", true) { Location = new Point(S(178),S(512)), Size = new Size(S(258),S(42)), Font = Fontes.Texto(11,true) };
             cancelar.Click += delegate { Close(); };
             Action confirmar = delegate {
                 try { Gravar(); DialogResult = DialogResult.OK; }
@@ -106,6 +136,11 @@ namespace Galaxico.Launcher
                 var valor = Valor(chave);
                 if (valor == null) dados.Remove(chave); else dados[chave] = valor;
             }
+            string salvo;
+            dados.TryGetValue("renderizacao", out salvo);
+            string selecionado = renderizacao.SelectedIndex == 1 ? "compativel" : "auto";
+            if ((salvo ?? "auto") != selecionado) dados["renderizacao.revisao"] = Guid.NewGuid().ToString("N");
+            dados["renderizacao"] = selecionado;
             Directory.CreateDirectory(Path.GetDirectoryName(arquivo));
             string tmp = arquivo + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try {

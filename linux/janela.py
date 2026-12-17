@@ -3,7 +3,7 @@ import base64
 import queue
 import threading
 import tkinter as tk
-from tkinter import font, ttk
+from tkinter import font, messagebox, ttk
 
 import galaxico as gx
 
@@ -331,8 +331,9 @@ class Janela:
             return
         try:
             atual = gx.ler_qualidade(inst.pasta)
+            modo = gx.ler_renderizacao(inst.pasta)
         except (OSError, ValueError) as erro:
-            self.log(f"Erro ao ler a qualidade das naves — {erro}")
+            self.log(f"Erro ao ler as opções de qualidade — {erro}")
             return
         janela = tk.Toplevel(self.app, bg=FUNDO)
         janela.title("Galáxico · Qualidade")
@@ -340,35 +341,47 @@ class Janela:
         janela.resizable(False, False)
         janela.grab_set()
         margem = self.s(16)
-        tk.Label(janela, text="Qualidade das naves", bg=FUNDO, fg=MENTA,
+        tk.Label(janela, text="Modelos de naves", bg=FUNDO, fg=MENTA,
                  font=("Sans", -self.s(18), "bold")).grid(row=0, columnspan=2, pady=margem)
         campos = {}
         for i, (chave, titulo) in enumerate(gx.FAMILIAS.items(), 1):
+            if i == len(gx.MODELOS) + 1:
+                tk.Label(janela, text="Texturas", bg=FUNDO, fg=MENTA,
+                         font=("Sans", -self.s(18), "bold")).grid(row=i, columnspan=2, pady=margem)
+            linha = i if chave in gx.MODELOS else i + 1
             tk.Label(janela, text=titulo, bg=FUNDO, fg=AMBAR if chave == "naves" else MARFIM,
-                     font=self.estilo_seletor["font"]).grid(row=i, column=0, sticky="w", padx=margem)
-            nomes = dict(gx.NIVEIS) if chave == "naves" else {"": "Seguir Naves", **gx.NIVEIS}
+                     font=self.estilo_seletor["font"]).grid(row=linha, column=0, sticky="w", padx=margem)
+            nomes = dict(gx.NIVEIS) if not chave.startswith("naves.") else {"": "Seguir Naves", **gx.NIVEIS}
             campo = ttk.Combobox(janela, values=list(nomes.values()), **self.estilo_seletor)
-            campo.set(nomes[atual.get(chave, "")])
-            campo.grid(row=i, column=1, padx=margem, pady=self.s(6), sticky="ew")
+            campo.set(nomes[atual.get(chave, "" if chave.startswith("naves.") else "alta")])
+            campo.grid(row=linha, column=1, padx=margem, pady=self.s(6), sticky="ew")
             campos[chave] = campo, list(nomes)
+        tk.Label(janela, text="Renderização", bg=FUNDO, fg=MENTA).grid(row=len(gx.FAMILIAS)+2, column=0, sticky="w", padx=margem)
+        grafico = ttk.Combobox(janela, values=["GPU automática", "Compatível"], **self.estilo_seletor)
+        grafico.current(1 if modo == "compativel" else 0)
+        grafico.grid(row=len(gx.FAMILIAS)+2, column=1, padx=margem, pady=6)
         aviso = tk.Label(janela, text="A mudança vale ao reabrir o Minecraft.", bg=FUNDO,
                          fg=SECUNDARIO, wraplength=self.s(340))
-        aviso.grid(row=4, columnspan=2, padx=margem, pady=margem)
+        aviso.grid(row=len(gx.FAMILIAS)+3, column=0, padx=margem, pady=margem)
+        ttk.Button(janela, text="RAM e VRAM", command=lambda: messagebox.showinfo(
+            "Memória das texturas", gx.MEMORIA_TEXTURAS, parent=janela)
+        ).grid(row=len(gx.FAMILIAS)+3, column=1, padx=margem, pady=margem)
 
         def salvar():
             opcoes = {k: valores[c.current()] for k, (c, valores) in campos.items()}
+            modo_escolhido = "compativel" if grafico.current() == 1 else "auto"
             try:
                 if inst.alvo.id in gx.VERSOES and inst.alvo.pasta != inst.pasta:
-                    gx.salvar_qualidade(inst.alvo.pasta, opcoes)
-                gx.salvar_qualidade(inst.pasta, opcoes)
+                    gx.salvar_qualidade(inst.alvo.pasta, opcoes, modo_escolhido)
+                gx.salvar_qualidade(inst.pasta, opcoes, modo_escolhido)
             except (OSError, ValueError) as erro:
                 aviso.configure(text=str(erro), fg=AMBAR)
                 return
             janela.destroy()
             self.log("Qualidade salva. Abra o Minecraft novamente para aplicar.")
 
-        ttk.Button(janela, text="Cancelar", command=janela.destroy).grid(row=5, column=0, pady=margem, padx=margem)
-        ttk.Button(janela, text="Salvar", command=salvar).grid(row=5, column=1, pady=margem)
+        ttk.Button(janela, text="Cancelar", command=janela.destroy).grid(row=len(gx.FAMILIAS)+4, column=0, pady=margem, padx=margem)
+        ttk.Button(janela, text="Salvar", command=salvar).grid(row=len(gx.FAMILIAS)+4, column=1, pady=margem)
         janela.bind("<Escape>", lambda e: janela.destroy())
 
     def abrir_pasta(self):

@@ -10,13 +10,31 @@ Na entrega 2.10.20, os seletores **Jogar com**, **Naves**, **Agulha** e **Vaga-L
 
 No Linux, a opção fica disponível após verificar uma instância com instalação direta. Na importação manual, crie o arquivo UTF-8 `launcher/qualidade.properties` na pasta do jogo importado. Use `naves=media`, por exemplo. As chaves opcionais `naves.agulha` e `naves.vagalume` aceitam os mesmos valores `alta`, `media` e `baixa`.
 
+## Qualidade das texturas e recuperação gráfica na 2.10.25
+
+Em **Qualidade**, escolha **Alta**, **Média** ou **Baixa** separadamente para Naves, Armaduras, Itens, Mobs e NPCs. As opções de geometria das naves ficam acima das texturas. Depois de salvar, reabra o Minecraft.
+
+Em **Renderização**, **GPU automática** usa primeiro os caminhos gráficos otimizados. Após uma falha detectada, o cliente volta ao emissor padrão de geometria ou ao envio padrão do atlas. Se a carga inicial não terminar, a próxima abertura usa **Compatível**. Também é possível selecionar esse modo no launcher. Para tentar novamente a GPU após atualizar o driver, salve **Compatível**, depois salve **GPU automática** e abra o jogo. Os dois modos dependem da renderização OpenGL do Minecraft.
+
+Para configurar manualmente no jogo importado, use chaves `texturas.naves`, `texturas.armaduras`, `texturas.itens`, `texturas.mobs` e `texturas.npcs` no arquivo `launcher/qualidade.properties`. Cada chave aceita `alta`, `media` ou `baixa`. Use `renderizacao=compativel` para forçar o fallback.
+
+### Estimativa de memória
+
+| Nível | Pico de RAM física | VRAM estimada dos atlas |
+|---|---:|---:|
+| Alta | 8,9 GiB | 1,81 GiB |
+| Média | 8,2 GiB | 0,84 GiB |
+| Baixa | 8,1 GiB | 0,63 GiB |
+
+Os valores usam a mesma qualidade nos cinco grupos e o mesmo perfil de geometria. RAM é o pico físico do cliente até o menu no teste local. VRAM é a estimativa para os atlas de itens e blocos em RGBA8 sem mipmaps, pelas dimensões registradas no jogo. O botão **RAM e VRAM** mostra os valores no launcher. O uso total depende da GPU, dos mods, das configurações e da cena. O modo Compatível pode consumir mais RAM.
+
 ## Linux
 
 Use Python 3.9 ou mais recente. A janela usa Tk (`python3-tk` no Ubuntu/Debian ou `python3-tkinter` no Fedora). O terminal funciona sem Tk. A conta e o Java 25 do Minecraft ficam no launcher escolhido. Abra esse launcher uma vez e feche o jogo antes de sincronizar.
 
 ### Janela do launcher
 
-Ao abrir o Galáxico Linux 1.1.1, confira o launcher em **Jogar com**. O programa verifica automaticamente os arquivos do perfil selecionado e repete a verificação ao trocar de launcher. A barra de 40 segmentos acompanha o progresso. O registro mostra os arquivos conferidos, a pasta do jogo e as instruções de abertura.
+Ao abrir o Galáxico Linux 1.2.2, confira o launcher em **Jogar com**. O programa verifica automaticamente os arquivos do perfil selecionado e repete a verificação ao trocar de launcher. A barra de 40 segmentos acompanha o progresso. O registro mostra os arquivos conferidos, a pasta do jogo e as instruções de abertura.
 
 - **JOGAR** ou **Enter** abre o launcher selecionado depois da verificação. Quando for necessária uma importação, a janela indica o arquivo.
 - **Abrir pasta** usa `xdg-open` para abrir a instância verificada ou a pasta do pacote de importação. Durante a verificação, abre a pasta de dados do Galáxico.
@@ -28,10 +46,10 @@ A janela segue as medidas, cores e controles da versão Windows. A decoração d
 
 Na [release oficial do GitHub](https://github.com/RedeGalaxico/galaxico-launcher/releases/latest), baixe o arquivo `.pkg.tar.zst` e `SHA256SUMS` na mesma pasta. Mantenha o pacote compactado. Se usar o artefato de testes do GitHub Actions, extraia somente o ZIP externo.
 
-Na pasta dos dois arquivos, confira o SHA-256 e instale. O exemplo usa a versão 1.2.1-1. Se o pacote tiver outra versão, ajuste o nome.
+Na pasta dos dois arquivos, confira o SHA-256 e instale. O exemplo usa a versão 1.2.2-1. Se o pacote tiver outra versão, ajuste o nome.
 
 ```sh
-sha256sum -c SHA256SUMS && sudo pacman -U ./galaxico-launcher-1.2.1-1-any.pkg.tar.zst
+sha256sum -c SHA256SUMS && sudo pacman -U ./galaxico-launcher-1.2.2-1-any.pkg.tar.zst
 ```
 
 O pacote instala o programa em `/usr/bin/galaxico-launcher`, o ícone e o atalho **Galáxico Launcher** para todos os usuários. O pacman resolve as dependências Python, Tk e xdg-utils. Escolha e instale à parte um launcher de Minecraft compatível. Para migrar de uma cópia que você instalou por usuário, retire antes o atalho pessoal com `python3 ~/.local/share/galaxico/GalaxicoLauncher-Linux.pyz --desinstalar`.
@@ -55,7 +73,7 @@ sudo pacman -R galaxico-launcher
 ```sh
 sudo pacman -S --needed base-devel python tk xdg-utils
 python3 build.py --arch
-sudo pacman -U ./dist/galaxico-launcher-1.2.1-1-any.pkg.tar.zst
+sudo pacman -U ./dist/galaxico-launcher-1.2.2-1-any.pkg.tar.zst
 ```
 
 O comando de build roda como usuário comum. Ele prepara a receita de `linux/arch/PKGBUILD.in` com a versão de `launcherLinux` e os hashes dos arquivos locais, depois chama o `makepkg`. Avance `pkgrel` para revisões exclusivas do empacotamento e volte a 1 a cada nova versão do aplicativo. O fluxo do Arch gera um artefato por 90 dias, independente das releases oficiais. O pacote local não tem assinatura GPG. Baixe-o somente do projeto e mantenha as políticas de assinatura do sistema.
@@ -218,7 +236,7 @@ git commit -m "Descreva a mudança e a versão"
 git push origin main
 ```
 
-Para incluir o pacote Arch já testado, coloque o `.pkg.tar.zst` em `dist/` e passe `--arch` com o nome do arquivo nas duas etapas. O publicador compara o executável interno com a build portátil, registra o SHA-256 e inclui `SHA256SUMS`. Se a entrega usar uma versão oficial diferente da versão do mod, passe `--entrega` junto com `--mod` e `--rev`. Na entrega 2.10.20, use `--arch galaxico-launcher-1.2.1-1-any.pkg.tar.zst` nas duas etapas.
+Para incluir o pacote Arch já testado, coloque o `.pkg.tar.zst` em `dist/` e passe `--arch` com o nome do arquivo nas duas etapas. O publicador compara o executável interno com a build portátil, registra o SHA-256 e inclui `SHA256SUMS`. Se a entrega usar uma versão oficial diferente da versão do mod, passe `--entrega` junto com `--mod` e `--rev`. Na entrega 2.10.25, use `--arch galaxico-launcher-1.2.2-1-any.pkg.tar.zst` nas duas etapas.
 
 ### Publicar a entrega aprovada
 

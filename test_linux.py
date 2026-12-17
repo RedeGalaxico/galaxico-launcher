@@ -344,7 +344,7 @@ class Linux(unittest.TestCase):
             app.update()
             menu, = [w for w in app.winfo_children() if isinstance(w, tk.Toplevel)]
             campos = [w for w in menu.winfo_children() if w.winfo_class() == "TCombobox"]
-            self.assertEqual([c.get() for c in campos], ["Alta", "Seguir Naves", "Seguir Naves"])
+            self.assertEqual([c.get() for c in campos], ["Alta", "Seguir Naves", "Seguir Naves", "Alta", "Alta", "Alta", "Alta", "Alta", "GPU automática"])
             for campo in (tela.seletor, *campos):
                 self.assertEqual(str(campo["style"]), "Galaxico.TCombobox")
                 self.assertTrue(campo.instate(["readonly"]))
@@ -362,10 +362,19 @@ class Linux(unittest.TestCase):
             self.assertTrue(menu.winfo_exists())
             campos[0].set("Média")
             campos[1].set("Baixa")
+            campos[3].set("Baixa")
+            campos[4].set("Média")
+            campos[5].set("Alta")
+            campos[6].set("Média")
+            campos[7].set("Baixa")
+            campos[8].set("Compatível")
             salvar, = [w for w in menu.winfo_children() if w.winfo_class() == "TButton" and w["text"] == "Salvar"]
             salvar.invoke()
             app.update()
-            self.assertEqual(gx.ler_qualidade(tela.inst.pasta), {"naves": "media", "naves.agulha": "baixa"})
+            self.assertEqual(gx.ler_qualidade(tela.inst.pasta), {"naves": "media", "naves.agulha": "baixa",
+                             "texturas.naves": "baixa", "texturas.armaduras": "media", "texturas.itens": "alta",
+                             "texturas.mobs": "media", "texturas.npcs": "baixa"})
+            self.assertEqual(gx.ler_renderizacao(tela.inst.pasta), "compativel")
             clicar(tela.verificar)
             self.assertTrue(tela.ocupado)
             clicar(tela.jogar)

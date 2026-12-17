@@ -1,6 +1,7 @@
 package br.com.galaxico.cliente.jetpack;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import br.com.galaxico.cliente.CompatibilidadeGrafica;
 import com.mojang.blaze3d.vertex.*;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.RenderPass;
@@ -124,7 +125,7 @@ public final class FrotaGpu implements SubmitNodeCollector.CustomGeometryRendere
             }
         }
     }
-    static boolean permiteOclusao(){return !compatibilidade&&!desativado;}
+    static boolean permiteOclusao(){return !CompatibilidadeGrafica.ativa()&&!compatibilidade&&!desativado;}
     private static boolean shaders(){
         if(!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("iris"))return false;
         try{
@@ -182,9 +183,9 @@ public final class FrotaGpu implements SubmitNodeCollector.CustomGeometryRendere
                 ini=fim;
             }
             return e.pronto=true;
-        }catch(RuntimeException ex){
+        }catch(RuntimeException | LinkageError ex){
             e.liberar();desativado=true;
-            System.err.println("[GX_GPU] Usando o caminho original. "+ex);
+            CompatibilidadeGrafica.falha("buffer de geometria", ex);
             return false;
         }
     }
@@ -204,7 +205,7 @@ public final class FrotaGpu implements SubmitNodeCollector.CustomGeometryRendere
         return e;
     }
     public static Lote preparar(FeatureFrameContext ctx,List<?> lista){
-        if(desativado||compatibilidade||lista.isEmpty()||!RenderSystem.isOnRenderThread())return null;
+        if(CompatibilidadeGrafica.ativa()||desativado||compatibilidade||lista.isEmpty()||!RenderSystem.isOnRenderThread())return null;
         // Mesma fase sólida, materiais diferentes. Manter as posições dos outros desenhos.
         boolean antigo=Boolean.getBoolean("galaxico.otimizacao.loteAntigo");
         int elegiveis=0;
@@ -227,7 +228,7 @@ public final class FrotaGpu implements SubmitNodeCollector.CustomGeometryRendere
             try{
                 var g=antigo?null:Instancias.obter(s,preparado);
                 if(g!=null){lote.incluir(g);continue;}
-            }catch(RuntimeException|LinkageError ex){Instancias.falha(ex);}
+            }catch(RuntimeException|LinkageError ex){Instancias.falha(ex);CompatibilidadeGrafica.falha("preparo das instâncias", ex);return null;}
             var e=f==null?null:f.obter(pose,tipo);
             if(e==null){
                 var d=buffer.appendDraw(tipo.format(),tipo.primitiveTopology());
@@ -248,7 +249,7 @@ public final class FrotaGpu implements SubmitNodeCollector.CustomGeometryRendere
         }
         try{
             for(var cmd:lote.comandos)if(cmd.grupo!=null)cmd.grupo.preparar();
-        }catch(RuntimeException|LinkageError ex){Instancias.falha(ex);return null;}
+        }catch(RuntimeException|LinkageError ex){Instancias.falha(ex);CompatibilidadeGrafica.falha("envio das instâncias", ex);return null;}
         return lote;
     }
 }

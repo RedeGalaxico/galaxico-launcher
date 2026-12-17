@@ -8,6 +8,8 @@
     "AtlasMixin",
     "ImagemSprite",
     "CargaMixin",
+    "SpriteQualidadeMixin",
+    "TexturaQualidadeMixin",
     "ModeloMixin",
     "FonteMixin",
     "GlifoMixin",

@@ -7,7 +7,7 @@ import java.util.*;
 import net.fabricmc.loader.api.FabricLoader;
 
 /** Preferências exclusivamente locais. A escolha fica fixa enquanto as malhas estão na GPU. */
-final class Qualidade {
+public final class Qualidade {
     private static final Properties OPCOES = ler();
     private static final String RAIZ = "/assets/galaxico/";
 
@@ -30,6 +30,22 @@ final class Qualidade {
             if (Files.exists(global)) return ler(global);
         }
         return ler(FabricLoader.getInstance().getGameDir().resolve("launcher/qualidade.properties"));
+    }
+
+    public static boolean renderizacaoManual() {
+        return "compativel".equals(OPCOES.getProperty("renderizacao"));
+    }
+
+    public static String revisaoGrafica() {
+        return OPCOES.getProperty("renderizacao.revisao", "inicial");
+    }
+
+    public static String texturas(String categoria) {
+        return switch (OPCOES.getProperty("texturas." + categoria, "alta")) {
+            case "baixa" -> "baixa";
+            case "media" -> "media";
+            default -> "alta";
+        };
     }
 
     static String nivel(Properties p, String familia) {

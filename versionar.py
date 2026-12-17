@@ -34,7 +34,8 @@ def arquivos(pasta, raiz=None):
             p = base / nome
             rel = p.relative_to(raiz or pasta).as_posix()
             if (rel == "build.py" or rel.startswith("src/") and p.suffix == ".java"
-                    or rel.startswith("resources/") and p.suffix in {".json", ".png", ".bin", ".gxa", ".gxj", ".vsh", ".fsh"}):
+                    or rel.startswith("resources/") and p.suffix in {".json", ".png", ".bin", ".gxa", ".gxj", ".vsh", ".fsh"}
+                    or rel == "resources/assets/galaxico/qualidade-bettermodel.tsv"):
                 resultado[rel] = p
             else:
                 raise SystemExit(f"Arquivo inesperado na cópia pública: {rel}")

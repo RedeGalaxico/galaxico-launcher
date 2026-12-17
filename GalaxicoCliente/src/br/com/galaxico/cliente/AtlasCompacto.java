@@ -93,6 +93,16 @@ public final class AtlasCompacto extends Stitcher<SpriteContents> {
     }
     @Override public void stitch(){
         super.stitch();
+        try {
+            compactar();
+        } catch (RuntimeException | LinkageError falha) {
+            plano = null;
+            dados.clear();
+            CompatibilidadeGrafica.falha("montagem do atlas", falha);
+        }
+    }
+
+    private void compactar() {
         int w=super.getWidth(),h=super.getHeight();
         long area=(long)w*h;
         if(area<4096L*4096)return;
