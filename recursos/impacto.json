@@ -130,5 +130,16 @@
       "ram": 8674869248,
       "atlas": 671121408
     }
-  ]
+  ],
+  "pilha": {
+    "partes": 11,
+    "interface": {
+      "sha1": "90bf8310db9b18e9632512c97e40c2b5bfdb9c34",
+      "pngs": 54,
+      "bytesRgba8": 113588376
+    },
+    "partesDaReferenciaRamAtlas": 10,
+    "versao": "2.10.28",
+    "pixelsRgba8ElegiveisAdicionais": 0
+  }
 }

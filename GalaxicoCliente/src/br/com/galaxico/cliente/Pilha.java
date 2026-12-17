@@ -22,10 +22,14 @@ public final class Pilha {
         "b5877ec64fdf58ad2d9a47f65d1049d83b8df8af",
         "392dc04190bba31596259c335610cc0e22748147",
         "3024277945ad6b8506f639e7f64dcf32fe5d2b34",
-        "db2fd237fe1472227eac2b6fab50ac5b3c22671a"
+        "db2fd237fe1472227eac2b6fab50ac5b3c22671a",
+        "90bf8310db9b18e9632512c97e40c2b5bfdb9c34"
     );
     static final byte[] assinatura=HexFormat.of().parseHex(String.join("",HASH));
-    private static String nome(int i){return PREFIXO+"0"+(HASH.size()-1-i)+"_"+HASH.get(i);}
+    private static String nome(int i){
+        int ordem=HASH.size()-1-i;
+        return PREFIXO+(ordem<10?"0":"")+ordem+"_"+HASH.get(i);
+    }
 
     public static void adicionar(Consumer<Pack> destino){
         var bases=new LinkedHashSet<Path>();
