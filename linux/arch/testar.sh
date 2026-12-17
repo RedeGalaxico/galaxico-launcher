@@ -41,12 +41,13 @@ def verificar(app):
     assert app.title() == "Galáxico"
     tela, = app.winfo_children()
     botoes = [b for b in tela.winfo_children() if isinstance(b, tk.Canvas)]
-    assert [b.texto for b in botoes] == ["JOGAR", "Abrir pasta", "Verificar"]
+    assert [b.texto for b in botoes] == ["JOGAR", "Qualidade", "Abrir pasta", "Verificar"]
     limite = time.monotonic() + 10
     while not botoes[0].ativo and time.monotonic() < limite:
         app.update()
         time.sleep(0.01)
-    assert botoes[0].ativo and botoes[2].ativo
+    assert botoes[0].ativo and botoes[2].ativo and botoes[3].ativo
+    assert not botoes[1].ativo  # O arquivo de importação ainda não tem pasta do jogo.
     assert (Path.home() / ".local/share/galaxico/Galaxico.mrpack").read_bytes() == b"teste"
     app.destroy()
     print("Janela validada no Arch Linux")

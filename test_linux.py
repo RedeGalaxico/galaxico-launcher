@@ -339,6 +339,18 @@ class Linux(unittest.TestCase):
             self.assertEqual(len(tela.blocos), 40)
             self.assertTrue(tela.jogar.ativo, tela.registro.get("1.0", "end"))
             self.assertIn("Fabric 0.19.5", tela.tela.itemcget(tela.sub, "text"))
+            self.assertTrue(tela.qualidade.ativo)
+            clicar(tela.qualidade)
+            app.update()
+            menu, = [w for w in app.winfo_children() if isinstance(w, tk.Toplevel)]
+            campos = [w for w in menu.winfo_children() if w.winfo_class() == "TCombobox"]
+            self.assertEqual([c.get() for c in campos], ["Alta", "Seguir Naves", "Seguir Naves"])
+            campos[0].set("Média")
+            campos[1].set("Baixa")
+            salvar, = [w for w in menu.winfo_children() if w.winfo_class() == "TButton" and w["text"] == "Salvar"]
+            salvar.invoke()
+            app.update()
+            self.assertEqual(gx.ler_qualidade(tela.inst.pasta), {"naves": "media", "naves.agulha": "baixa"})
             clicar(tela.verificar)
             self.assertTrue(tela.ocupado)
             clicar(tela.jogar)
