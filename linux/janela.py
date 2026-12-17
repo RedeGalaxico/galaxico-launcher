@@ -191,7 +191,7 @@ class Janela:
         self.jogar = Botao(tela, s, 24, 166, "JOGAR", (sans, -s(18.67), "bold"), self.abrir, True)
         self.qualidade = Botao(tela, s, 200, 112, "Qualidade", negrito, self.escolher_qualidade)
         self.pasta = Botao(tela, s, 322, 106, "Abrir pasta", negrito, self.abrir_pasta)
-        self.verificar = Botao(tela, s, 438, 98, "Verificar", negrito, self.iniciar)
+        self.verificar = Botao(tela, s, 438, 98, "Verificar", negrito, lambda: self.iniciar(manual=True))
         app.bind("<Return>", lambda e: self.jogar.invocar())
         app.bind("<KP_Enter>", lambda e: self.jogar.invocar())
         app.protocol("WM_DELETE_WINDOW", self.fechar)
@@ -244,7 +244,7 @@ class Janela:
         else:
             self.app.destroy()
 
-    def iniciar(self):
+    def iniciar(self, manual=False):
         if self.ocupado:
             return
         self.ocupado = True
@@ -261,17 +261,17 @@ class Janela:
         self.escrever(self.detalhe, "")
         self.barra(-1)
         alvo = self.alvos[self.seletor.current()]
-        threading.Thread(target=self.executar, args=(alvo,), daemon=True).start()
+        threading.Thread(target=self.executar, args=(alvo, manual), daemon=True).start()
         self.app.after(35, self.consultar)
 
-    def executar(self, alvo):
+    def executar(self, alvo, manual):
         def log(s):
             self.fila.put(("log", s))
         def etapa(s, p):
             self.fila.put(("etapa", (s, p)))
         try:
             if not self.manifesto:
-                gx.atualizar_launcher(self.config, log)
+                gx.atualizar_launcher(self.config, log, manual=manual)
             resultado = gx.preparar(self.config, alvo, self.manifesto, log, etapa)
             self.fila.put(("fim", resultado))
         except Exception as erro:
@@ -344,6 +344,7 @@ class Janela:
         tk.Label(janela, text="Modelos de naves", bg=FUNDO, fg=MENTA,
                  font=("Sans", -self.s(18), "bold")).grid(row=0, columnspan=2, pady=margem)
         campos = {}
+        estimativas = gx.estimativas_qualidade()
         for i, (chave, titulo) in enumerate(gx.FAMILIAS.items(), 1):
             if i == len(gx.MODELOS) + 1:
                 tk.Label(janela, text="Texturas", bg=FUNDO, fg=MENTA,
@@ -351,16 +352,20 @@ class Janela:
             linha = i if chave in gx.MODELOS else i + 1
             tk.Label(janela, text=titulo, bg=FUNDO, fg=AMBAR if chave == "naves" else MARFIM,
                      font=self.estilo_seletor["font"]).grid(row=linha, column=0, sticky="w", padx=margem)
-            nomes = dict(gx.NIVEIS) if not chave.startswith("naves.") else {"": "Seguir Naves", **gx.NIVEIS}
+            nomes = {nivel: f"{rotulo} · {mib}" for (nivel, rotulo), mib in zip(gx.NIVEIS.items(), estimativas[chave])}
+            herda = chave.startswith("naves.")
+            if herda:
+                nomes = {"": "Seguir Naves", **nomes}
+            niveis = list(nomes)
             campo = ttk.Combobox(janela, values=list(nomes.values()), **self.estilo_seletor)
-            campo.set(nomes[atual.get(chave, "" if chave.startswith("naves.") else "alta")])
+            campo.current(niveis.index(atual.get(chave, "" if herda else "alta")))
             campo.grid(row=linha, column=1, padx=margem, pady=self.s(6), sticky="ew")
-            campos[chave] = campo, list(nomes)
+            campos[chave] = campo, niveis
         tk.Label(janela, text="Renderização", bg=FUNDO, fg=MENTA).grid(row=len(gx.FAMILIAS)+2, column=0, sticky="w", padx=margem)
         grafico = ttk.Combobox(janela, values=["GPU automática", "Compatível"], **self.estilo_seletor)
         grafico.current(1 if modo == "compativel" else 0)
         grafico.grid(row=len(gx.FAMILIAS)+2, column=1, padx=margem, pady=6)
-        aviso = tk.Label(janela, text="A mudança vale ao reabrir o Minecraft.", bg=FUNDO,
+        aviso = tk.Label(janela, text="MiB de pixels ou malhas.\nReabra o Minecraft.", bg=FUNDO,
                          fg=SECUNDARIO, wraplength=self.s(340))
         aviso.grid(row=len(gx.FAMILIAS)+3, column=0, padx=margem, pady=margem)
         def escolha(chave):
@@ -400,9 +405,6 @@ class Janela:
         margem = self.s(14)
         numeros = str.maketrans(",.", ".,")
 
-        def mib(valor, casas=0):
-            return f"{valor / 1048576:,.{casas}f}".translate(numeros) + " MiB"
-
         def tabela(chave, titulo, descricao):
             modelo = chave == "modelos"
             quadro = tk.Frame(janela, bg=FUNDO)
@@ -428,20 +430,37 @@ class Janela:
                 niveis = item["niveis"]
                 celula(item["nome"], num, 0)
                 for col, (nivel, valores) in enumerate(zip(gx.NIVEIS, niveis), 1):
-                    texto = mib(valores["bytes"], 1 if modelo else 0)
+                    texto = gx.formatar_mib(valores["bytes"], int(modelo))
                     if modelo:
                         texto = f'{valores["triangulos"]:,}'.translate(numeros) + " · " + texto
                     celula(texto, num, col, destaque=nivel == selecionado)
                 maximo = (f'{1 - niveis[2]["triangulos"] / niveis[0]["triangulos"]:.0%}' if modelo
-                          else mib(niveis[0]["bytes"] - niveis[2]["bytes"]))
+                          else gx.formatar_mib(niveis[0]["bytes"] - niveis[2]["bytes"]))
                 celula(maximo, num, 4)
+            if not modelo:
+                subtotais = [sum(grupo["niveis"][i]["bytes"] for grupo in dados[chave]) for i in range(3)]
+                total = len(dados[chave]) + 3
+                celula("Subtotal de pixels", total, 0, cabecalho=True)
+                for col, subtotal in enumerate(subtotais, 1):
+                    celula(gx.formatar_mib(subtotal), total, col, cabecalho=True)
+                celula(gx.formatar_mib(subtotais[0] - subtotais[2]), total, 4, destaque=True)
 
-        tabela("texturas", "Texturas por categoria",
-               "Pixels RGBA8 antes do atlas. Economia de Alta para Baixa. Verde marca sua seleção.")
+        tabela("texturas", "Texturas configuráveis",
+               "MiB de pixels RGBA8 antes da montagem dos atlas. Verde marca sua seleção.")
         tabela("modelos", "Modelos 3D das naves",
-               "Triângulos e dados de malha por família. A última coluna compara Alta com Baixa.")
-        tk.Label(janela, text=gx.MEMORIA_TEXTURAS, bg=FUNDO, fg=MARFIM, justify="left",
-                 wraplength=self.s(625)).pack(fill="x", padx=margem, pady=self.s(10))
+               "Triângulos e MiB dos arquivos das malhas de todas as variantes por família.")
+
+        def referencia(campo):
+            return "  /  ".join(f'{item["nivel"]} {gx.formatar_mib(item[campo])}' for item in dados["referencia"])
+
+        tk.Label(janela, text="Memória medida no Minecraft", bg=FUNDO, fg=MENTA, anchor="w",
+                 font=("Sans", -self.s(17), "bold")).pack(fill="x", padx=margem, pady=(self.s(10), 0))
+        resumo = ("Teste de abertura com a mesma qualidade nos cinco grupos de texturas.\n"
+                  f"Pico de RAM do cliente  •  {referencia('ram')}\n"
+                  f"VRAM est. dos atlas de itens e blocos  •  {referencia('atlas')}\n"
+                  "Os atlas incluem outros recursos e espaço de montagem. A RAM inclui JVM, jogo e mods.")
+        tk.Label(janela, text=resumo, bg=FUNDO, fg=MARFIM, justify="left", anchor="w",
+                 wraplength=self.s(625)).pack(fill="x", padx=margem, pady=self.s(6))
 
         def fechar(evento=None):
             janela.destroy()

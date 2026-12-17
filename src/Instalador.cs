@@ -18,6 +18,7 @@ namespace Galaxico.Launcher
         public const int FormatoSuportado = 1;
 
         readonly Opcoes op;
+        readonly bool verificacaoManual;
         readonly StringBuilder registro = new StringBuilder();
         DateTime ultimoAviso = DateTime.MinValue;
         string ultimaEtapa;
@@ -34,7 +35,37 @@ namespace Galaxico.Launcher
 
         string versaoFabric;
 
-        public Instalador(Opcoes op) { this.op = op; }
+        public Instalador(Opcoes op, bool verificacaoManual = false)
+        {
+            this.op = op;
+            this.verificacaoManual = verificacaoManual;
+        }
+
+        internal bool ConferirLauncher(Dictionary<string, object> manifesto, bool offline)
+        {
+            Etapa("Conferindo atualização do launcher…", -1);
+            if (offline) {
+                Log("Launcher: não foi possível consultar atualizações sem conexão.");
+                return false;
+            }
+            var info = Json.Obj(manifesto, "launcher");
+            var versao = Json.Str(info, "versao");
+            Version publicada;
+            if (!Version.TryParse(versao ?? "", out publicada)) {
+                Log("Launcher: a versão publicada não consta no manifesto.");
+                return false;
+            }
+            if (!Atualizador.MaisNovo(versao, Config.Versao)) {
+                Log("Launcher conferido. Instalado " + Config.Versao + ", versão publicada " + versao + ".");
+                return false;
+            }
+            if (!op.Autoatualizar && !verificacaoManual) {
+                Log("Launcher " + versao + " disponível. Clique em Verificar para atualizar.");
+                return false;
+            }
+            Etapa("Atualizando o launcher para " + versao + "…", -1);
+            return Atualizador.Aplicar(info, op, Log);
+        }
 
         string PastaLauncher { get { return Path.Combine(op.Jogo, "launcher"); } }
 
@@ -86,7 +117,7 @@ namespace Galaxico.Launcher
             Etapa("Procurando atualizações…", -1);
             Log("Launcher " + Config.Versao + " · " + op.Manifesto);
             if (op.RecemInstalado) Log("Galáxico Launcher instalado em " + Instalacao.Pasta + ", com atalhos no Menu Iniciar e na Área de Trabalho.");
-            if (op.AtualizadoDe != null) Log("O launcher se atualizou sozinho: " + op.AtualizadoDe + " → " + Config.Versao + ".");
+            if (op.AtualizadoDe != null && !verificacaoManual) Log("O launcher se atualizou sozinho: " + op.AtualizadoDe + " → " + Config.Versao + ".");
             Log("Pasta do jogo: " + op.Jogo);
 
             string texto = null;
@@ -108,15 +139,7 @@ namespace Galaxico.Launcher
             var m = Json.Objeto(texto);
             int formato = (int)Json.Long(m, "formato", 1);
 
-            if (!offline && op.Autoatualizar)
-            {
-                var l = Json.Obj(m, "launcher");
-                if (l != null && Atualizador.MaisNovo(Json.Str(l, "versao"), Config.Versao))
-                {
-                    Etapa("Atualizando o launcher para " + Json.Str(l, "versao") + "…", -1);
-                    if (Atualizador.Aplicar(l, op, Log)) return Resultado.Reiniciar;
-                }
-            }
+            if (ConferirLauncher(m, offline)) return Resultado.Reiniciar;
             if (formato > FormatoSuportado)
             {
                 Erro = "Este launcher é antigo. Baixe o novo em github.com/" + Config.Repositorio + "/releases/latest";
@@ -165,6 +188,7 @@ namespace Galaxico.Launcher
                 Baixados++;
             }
 
+            Log("Modpack conferido. " + lista.Count + " mods verificados, " + Baixados + " baixados.");
             // Tira as versões antigas dos mods que o launcher instalou. Jars que o jogador colocou ficam.
             var atuais = new HashSet<string>(nomes, StringComparer.OrdinalIgnoreCase);
             foreach (string velho in estado.Mods)

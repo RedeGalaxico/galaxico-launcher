@@ -151,6 +151,19 @@ class Linux(unittest.TestCase):
         self.rodar("--sincronizar", "--launcher", "arquivo")
         self.assertEqual((self.dados / "galaxico/Galaxico.mrpack").read_bytes(), b"teste")
 
+    def test_verificar_atualizacao_no_portatil_e_arch(self):
+        log = []
+        with patch.multiple(gx, PACOTE=self.app, INSTALADO=self.home / "instalado.pyz"), \
+                patch.object(gx, "abrir_url", side_effect=lambda *args: io.StringIO('{"versao":"9.9.9"}')) as abrir:
+            config = {"manifesto": "https://example.invalid/manifest.json", "versao": "1.2.3"}
+            gx.atualizar_launcher(config, log.append)
+            abrir.assert_not_called()
+            gx.atualizar_launcher(config, log.append, manual=True)
+            self.assertIn("Baixe a nova versão portátil.", log[-1])
+            with patch.object(gx, "SISTEMA", True):
+                gx.atualizar_launcher(config, log.append, manual=True)
+            self.assertIn("pacman", log[-1])
+
     def test_qualidade_naves(self):
         self.assertEqual(gx.ler_qualidade(self.home), {"naves": "alta"})
         arquivo = gx.arquivo_qualidade(self.home)
@@ -344,7 +357,12 @@ class Linux(unittest.TestCase):
             app.update()
             menu, = [w for w in app.winfo_children() if isinstance(w, tk.Toplevel)]
             campos = [w for w in menu.winfo_children() if w.winfo_class() == "TCombobox"]
-            self.assertEqual([c.get() for c in campos], ["Alta", "Seguir Naves", "Seguir Naves", "Alta", "Alta", "Alta", "Alta", "Alta", "GPU automática"])
+            self.assertEqual([c.get() for c in campos],
+                             ["Alta · 40,4 MiB", "Seguir Naves", "Seguir Naves", "Alta · 455 MiB",
+                              "Alta · 174 MiB", "Alta · 944 MiB", "Alta · 187 MiB", "Alta · 93 MiB", "GPU automática"])
+            self.assertEqual(tuple(campos[3]["values"]), ("Alta · 455 MiB", "Média · 114 MiB", "Baixa · 28 MiB"))
+            self.assertEqual(tuple(campos[1]["values"]),
+                             ("Seguir Naves", "Alta · 10,2 MiB", "Média · 6,1 MiB", "Baixa · 3,1 MiB"))
             for campo in (tela.seletor, *campos):
                 self.assertEqual(str(campo["style"]), "Galaxico.TCombobox")
                 self.assertTrue(campo.instate(["readonly"]))
@@ -360,13 +378,13 @@ class Linux(unittest.TestCase):
             campo.tk.call("ttk::combobox::Unpost", str(campo))
             app.update()
             self.assertTrue(menu.winfo_exists())
-            campos[0].set("Média")
-            campos[1].set("Baixa")
-            campos[3].set("Baixa")
-            campos[4].set("Média")
-            campos[5].set("Alta")
-            campos[6].set("Média")
-            campos[7].set("Baixa")
+            campos[0].current(1)
+            campos[1].current(3)
+            campos[3].current(2)
+            campos[4].current(1)
+            campos[5].current(0)
+            campos[6].current(1)
+            campos[7].current(2)
             campos[8].set("Compatível")
             ver, = [w for w in menu.winfo_children() if w.winfo_class() == "TButton" and w["text"] == "Ver impacto"]
             ver.invoke()

@@ -146,7 +146,7 @@ namespace Galaxico.Launcher
             };
             jogar.Click += delegate { Jogar(); };
             pasta.Click += delegate { AbrirPasta(); };
-            verificar.Click += delegate { Iniciar(); };
+            verificar.Click += delegate { Iniciar(true); };
 
             abrirCom = new Seletor("Jogar com", k)
             {
@@ -203,7 +203,7 @@ namespace Galaxico.Launcher
             registro.AppendText(s);
         }
 
-        void Iniciar()
+        void Iniciar(bool manual = false)
         {
             if (ocupado) return;
             ocupado = true;
@@ -215,7 +215,7 @@ namespace Galaxico.Launcher
             barra.Valor = -1;
             registro.Clear();
 
-            inst = new Instalador(op);
+            inst = new Instalador(op, manual);
             inst.AoLog += s => Ui(() => AdicionarLog(s));
             inst.AoEtapa += (s, p) => Ui(() => { status.Text = s; barra.Valor = p; });
             var t = new Thread(() =>

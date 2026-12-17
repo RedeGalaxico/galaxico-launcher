@@ -511,17 +511,28 @@ MODELOS = {"naves": "Naves", "naves.agulha": "Agulha", "naves.vagalume": "Vaga-L
 TEXTURAS = {"texturas.naves": "Naves", "texturas.armaduras": "Armaduras", "texturas.itens": "Itens",
             "texturas.mobs": "Mobs", "texturas.npcs": "NPCs"}
 FAMILIAS = MODELOS | TEXTURAS
-MEMORIA_TEXTURAS = """Estimativa com os cinco grupos no mesmo nível.
-
-Alta   •   RAM 8,9 GiB   •   VRAM dos atlas 1,81 GiB
-Média   •   RAM 8,2 GiB   •   VRAM dos atlas 0,84 GiB
-Baixa   •   RAM 8,1 GiB   •   VRAM dos atlas 0,63 GiB
-
-RAM física no pico de abertura. VRAM estimada dos atlas de itens e blocos, sem mipmaps. O total varia por PC e cena. O modo Compatível pode usar mais RAM."""
 
 
 def ler_impacto():
     return json.loads(recurso("impacto.json"))
+
+
+def formatar_mib(valor, casas=0):
+    return f"{valor / 1048576:,.{casas}f}".translate(str.maketrans(",.", ".,")) + " MiB"
+
+
+def estimativas_qualidade():
+    dados = ler_impacto()
+    estimativas = {}
+    somas = [0, 0, 0]
+    for grupo in ("texturas", "modelos"):
+        for item in dados[grupo]:
+            tamanhos = [n["bytes"] for n in item["niveis"]]
+            estimativas[item["id"]] = [formatar_mib(n, int(grupo == "modelos")) for n in tamanhos]
+            if grupo == "modelos":
+                somas = [a + b for a, b in zip(somas, tamanhos)]
+    estimativas["naves"] = [formatar_mib(n, 1) for n in somas]
+    return estimativas
 
 
 def arquivo_qualidade(raiz):
@@ -620,14 +631,19 @@ def texturas(jogo, alvo, config, log, etapa, online):
     return prontas == total
 
 
-def atualizar_launcher(config, log):
-    if PACOTE != INSTALADO:
+def atualizar_launcher(config, log, manual=False):
+    if PACOTE != INSTALADO and not manual:
         return
     try:
         base = config["manifesto"].rsplit("/", 1)[0]
         with abrir_url(base + "/linux.json") as f:
             info = json.load(f)
-        if numero(info["versao"]) > numero(config["versao"]):
+        versao = info["versao"]
+        if numero(versao) > numero(config["versao"]):
+            if PACOTE != INSTALADO:
+                dica = "Use o pacote da nova versão com pacman." if SISTEMA else "Baixe a nova versão portátil."
+                log(f"Launcher {versao} disponível. {dica}")
+                return
             log("Atualizando o Galáxico Launcher")
             with tempfile.TemporaryDirectory(dir=BASE) as d:
                 novo = Path(d) / "novo.pyz"
@@ -638,8 +654,10 @@ def atualizar_launcher(config, log):
                 novo.chmod(0o755)
                 novo.replace(INSTALADO)
             os.execv(sys.executable, [sys.executable, str(INSTALADO), *sys.argv[1:]])
+        else:
+            log(f"Launcher conferido. Instalado {config['versao']}, versão publicada {versao}.")
     except (OSError, ValueError, KeyError, zipfile.BadZipFile):
-        log("Usando a versão instalada do launcher.")
+        log("Launcher: não foi possível consultar ou instalar a atualização.")
 
 
 @dataclass

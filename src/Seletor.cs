@@ -7,6 +7,19 @@ namespace Galaxico.Launcher
     // Mantém a lista, a navegação por teclado e a acessibilidade do ComboBox nativo.
     sealed class Seletor : ComboBox
     {
+        internal sealed class Opcao
+        {
+            internal readonly string Nome, Detalhe;
+
+            internal Opcao(string nome, string detalhe)
+            {
+                Nome = nome;
+                Detalhe = detalhe;
+            }
+
+            public override string ToString() { return Nome + " · " + Detalhe; }
+        }
+
         readonly float escala;
         bool sobre;
         int S(int n) { return Math.Max(1, (int)Math.Round(n * escala)); }
@@ -34,12 +47,25 @@ namespace Galaxico.Launcher
             SelectedIndexChanged += delegate { Invalidate(); };
         }
 
-        void Texto(Graphics g, string valor, Rectangle r, Color cor)
+        void Texto(Graphics g, object item, Rectangle r, Color cor, Color corDetalhe)
         {
             r.Inflate(-S(11), 0);
-            TextRenderer.DrawText(g, valor, Font, r, cor, TextFormatFlags.NoPrefix |
-                TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
-                TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+            if (r.Width <= 0) return;
+            const TextFormatFlags flags = TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
+            var opcao = item as Opcao;
+            if (opcao == null) {
+                TextRenderer.DrawText(g, item == null ? "…" : GetItemText(item), Font, r, cor, flags);
+                return;
+            }
+            var disponivel = new Size(r.Width, r.Height);
+            int largura = TextRenderer.MeasureText(g, opcao.Detalhe, Font, disponivel,
+                flags & ~TextFormatFlags.EndEllipsis).Width + S(3);
+            largura = Math.Min(largura, r.Width / 2);
+            var detalhe = new Rectangle(r.Right - largura, r.Top, largura, r.Height);
+            r.Width = Math.Max(0, r.Width - largura - S(8));
+            TextRenderer.DrawText(g, opcao.Nome, Font, r, cor, flags);
+            TextRenderer.DrawText(g, opcao.Detalhe, Font, detalhe, corDetalhe, flags | TextFormatFlags.Right);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -65,8 +91,8 @@ namespace Galaxico.Launcher
                     int w = (5-2*i)*u, y = (Height-3*u)/2 + (aberto ? 2-i : i)*u;
                     g.FillRectangle(p, (Width+a-w)/2, y, w, u);
                 }
-            Texto(g, SelectedIndex < 0 ? "…" : GetItemText(SelectedItem),
-                new Rectangle(0, 0, a, Height), Enabled ? Cores.Marfim : Cores.Secundario);
+            Texto(g, SelectedItem, new Rectangle(0, 0, a, Height),
+                Enabled ? Cores.Marfim : Cores.Secundario, Cores.Secundario);
         }
 
         protected override void OnDrawItem(DrawItemEventArgs e)
@@ -79,7 +105,8 @@ namespace Galaxico.Launcher
             if (destaque)
                 using (var p = new SolidBrush(Cores.Ambar))
                     e.Graphics.FillRectangle(p, r.X, r.Y, S(3), r.Height);
-            Texto(e.Graphics, GetItemText(Items[e.Index]), r, destaque ? Cores.Menta : Cores.Marfim);
+            Texto(e.Graphics, Items[e.Index], r, destaque ? Cores.Menta : Cores.Marfim,
+                destaque ? Cores.Menta : Cores.Secundario);
         }
     }
 }
