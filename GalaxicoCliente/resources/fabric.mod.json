@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "galaxico",
-  "version": "2.10.28",
+  "version": "2.10.29",
   "name": "Galáxico",
   "description": "Melhorias visuais do servidor Galáxico: armaduras 3D dos oito planetas com tecidos em movimento, animações de corpo em primeira e terceira pessoa, 15 jetpacks animados com fogo e partículas próprias, itens 3D (.gxi) com ossos, animações, efeitos e poses de braço, e zoom de Paralaxe. Agulhas modulares com piloto animado, motores independentes e suspensão. Céus e luas planetários com esferas 3D durante a aproximação no Espaço. Opcional: o servidor funciona sem o mod.",
   "authors": [

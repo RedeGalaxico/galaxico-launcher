@@ -35,15 +35,19 @@ public final class Animador {
     private float pAnda, pCorre, pAgacha, pAr, pQueda, pNada, pAgua, pRasteja, pEscala, pSenta, pVoa, pGuarda, pSoco, pVanilla;
     private float forca = 1, apoioAndar = .47f, apoioCorrer = .33f, ladoSalto = 1, subidaSalto, subidaAntes;
     private float imovel, seco = 9, noAr, quedaMax, mola, molaVel, faseSubida, faseNado, faseQueda, tempo;
+    private final VooEstimado estimativa = new VooEstimado();
+    private final java.util.UUID jogador;
     private float folgaJato;
     private boolean pulou, noSalto, jatoSustenta, guiaDireita = true, socoDireito = true;
     private float golpeAntes;
     /** Por braço: tem item, o item é bloco e o braço segue a pose do mod (0 durante golpe e uso). */
     private final float[] pSeg = new float[2], pBloco = new float[2], pSolto = {1, 1};
 
-    private Animador() {}
+    private Animador(Avatar avatar) { jogador = avatar.getUUID(); }
 
-    public static void limpar() { TODOS.clear(); }
+    public static void registrarVoo() { VoosVisiveis.registrar(); }
+
+    public static void limpar() { TODOS.clear(); VoosVisiveis.limpar(); }
 
     public static void varrer() {
         long agora = System.nanoTime();
@@ -95,7 +99,11 @@ public final class Animador {
         }
         if(br.com.galaxico.cliente.itens.Itens3D.ocupaOutra(avatar.getId(),avatar.getMainHandItem()))
             (estado.mainArm==net.minecraft.world.entity.HumanoidArm.RIGHT?estado.leftHandItemState:estado.rightHandItemState).clear();
-        var a = TODOS.computeIfAbsent(avatar.getId(), id -> new Animador());
+        var a = TODOS.get(avatar.getId());
+        if (a == null || !a.jogador.equals(avatar.getUUID())) {
+            a = new Animador(avatar);
+            TODOS.put(avatar.getId(), a);
+        }
         a.avancar(avatar, estado);
         var copia = new Pose().copiar(a.pose);
         copia.v[Pose.GIRO] += bracos[8];
@@ -151,6 +159,22 @@ public final class Animador {
         return impulso + u * (4 * apice - 3 * impulso - chegada) + u * u * (2 * impulso - 4 * apice + 2 * chegada);
     }
 
+    private boolean vooLivre(Avatar av, boolean livre) {
+        if (av == Minecraft.getInstance().player && av instanceof Player p) return livre && p.getAbilities().flying;
+        if (!(av instanceof net.minecraft.client.player.RemotePlayer remoto)) return false;
+        if (!livre || VoosVisiveis.sincronizado()) {
+            estimativa.limpar();
+            return livre && VoosVisiveis.contem(jogador);
+        }
+        if (av.onClimbable() || av.isInLava() || remoto.hasEffect(net.minecraft.world.effect.MobEffects.LEVITATION)
+                || remoto.hasEffect(net.minecraft.world.effect.MobEffects.SLOW_FALLING)) {
+            estimativa.limpar();
+            return false;
+        }
+        return estimativa.atualizar(av.tickCount, av.getY())
+            && av.level().noCollision(av, av.getBoundingBox().move(0, -.08, 0));
+    }
+
     private void avancar(Avatar av, AvatarRenderState s) {
         long agora = System.nanoTime();
         float dt = Math.clamp((agora - antes) / 1e9f, 0, .1f);
@@ -185,8 +209,9 @@ public final class Animador {
         // com jetpack, só é voo enquanto o motor empurra; a folga evita trocar de pose a cada toque no pulo
         if (jato != null && jato.sustenta()) folgaJato = .35f; else folgaJato -= dt;
         jatoSustenta = !av.onGround() && folgaJato > 0;
-        boolean voando = !av.onGround() && !sentado && !molhado && !s.isFallFlying
-            && (av instanceof Player p && p.getAbilities().flying || jato != null && jatoSustenta);
+        boolean livre = !av.onGround() && !sentado && !molhado && !s.isFallFlying && s.swimAmount <= 0
+            && !s.isSpectator && !s.isAutoSpinAttack && s.deathTime <= 0 && !av.isSleeping();
+        boolean voando = vooLivre(av, livre) || livre && jato != null && jatoSustenta;
         boolean escalando = av.onClimbable() && !av.onGround() && !voando && !sentado;
         boolean deitado = s.swimAmount > 0;
         boolean agua = molhado && !deitado && !av.onGround() && !sentado && !voando;
@@ -241,7 +266,7 @@ public final class Animador {
         forca = Math.clamp(.3f + .175f * rapidez, .4f, 1.1f);
         apoioAndar = mix(.47f, .4f, suave((rapidez - 4.4f) / 2.2f));
         apoioCorrer = mix(.33f, .28f, suave((rapidez - 5.8f) / 4));
-        if (!saltou) fasePasso += (re ? -1 : 1) * ritmo(rapidez, Math.max(.1f, s.scale * s.ageScale)) * dt;
+        if (!saltou && !voando) fasePasso += (re ? -1 : 1) * ritmo(rapidez, Math.max(.1f, s.scale * s.ageScale)) * dt;
         fasePasso -= (float) Math.floor(fasePasso);
         faseSubida += vy * dt / 1.15f;
         // fase somada quadro a quadro: multiplicar o tempo total pela velocidade faz os membros saltarem quando ela muda

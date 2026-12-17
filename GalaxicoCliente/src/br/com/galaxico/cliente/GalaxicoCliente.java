@@ -47,6 +47,8 @@ public final class GalaxicoCliente implements ClientModInitializer {
         Opcoes.carregar();
         PayloadTypeRegistry.serverboundPlay().register(Pronto.TYPE,Pronto.CODEC);
         JetpackClient.register();
+        Animador.registrarVoo();
+        br.com.galaxico.cliente.anim.PoseCompartilhada.registrar();
         br.com.galaxico.cliente.jetpack.AgulhaCliente.register();
         br.com.galaxico.cliente.itens.Itens3D.registrar();
         var grupo = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("galaxico", "visual"));
@@ -63,6 +65,7 @@ public final class GalaxicoCliente implements ClientModInitializer {
     }
 
     private static void tick(Minecraft cliente) {
+        br.com.galaxico.cliente.anim.PoseCompartilhada.tick(cliente);
         if (!confirmouMenu && cliente.gui.screen() instanceof net.minecraft.client.gui.screens.TitleScreen
             && cliente.gui.overlay() == null) {
             confirmouMenu = true;

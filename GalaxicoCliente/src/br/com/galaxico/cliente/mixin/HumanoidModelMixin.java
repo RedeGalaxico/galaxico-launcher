@@ -22,7 +22,9 @@ abstract class HumanoidModelMixin {
     @Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/HumanoidRenderState;)V", at = @At("TAIL"))
     private void galaxico$animar(HumanoidRenderState estado, CallbackInfo ci) {
         if (estado instanceof AvatarRenderState avatar) {
-            Esqueleto.aplicar((HumanoidModel<?>) (Object) this, avatar, ((Vestido) avatar).galaxico$pose());
+            var modelo = (HumanoidModel<?>) (Object) this;
+            Esqueleto.aplicar(modelo, avatar, ((Vestido) avatar).galaxico$pose());
+            br.com.galaxico.cliente.anim.PoseCompartilhada.aplicar(modelo, avatar);
         } else {
             var modelo = (HumanoidModel<?>) (Object) this;
             // Estes dois modelos ainda sobrescrevem os braços depois de super.setupAnim.
