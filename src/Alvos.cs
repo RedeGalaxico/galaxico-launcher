@@ -12,7 +12,8 @@ namespace Galaxico.Launcher
     class Contexto
     {
         public Opcoes Op;
-        public string Mc, Loader, VersaoFabric, Nome, JavaArgs, FabricJson;
+        public string Mc, Loader, VersaoFabric, Nome, JavaArgsPacote, FabricJson;
+        public bool Perfil16GB;
         public List<string> Arquivos = new List<string>();   // jars do pacote, em Op.Jogo\mods
         public string MrpackUrl, MrpackSha512, Pacote;
         public bool Offline;
@@ -21,7 +22,8 @@ namespace Galaxico.Launcher
         /// <summary>Pasta única com os mods do pacote (%APPDATA%\.galaxico\mods).</summary>
         public string Mods { get { return Path.Combine(Op.Jogo, "mods"); } }
 
-        /// <summary>Ex. "9G".</summary>
+        public string JavaArgs { get { return Memoria.Aplicar(null, JavaArgsPacote, Perfil16GB); } }
+        public string Xms { get { return Memoria.Inicial(JavaArgs) ?? "2G"; } }
         public string Xmx { get { return Memoria.Maxima(JavaArgs) ?? "9G"; } }
 
         /// <summary>Argumentos do pacote sem -Xmx/-Xms (para launchers que têm campo próprio de memória).</summary>
@@ -132,10 +134,11 @@ namespace Galaxico.Launcher
                 foreach (object o in (System.Collections.IEnumerable)atual)
                 {
                     string s = o as string;
-                    if (s != null && (s.StartsWith("-Dfabric.addMods=") || s.StartsWith("-Xmx"))) continue;
+                    if (s != null && (s.StartsWith("-Dfabric.addMods=") || s.StartsWith("-Xmx") || (c.Perfil16GB && s.StartsWith("-Xms")))) continue;
                     jvm.Add(o);
                 }
             jvm.Add("-Dfabric.addMods=" + c.Mods);
+            if (c.Perfil16GB) jvm.Add("-Xms" + c.Xms);
             jvm.Add("-Xmx" + c.Xmx);
             args["jvm"] = jvm;
             if (!args.ContainsKey("game")) args["game"] = new object[0];
@@ -185,7 +188,8 @@ namespace Galaxico.Launcher
 
         public override void Instalar(Contexto c)
         {
-            Perfis.Garantir(op.Minecraft, op.Jogo, c.VersaoFabric, c.Nome, c.JavaArgs, c.Log);
+            EscalaGui.Garantir(op.Jogo);
+            Perfis.Garantir(op.Minecraft, op.Jogo, c.VersaoFabric, c.Nome, c.JavaArgsPacote, c.Perfil16GB, c.Log);
         }
 
         public override string Abrir(Contexto c)
@@ -288,7 +292,7 @@ namespace Galaxico.Launcher
                 { "name", c.Nome },
                 { "iconKey", "galaxico" },
                 { "OverrideMemory", "true" },
-                { "MinMemAlloc", "2048" },
+                { "MinMemAlloc", Memoria.Megabytes(c.Xms).ToString() },
                 { "MaxMemAlloc", Memoria.Megabytes(c.Xmx).ToString() },
                 { "OverrideJavaArgs", "true" },
                 { "JvmArgs", c.ArgsSemMemoria },
@@ -316,6 +320,7 @@ namespace Galaxico.Launcher
             // O Prism usa .minecraft só se ela existir e minecraft não; senão, minecraft.
             string jogo = Directory.Exists(Path.Combine(inst, ".minecraft")) && !Directory.Exists(Path.Combine(inst, "minecraft"))
                 ? Path.Combine(inst, ".minecraft") : Path.Combine(inst, "minecraft");
+            EscalaGui.Garantir(jogo);
             EspelharMods(c, Path.Combine(jogo, "mods"));
 
             try
@@ -402,6 +407,8 @@ namespace Galaxico.Launcher
 
         public override string Abrir(Contexto c)
         {
+            GravarVersaoPropria(op.Minecraft, c);
+            Instalar(c);
             Selecionar(c);
             string lnk = Atalho(atalhos);
             if (lnk == null && id == "tlauncher") lnk = Existente(Path.Combine(op.Minecraft, "TLauncher.exe"));
@@ -487,6 +494,7 @@ namespace Galaxico.Launcher
             if (string.IsNullOrEmpty(c.FabricJson)) return;
             string pasta = Pasta;
             Directory.CreateDirectory(pasta);
+            EscalaGui.Garantir(pasta);
             string arq = Path.Combine(pasta, "minecraftinstance.json");
             bool nova = !File.Exists(arq);
             Dictionary<string, object> d = null;

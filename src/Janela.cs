@@ -141,7 +141,7 @@ namespace Galaxico.Launcher
             qualidade.Click += delegate {
                 try {
                     using (var janela = new Qualidade(op.Jogo, k))
-                        if (janela.ShowDialog(this) == DialogResult.OK) AdicionarLog("Qualidade salva. Abra o Minecraft novamente para aplicar.");
+                        if (janela.ShowDialog(this) == DialogResult.OK) AdicionarLog("Qualidade salva. Use Jogar para aplicar ao abrir o Minecraft.");
                 } catch (Exception erro) { MessageBox.Show(this, erro.Message, "Qualidade"); }
             };
             jogar.Click += delegate { Jogar(); };
@@ -306,6 +306,7 @@ namespace Galaxico.Launcher
                     MinecraftLauncher.Fechar();
                     Thread.Sleep(800);
                 }
+                inst.Ctx.Perfil16GB = Memoria.LerPerfil16GB(op.Jogo);
                 string erro = alvo.Abrir(inst.Ctx);
                 if (erro != null)
                 {

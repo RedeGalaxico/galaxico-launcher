@@ -226,6 +226,23 @@ def memoria(args, chave, padrao):
     return int(m[1]) * (1024 if m[2].lower() == "g" else 1) if m else padrao
 
 
+def memoria_perfil(jogo, pacote, atuais=None):
+    args = atuais or pacote
+    marca = r"(?:^|\s)-Dgalaxico\.memoria=5g(?=\s|$)"
+    compacto = ler_perfil_16gb(jogo)
+    if compacto or re.search(marca, args):
+        args = re.sub(marca, "", args)
+        args = re.sub(r"(?:^|\s)-Xm[xs]\S+", "", args).strip()
+        inicio = 1024 if compacto else memoria(pacote, "Xms", 2048)
+        limite = 5120 if compacto else memoria(pacote, "Xmx", 6144)
+        args = f"{args} -Xms{inicio}M -Xmx{limite}M".strip()
+        return args + " -Dgalaxico.memoria=5g" if compacto else args
+    if atuais is None:
+        return pacote
+    args = re.sub(r"(?:^|\s)-Xmx\S+", "", args).strip()
+    return f"{args} -Xmx{memoria(pacote, 'Xmx', 6144)}M".strip()
+
+
 def configurar_prism(alvo, man, local, log, etapa):
     raiz = alvo.pasta
     nome_cfg = PRISM[alvo.id.split("-")[0]] + ".cfg"
@@ -248,7 +265,7 @@ def configurar_prism(alvo, man, local, log, etapa):
     if arquivo.exists() and not (jogo / "launcher/galaxico-mods.json").is_file():
         raise ValueError(f"Já existe uma instância Galaxico não gerenciada. Confira a pasta {inst}")
     linhas = arquivo.read_text("utf8").splitlines() if arquivo.exists() else []
-    args = man["javaArgs"]
+    args = memoria_perfil(jogo, man["javaArgs"])
     valores = dict(InstanceType="OneSix", name="Galáxico", iconKey="galaxico",
                    OverrideMemory="true", MinMemAlloc=memoria(args, "Xms", 2048),
                    MaxMemAlloc=memoria(args, "Xmx", 6144))
@@ -349,7 +366,7 @@ def configurar_curseforge(alvo, man, local, log, etapa):
                      syncProfile=dict(PreferenceEnabled=False, PreferenceAutoSync=True, SyncProfileID=0))
     icone = jogo / "galaxico.png"
     dados.update(baseModLoader=base, gameVersion=mc, installPath=str(jogo) + "/",
-                 isMemoryOverride=True, allocatedMemory=memoria(man["javaArgs"], "Xmx", 6144),
+                 isMemoryOverride=True, allocatedMemory=memoria(memoria_perfil(jogo, man["javaArgs"]), "Xmx", 6144),
                  memoryAllocatedType=1, profileImagePath=str(icone))
     sincronizar_mods(jogo, man["mods"], local, log, etapa)
     gravar(icone, recurso("icone.png"))
@@ -378,6 +395,9 @@ def configurar_versoes(alvo, man, local, log, etapa):
     # O TLauncher pode iniciar o cliente na pasta global em vez da pasta do perfil.
     jvm = [a for a in args.get("jvm", []) if not isinstance(a, str)
            or not a.startswith(("-Dfabric.modsFolder=", "-Dfabric.addMods="))]
+    if ler_perfil_16gb(jogo):
+        jvm = [a for a in jvm if not isinstance(a, str) or not a.startswith(("-Xms", "-Xmx"))]
+        jvm += ["-Xms1G", "-Xmx5G"]
     args["jvm"] = jvm + ["-Dfabric.modsFolder=" + str(jogo / "mods")]
     log(f"Instalando em {jogo / 'mods'}")
     sincronizar_mods(jogo, man["mods"], local, log, etapa)
@@ -437,10 +457,8 @@ def configurar_oficial(alvo, man, local, log, etapa):
     if ler(destino).get("id") != versao:
         raise ValueError(f"Confira o perfil do Fabric em {destino}")
     sincronizar_mods(jogo, man["mods"], local, log, etapa)
-    args = perfil.get("javaArgs") or man["javaArgs"]
-    args = re.sub(r"-Xmx\d+[mMgG]", "", args).strip()
     perfil.update(name="Galáxico", type="custom", lastVersionId=versao, gameDir=str(visivel),
-                  javaArgs=f"{args} -Xmx{memoria(man['javaArgs'], 'Xmx', 6144)}M".strip())
+                  javaArgs=memoria_perfil(jogo, man["javaArgs"], perfil.get("javaArgs") or man["javaArgs"]))
     if arquivo.exists() and not arquivo.with_suffix(".antes-do-galaxico").exists():
         gravar(arquivo.with_suffix(".antes-do-galaxico"), arquivo.read_bytes())
     gravar(arquivo, dados)
@@ -563,7 +581,18 @@ def ler_renderizacao(raiz):
     return "auto"
 
 
-def salvar_qualidade(raiz, opcoes, renderizacao=None):
+def ler_perfil_16gb(raiz):
+    arquivo = arquivo_qualidade(raiz)
+    ativo = False
+    if arquivo.is_file():
+        for linha in arquivo.read_text("utf-8").splitlines():
+            chave, _, valor = linha.partition("=")
+            if chave.strip() == "memoria.perfil":
+                ativo = valor.strip() == "5g"
+    return ativo
+
+
+def salvar_qualidade(raiz, opcoes, renderizacao=None, perfil_16gb=None):
     arquivo = arquivo_qualidade(raiz)
     linhas = arquivo.read_text("utf-8").splitlines() if arquivo.is_file() else []
     linhas = [l for l in linhas if l.partition("=")[0].strip() not in FAMILIAS]
@@ -575,6 +604,10 @@ def salvar_qualidade(raiz, opcoes, renderizacao=None):
             linhas = [l for l in linhas if l.partition("=")[0].strip() != "renderizacao.revisao"]
             linhas.append(f"renderizacao.revisao={os.urandom(16).hex()}")
         linhas.append(f"renderizacao={renderizacao}")
+    if perfil_16gb is not None:
+        linhas = [l for l in linhas if l.partition("=")[0].strip() != "memoria.perfil"]
+        if perfil_16gb:
+            linhas.append("memoria.perfil=5g")
     gravar(arquivo, ("\n".join(linhas) + "\n").encode())
 
 
@@ -660,6 +693,22 @@ def atualizar_launcher(config, log, manual=False):
         log("Launcher: não foi possível consultar ou instalar a atualização.")
 
 
+def garantir_escala_gui(jogo):
+    arquivo = jogo / "options.txt"
+    if arquivo.is_symlink():
+        return
+    atual = arquivo.read_bytes().decode("utf-8") if arquivo.is_file() else ""
+    chave = r"(?m)^(\ufeff?)guiScale:[^\r\n]*"
+    novo, encontrados = re.subn(chave, r"\g<1>guiScale:3", atual)
+    if not encontrados:
+        quebra = "\r\n" if "\r\n" in atual else "\n"
+        if atual.lstrip("\ufeff") and not atual.endswith("\n"):
+            novo += quebra
+        novo += "guiScale:3" + quebra
+    if novo != atual:
+        gravar(arquivo, novo.encode("utf-8"))
+
+
 @dataclass
 class Instalacao:
     alvo: Alvo
@@ -673,6 +722,8 @@ class Instalacao:
     def abrir(self):
         if self.alvo.importar and shutil.which("xdg-open"):
             abrir_pasta(self.pasta)
+        if not self.alvo.importar:
+            garantir_escala_gui(self.pasta)
         if self.comando:
             subprocess.Popen(self.comando)
 
@@ -728,6 +779,7 @@ def preparar(config, alvo, manifesto, log=print, etapa=lambda texto, fracao: Non
     if alvo.importar:
         log("Importação .mrpack sem acesso à pasta do jogo. As texturas serão oferecidas pelo servidor.")
     else:
+        garantir_escala_gui(destino)
         prontas = texturas(destino, alvo, config, log, etapa, online=not (offline or local))
     if not local:
         gravar(cache, man)

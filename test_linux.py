@@ -164,6 +164,41 @@ class Linux(unittest.TestCase):
                 gx.atualizar_launcher(config, log.append, manual=True)
             self.assertIn("pacman", log[-1])
 
+    def test_gui_tres_escala(self):
+        jogo = self.home / "gui"
+        jogo.mkdir()
+        arquivo = jogo / "options.txt"
+        gx.garantir_escala_gui(jogo)
+        self.assertEqual(arquivo.read_bytes(), b"guiScale:3\n")
+        original = b'\xef\xbb\xbfguiScale:0\r\nlang:pt_br\r\nresourcePacks:["pessoal.zip"]\r\n'
+        arquivo.write_bytes(original)
+        alvo = gx.Alvo("prism", "Prism", self.prism, [])
+        inst = gx.Instalacao(alvo, jogo, self.man, False, [], "", True)
+        inst.abrir()
+        self.assertEqual(arquivo.read_bytes(), original.replace(b"guiScale:0", b"guiScale:3"))
+        antes = arquivo.stat().st_mtime_ns
+        inst.abrir()
+        self.assertEqual(arquivo.stat().st_mtime_ns, antes)
+
+    def test_memoria_perfil_16gb(self):
+        jogo = self.home / "perfil"
+        padrao = self.man["javaArgs"]
+        self.assertEqual(gx.memoria_perfil(jogo, padrao), padrao)
+        gx.salvar_qualidade(jogo, {"naves": "baixa"}, perfil_16gb=True)
+        self.assertTrue(gx.ler_perfil_16gb(jogo))
+        argumentos = gx.memoria_perfil(jogo, padrao, padrao + " -Dteste=1")
+        self.assertEqual(gx.memoria(argumentos, "Xms", 0), 1024)
+        self.assertEqual(gx.memoria(argumentos, "Xmx", 0), 5120)
+        self.assertIn("-Dteste=1", argumentos)
+        self.assertEqual(argumentos.count("-Xmx"), 1)
+        gx.salvar_qualidade(jogo, {"naves": "baixa"}, perfil_16gb=False)
+        restaurado = gx.memoria_perfil(jogo, padrao, argumentos)
+        self.assertEqual(gx.memoria(restaurado, "Xms", 0), 2048)
+        self.assertEqual(gx.memoria(restaurado, "Xmx", 0), 6144)
+        self.assertNotIn("-Dgalaxico.memoria", restaurado)
+        self.assertIn("-Dteste=1", restaurado)
+        self.assertEqual(gx.ler_qualidade(jogo)["naves"], "baixa")
+
     def test_qualidade_naves(self):
         self.assertEqual(gx.ler_qualidade(self.home), {"naves": "alta"})
         arquivo = gx.arquivo_qualidade(self.home)

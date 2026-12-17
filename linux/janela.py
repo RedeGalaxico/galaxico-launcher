@@ -332,6 +332,7 @@ class Janela:
         try:
             atual = gx.ler_qualidade(inst.pasta)
             modo = gx.ler_renderizacao(inst.pasta)
+            perfil_16gb = gx.ler_perfil_16gb(inst.pasta)
         except (OSError, ValueError) as erro:
             self.log(f"Erro ao ler as opções de qualidade — {erro}")
             return
@@ -365,9 +366,13 @@ class Janela:
         grafico = ttk.Combobox(janela, values=["GPU automática", "Compatível"], **self.estilo_seletor)
         grafico.current(1 if modo == "compativel" else 0)
         grafico.grid(row=len(gx.FAMILIAS)+2, column=1, padx=margem, pady=6)
-        aviso = tk.Label(janela, text="MiB de pixels ou malhas.\nReabra o Minecraft.", bg=FUNDO,
+        tk.Label(janela, text="RAM do Java", bg=FUNDO, fg=MENTA).grid(row=len(gx.FAMILIAS)+3, column=0, sticky="w", padx=margem)
+        memoria = ttk.Combobox(janela, values=["Padrão do pacote", "5 GiB · PC com 16 GB"], **self.estilo_seletor)
+        memoria.current(1 if perfil_16gb else 0)
+        memoria.grid(row=len(gx.FAMILIAS)+3, column=1, padx=margem, pady=6)
+        aviso = tk.Label(janela, text="MiB de pixels ou malhas.\nAbra pelo botão Jogar.", bg=FUNDO,
                          fg=SECUNDARIO, wraplength=self.s(340))
-        aviso.grid(row=len(gx.FAMILIAS)+3, column=0, padx=margem, pady=margem)
+        aviso.grid(row=len(gx.FAMILIAS)+4, column=0, padx=margem, pady=margem)
         def escolha(chave):
             campo, niveis = campos[chave]
             nivel = niveis[campo.current()]
@@ -376,23 +381,27 @@ class Janela:
                 return niveis_gerais[campo_geral.current()]
             return nivel
 
-        ttk.Button(janela, text="Ver impacto", command=lambda: self.mostrar_impacto(janela, escolha)).grid(row=len(gx.FAMILIAS)+3, column=1, padx=margem, pady=margem)
+        ttk.Button(janela, text="Ver impacto", command=lambda: self.mostrar_impacto(janela, escolha)).grid(row=len(gx.FAMILIAS)+4, column=1, padx=margem, pady=margem)
 
         def salvar():
             opcoes = {k: valores[c.current()] for k, (c, valores) in campos.items()}
             modo_escolhido = "compativel" if grafico.current() == 1 else "auto"
+            compacto = memoria.current() == 1
             try:
                 if inst.alvo.id in gx.VERSOES and inst.alvo.pasta != inst.pasta:
-                    gx.salvar_qualidade(inst.alvo.pasta, opcoes, modo_escolhido)
-                gx.salvar_qualidade(inst.pasta, opcoes, modo_escolhido)
+                    gx.salvar_qualidade(inst.alvo.pasta, opcoes, modo_escolhido, compacto)
+                gx.salvar_qualidade(inst.pasta, opcoes, modo_escolhido, compacto)
             except (OSError, ValueError) as erro:
                 aviso.configure(text=str(erro), fg=AMBAR)
                 return
             janela.destroy()
-            self.log("Qualidade salva. Abra o Minecraft novamente para aplicar.")
+            if compacto != perfil_16gb:
+                self.iniciar()
+            else:
+                self.log("Qualidade salva. Abra o Minecraft novamente para aplicar.")
 
-        ttk.Button(janela, text="Cancelar", command=janela.destroy).grid(row=len(gx.FAMILIAS)+4, column=0, pady=margem, padx=margem)
-        ttk.Button(janela, text="Salvar", command=salvar).grid(row=len(gx.FAMILIAS)+4, column=1, pady=margem)
+        ttk.Button(janela, text="Cancelar", command=janela.destroy).grid(row=len(gx.FAMILIAS)+5, column=0, pady=margem, padx=margem)
+        ttk.Button(janela, text="Salvar", command=salvar).grid(row=len(gx.FAMILIAS)+5, column=1, pady=margem)
         janela.bind("<Escape>", lambda e: janela.destroy())
 
     def mostrar_impacto(self, pai, escolha):

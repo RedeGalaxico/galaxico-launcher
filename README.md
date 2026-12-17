@@ -18,6 +18,8 @@ Em **Renderização**, **GPU automática** usa primeiro os caminhos gráficos ot
 
 Para configurar manualmente no jogo importado, use chaves `texturas.naves`, `texturas.armaduras`, `texturas.itens`, `texturas.mobs` e `texturas.npcs` no arquivo `launcher/qualidade.properties`. Cada chave aceita `alta`, `media` ou `baixa`. Use `renderizacao=compativel` para forçar o fallback.
 
+Nas instâncias com pasta de jogo própria gerenciadas pelo Galáxico, a escala da interface do Minecraft é configurada em **3×** ao sincronizar e ao usar **Jogar**. Isso mantém as demais opções do jogador. Se o launcher de terceiros usa uma pasta compartilhada ou importa o pacote manualmente, ajuste **Escala da interface** nas opções de vídeo dessa instância.
+
 ### Indicadores de memória nos seletores
 
 Desde a entrega 2.10.27, os seletores de **Qualidade** mostram os MiB de pixels elegíveis ao lado de cada nível de textura. Os níveis de modelos mostram os MiB dos arquivos de malha. Abra **Ver impacto** para comparar categorias, triângulos e o subtotal de pixels. A medição da RAM do cliente e a estimativa da VRAM dos atlas aparecem em uma seção separada.
@@ -184,13 +186,13 @@ Não precisa instalar nada: o `.exe` usa o .NET Framework 4, que já vem no Wind
 
 ### Launchers no Windows
 
-Os jars do pacote ficam numa pasta só: `%APPDATA%\.galaxico\mods`. A memória vem do `-Xmx` de `javaArgs` em `pacote.json` (hoje **6G**). O launcher troca só o `-Xmx` e mantém os outros argumentos do jogador.
+Os jars do pacote ficam numa pasta só: `%APPDATA%\.galaxico\mods`. Abra **Qualidade → RAM do Java** para escolher **Padrão do pacote** ou **5 GiB · PC com 16 GB**. Depois de salvar, use **Jogar** para aplicar ao perfil Galáxico. A opção ajusta o limite do heap Java a 5 GiB e a memória inicial a 1 GiB onde o launcher de jogo permite configurá-la. A RAM total do processo inclui memória nativa e gráfica. A escolha é independente das opções visuais. Em launchers que só importam o .mrpack, ajuste a RAM na instância importada.
 
 | Launcher | Como o Galáxico entra | Atualiza sozinho? |
 |---|---|---|
 | Minecraft Launcher oficial | Instalação "Galáxico" (`gameDir` = `.galaxico`) com a versão `fabric-loader-0.19.5-26.3` | Sim |
 | Prism Launcher, Fjord, PollyMC, PolyMC | Instância `Galaxico` (`instance.cfg` + `mmc-pack.json`, `MaxMemAlloc=6144`), mods copiados para `minecraft\mods`. Abre com `--launch Galaxico` | Sim, sempre que o Galáxico Launcher roda |
-| TLauncher, Legacy Launcher, SKlauncher, HMCL | Versão `Galaxico-26.3` em `.minecraft\versions` (cópia do perfil do Fabric com `-Dfabric.addMods=<.galaxico\mods>` e `-Xmx6G`). Legacy/TLauncher: também grava em `minecraft.gamedir` e marca `login.version` | Sim (os mods são lidos da pasta do Galáxico) |
+| TLauncher, Legacy Launcher, SKlauncher, HMCL | Versão `Galaxico-26.3` em `.minecraft\versions` (cópia do perfil do Fabric com `-Dfabric.addMods=<.galaxico\mods>` e o limite de heap escolhido no Galáxico). Legacy/TLauncher: também grava em `minecraft.gamedir` e marca `login.version` | Sim (os mods são lidos da pasta do Galáxico) |
 | CurseForge | Perfil "Galáxico" em `%USERPROFILE%\curseforge\minecraft\Instances\Galáxico` (`minecraftinstance.json` no formato do app, `allocatedMemory=6144`), mods copiados para `mods`. O app pode precisar ser reaberto para mostrar o perfil | Sim, sempre que o Galáxico Launcher roda |
 | Modrinth App | Importa o `Galaxico.mrpack` (o app guarda as instâncias num banco SQLite, então não dá para criar por fora) | Não: importar de novo a cada versão |
 | ATLauncher, GDLauncher | Detectados; o launcher abre e mostra o `Galaxico.mrpack` para importar | Não |
@@ -205,7 +207,7 @@ Detalhes que vieram da pesquisa (dez/2026):
   - No Fabric de 26.x, o Prism ainda pede o componente `net.fabricmc.intermediary`, que é um stub vazio.
   - Prism, Fjord e PolyMC exigem uma conta Microsoft com o jogo. PollyMC e UltimMC aceitam conta offline.
 - **Versão própria:** o `fabric.addMods` aceita pastas, separadas por `;`. O HMCL isola versões com mod (pasta de jogo `versions\<id>\`), o que não atrapalha, porque os mods vêm do `addMods`.
-- **Memória nos launchers offline:** o TLauncher e parecidos têm um controle de memória global, e o deles pode prevalecer sobre o `-Xmx6G` da versão. A dica na janela pede para ajustar.
+- **Memória nos launchers offline:** o TLauncher e parecidos têm um controle de memória global, e o deles pode prevalecer sobre o limite de heap da versão. Para o perfil de 5 GiB, selecione também 5120 MiB no launcher de jogo. A dica na janela pede para ajustar.
 - **TLauncher:** há denúncias de spyware ou PUP (Malwarebytes, a remoção do AUR). Para jogo offline, recomende o Legacy Launcher, o SKlauncher ou o HMCL.
 - **Prism 12:** pede confirmação ao importar `.mrpack` com arquivos fora do `cdn.modrinth.com`, como o nosso jar no GitHub. A instância criada pelo Galáxico Launcher evita esse aviso.
 

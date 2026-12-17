@@ -14,13 +14,13 @@ namespace Galaxico.Launcher
         readonly Dictionary<string, string> dados = new Dictionary<string, string>();
         readonly Label resumo;
         readonly Dictionary<string, string[]> estimativas;
-        readonly Seletor renderizacao;
+        readonly Seletor renderizacao, memoriaJava;
         int S(int n) { return (int)Math.Round(n * escala); }
 
         public Qualidade(string jogo, float k)
         {
             var area = Screen.FromPoint(Cursor.Position).WorkingArea;
-            escala = Math.Min(k, Math.Min((area.Height - 54F) / 570F, (area.Width - 32F) / 460F));
+            escala = Math.Min(k, Math.Min((area.Height - 54F) / 606F, (area.Width - 32F) / 460F));
             arquivo = Path.Combine(jogo, "launcher", "qualidade.properties");
             if (File.Exists(arquivo))
                 foreach (var linha in File.ReadAllLines(arquivo)) {
@@ -30,7 +30,7 @@ namespace Galaxico.Launcher
             Text = "Galáxico · Qualidade";
             BackColor = Cores.Petroleo;
             AutoScaleMode = AutoScaleMode.None;
-            ClientSize = new Size(S(460), S(570));
+            ClientSize = new Size(S(460), S(606));
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
@@ -54,9 +54,16 @@ namespace Galaxico.Launcher
             dados.TryGetValue("renderizacao", out modo);
             renderizacao.SelectedIndex = modo == "compativel" ? 1 : 0;
             Controls.Add(renderizacao);
-            Rotulo("MiB de pixels ou malhas.\nReabra o Minecraft.", 24, 461, 9.5F, Cores.Secundario, 298);
+            Rotulo("RAM do Java", 24, 449, 11, Cores.Menta, 182);
+            memoriaJava = new Seletor("RAM do Java", escala) { Location = new Point(S(194), S(446)), Width = S(242) };
+            memoriaJava.Items.AddRange(new object[] { "Padrão do pacote", "5 GiB · PC com 16 GB" });
+            string perfil;
+            dados.TryGetValue(Memoria.ChavePerfil, out perfil);
+            memoriaJava.SelectedIndex = perfil == Memoria.Perfil16GB ? 1 : 0;
+            Controls.Add(memoriaJava);
+            Rotulo("MiB de pixels ou malhas.\nAbra pelo botão Jogar.", 24, 497, 9.5F, Cores.Secundario, 298);
             var memoria = new Botao("Ver impacto", false) {
-                Location = new Point(S(310), S(459)), Size = new Size(S(126), S(36)),
+                Location = new Point(S(310), S(495)), Size = new Size(S(126), S(36)),
                 Font = Fontes.Texto(10, true)
             };
             Action mostrarImpacto = delegate {
@@ -66,8 +73,8 @@ namespace Galaxico.Launcher
             };
             memoria.Click += delegate { mostrarImpacto(); };
             Controls.Add(memoria);
-            var cancelar = new Botao("Cancelar", false) { Location = new Point(S(24),S(512)), Size = new Size(S(142),S(42)), Font = Fontes.Texto(11,true) };
-            var salvar = new Botao("Salvar", true) { Location = new Point(S(178),S(512)), Size = new Size(S(258),S(42)), Font = Fontes.Texto(11,true) };
+            var cancelar = new Botao("Cancelar", false) { Location = new Point(S(24),S(548)), Size = new Size(S(142),S(42)), Font = Fontes.Texto(11,true) };
+            var salvar = new Botao("Salvar", true) { Location = new Point(S(178),S(548)), Size = new Size(S(258),S(42)), Font = Fontes.Texto(11,true) };
             cancelar.Click += delegate { Close(); };
             Action confirmar = delegate {
                 try { Gravar(); DialogResult = DialogResult.OK; }
@@ -142,6 +149,8 @@ namespace Galaxico.Launcher
             string selecionado = renderizacao.SelectedIndex == 1 ? "compativel" : "auto";
             if ((salvo ?? "auto") != selecionado) dados["renderizacao.revisao"] = Guid.NewGuid().ToString("N");
             dados["renderizacao"] = selecionado;
+            if (memoriaJava.SelectedIndex == 1) dados[Memoria.ChavePerfil] = Memoria.Perfil16GB;
+            else dados.Remove(Memoria.ChavePerfil);
             Directory.CreateDirectory(Path.GetDirectoryName(arquivo));
             string tmp = arquivo + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try {
