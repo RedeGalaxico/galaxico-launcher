@@ -19,16 +19,21 @@ import org.joml.Vector4f;
 
 public final class Globo implements AutoCloseable {
     private static final int LONG=80,LAT=40,FACES=LONG*LAT,BANDAS=5;
-    private static RenderPipeline solido;
+    private static RenderPipeline solido, fundo;
     static RenderPipeline veu,nuvens;
     public static void inicializar(){
         solido=criar("esfera",true);
+        fundo=criar("esfera_fundo",false);
         veu=criar("nevoa",false);
         nuvens=criar("nuvens",false);
+        CeuOrbital.inicializar();
     }
     private static RenderPipeline criar(String nome,boolean profundidade){
         boolean vento=nome.equals("nuvens");
-        var shader=vento?Identifier.fromNamespaceAndPath("galaxico_atmosferas","core/nuvens"):Identifier.withDefaultNamespace("core/position_tex");
+        boolean cenaFinal=nome.equals("esfera_fundo");
+        var shader=vento?Identifier.fromNamespaceAndPath("galaxico_atmosferas","core/nuvens"):
+            cenaFinal?Identifier.fromNamespaceAndPath("galaxico_atmosferas","core/orbita_fundo"):
+            Identifier.withDefaultNamespace("core/position_tex");
         var builder=RenderPipeline.builder()
             .withLocation(Identifier.fromNamespaceAndPath("galaxico","pipeline/"+nome))
             .withBindGroupLayout(BindGroupLayouts.PROJECTION)
@@ -40,6 +45,7 @@ public final class Globo implements AutoCloseable {
             .withPrimitiveTopology(PrimitiveTopology.QUADS).withCull(!vento);
         if(vento)builder.withDepthStencilState(new com.mojang.renderpearl.api.pipeline.DepthStencilState(com.mojang.renderpearl.api.pipeline.CompareOp.GREATER_THAN_OR_EQUAL,false));
         if(profundidade)builder.withDepthStencilState(com.mojang.renderpearl.api.pipeline.DepthStencilState.DEFAULT);
+        if(cenaFinal)builder.withDepthStencilState(CeuOrbital.FUNDO);
         return PipelineMixin.galaxico$registrar(builder.build());
     }
     private final TextureAtlas atlas;
@@ -95,27 +101,25 @@ public final class Globo implements AutoCloseable {
     private static void uv(VertexConsumer v,TextureAtlasSprite s,float u,float t){
         v.setUv(s.getU0()+(s.getU1()-s.getU0())*(.00051f+.99898f*u),s.getV0()+(s.getV1()-s.getV0())*(.00102f+.99796f*t));
     }
-    public void desenhar(RenderPass pass,Orbita.Vista vista){
+    public void desenhar(RenderPass pass,Orbita.Vista vista,boolean cenaFinal){
         if(vertices==null)return;
         var matriz=new Matrix4f(RenderSystem.getModelViewStack()).translate(vista.x(),vista.y(),vista.z());
         // Conserve a distância real de naves à frente da superfície até o limite da projeção.
         var esfera=new Matrix4f(RenderSystem.getModelViewStack()).scale(vista.profundidade())
             .translate(vista.x(),vista.y(),vista.z()).scale(vista.raio());
         var indices=RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
-        pass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.CELESTIAL));
+        pass.setPipeline(RenderSystem.getCompiledPipeline(cenaFinal?fundo:solido));
         RenderSystem.bindDefaultUniforms(pass);
-        pass.setUniform("Sampler0",atlas.getTextureView(),atlas.getSampler());
+        pass.setUniform("Sampler0",atlas.getTextureView(),RenderSystem.getSamplerCache().getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.LINEAR));
         pass.setVertexBuffer(0,vertices.slice());
         pass.setIndexBuffer(indices.getBuffer(6*FACES),indices.type());
         // A profundidade escrita no passe do céu oclui a casca que chega nos chunks.
-        pass.setPipeline(RenderSystem.getCompiledPipeline(solido));
-        RenderSystem.bindDefaultUniforms(pass);
-        pass.setUniform("Sampler0",atlas.getTextureView(),atlas.getSampler());
-        pass.setUniform("Sampler0",atlas.getTextureView(),RenderSystem.getSamplerCache().getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.LINEAR));
         parte(pass,esfera,new Vector4f(1,1,1,1),0,FACES);
-        pass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.CELESTIAL));
-        RenderSystem.bindDefaultUniforms(pass);
-        pass.setUniform("Sampler0",atlas.getTextureView(),atlas.getSampler());
+        if(!cenaFinal){
+            pass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.CELESTIAL));
+            RenderSystem.bindDefaultUniforms(pass);
+            pass.setUniform("Sampler0",atlas.getTextureView(),atlas.getSampler());
+        }
         if(vista.mundo()==Planeta.FERRUM)anel(pass,new Matrix4f(matriz).scale(vista.raio()),vista);
         var normal=new Vector3f(-vista.x(),-vista.y(),-vista.z()).normalize();
         var up=Math.abs(normal.y)>.98f?new Vector3f(1,0,0):new Vector3f(0,1,0);

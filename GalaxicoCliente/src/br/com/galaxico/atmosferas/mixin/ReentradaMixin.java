@@ -1,8 +1,11 @@
 package br.com.galaxico.atmosferas.mixin;
 
+import br.com.galaxico.atmosferas.CeuOrbital;
+import br.com.galaxico.atmosferas.Estado;
 import br.com.galaxico.atmosferas.Transicao;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.resource.CrossFrameResourcePool;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelTargetBundle;
@@ -10,6 +13,8 @@ import net.minecraft.resources.Identifier;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import java.util.Optional;
+import java.util.OptionalDouble;
 
 @Mixin(GameRenderer.class)
 abstract class ReentradaMixin {
@@ -30,6 +35,25 @@ abstract class ReentradaMixin {
                 return net.minecraft.client.CloudStatus.OFF;
         }
         return opcoes.getCloudStatus();
+    }
+    // O Iris finaliza os shaders dentro de LevelRenderer.render, antes deste ponto.
+    @Inject(method="renderLevel",at=@At(value="INVOKE",shift=At.Shift.AFTER,
+        target="Lnet/minecraft/client/renderer/LevelRenderer;render(Lcom/mojang/blaze3d/resource/GraphicsResourceAllocator;ZLnet/minecraft/client/renderer/state/level/CameraRenderState;Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;Lorg/joml/Vector4f;ZZ)V"))
+    private void galaxico$fundoComShader(CallbackInfo ci){
+        if(!CeuOrbital.shaderAtivo()||!mainRenderTarget.hasDepth())return;
+        var nivel=(CeuDoMundoAccessor)minecraft.levelRenderer;
+        var estado=nivel.galaxico$estado();
+        var vista=((Estado)(Object)estado.skyRenderState).galaxico$orbita();
+        if(vista==null)return;
+        var pilha=RenderSystem.getModelViewStack();
+        pilha.pushMatrix().mul(estado.cameraRenderState.viewRotationMatrix);
+        try(var pass=RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+            ()->"Galaxico · fundo orbital",mainRenderTarget.getColorTextureView(),Optional.empty(),
+            mainRenderTarget.getDepthTextureView(),OptionalDouble.empty())){
+            ((CeuOrbital.Camada)(Object)nivel.galaxico$ceu()).galaxico$desenharFundoOrbital(pass,vista);
+        }finally{
+            pilha.popMatrix();
+        }
     }
     // Só a cena 3D. O painel de voo, os menus e a mira permanecem legíveis.
     @Inject(method="renderLevel",at=@At("RETURN"))

@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.EnumMap;
 
 @Mixin(SkyRenderer.class)
-abstract class CeuMixin {
+abstract class CeuMixin implements CeuOrbital.Camada {
     @Shadow @Final private TextureAtlas celestialsAtlas;
     @Shadow protected abstract Matrix4f applyCelestialBodyTransform(PoseStack pose,float altura,float escala);
     @Unique private final EnumMap<Planeta,Firmamento> galaxico$malhas=new EnumMap<>(Planeta.class);
@@ -81,7 +81,7 @@ abstract class CeuMixin {
         galaxico$orbita=((Estado)(Object)s).galaxico$orbita();
         Planeta p=((Estado)(Object)s).galaxico$planeta();
         galaxico$ativo=null;
-        Transicao.atualizar(galaxico$orbita,p);
+        if(galaxico$orbita==null||!CeuOrbital.shaderAtivo())Transicao.atualizar(galaxico$orbita,p);
         if(p==null||s.skybox!=Skybox.OVERWORLD)return;
         galaxico$ativo=galaxico$malhas.get(p);
         if(galaxico$ativo==null){
@@ -99,23 +99,32 @@ abstract class CeuMixin {
     @Inject(method="renderSunMoonAndStars",at=@At("RETURN"))
     private void galaxico$espaco(RenderPass pass,PoseStack pose,float sol,float lua,float estrelas,MoonPhase fase,float chuva,float brilho,CallbackInfo ci){
         if(galaxico$orbita!=null){
-            Planeta alvo=galaxico$orbita.mundo();
-            if(alvo==null)return;
-            galaxico$desenhar(pass,galaxico$orbita);
-            if(Transicao.intensidade()==0)return;
-            if(galaxico$bruma==null)galaxico$bruma=new Bruma(celestialsAtlas);
-            galaxico$bruma.imersao(pass,alvo);
+            if(!CeuOrbital.shaderAtivo())galaxico$orbitas(pass,galaxico$orbita,false);
         }else if(galaxico$ativo!=null&&Transicao.intensidade()>0){
             if(galaxico$bruma==null)galaxico$bruma=new Bruma(celestialsAtlas);
             galaxico$bruma.imersao(pass,galaxico$ativo.mundo);
         }
     }
-    @Unique private void galaxico$desenhar(RenderPass pass,Orbita.Vista vista){
-        if(vista.seguinte()!=null)galaxico$desenhar(pass,vista.seguinte());
+    @Override
+    public void galaxico$desenharFundoOrbital(RenderPass pass,Orbita.Vista vista){
+        Transicao.atualizar(vista,null);
+        CeuOrbital.desenhar(pass);
+        galaxico$orbitas(pass,vista,true);
+    }
+    @Unique private void galaxico$orbitas(RenderPass pass,Orbita.Vista vista,boolean cenaFinal){
+        Planeta alvo=vista.mundo();
+        if(alvo==null)return;
+        galaxico$desenhar(pass,vista,cenaFinal);
+        if(Transicao.intensidade()==0)return;
+        if(galaxico$bruma==null)galaxico$bruma=new Bruma(celestialsAtlas);
+        galaxico$bruma.imersao(pass,alvo);
+    }
+    @Unique private void galaxico$desenhar(RenderPass pass,Orbita.Vista vista,boolean cenaFinal){
+        if(vista.seguinte()!=null)galaxico$desenhar(pass,vista.seguinte(),cenaFinal);
         var alvo=vista.mundo();
         Globo corpo=galaxico$globos.get(alvo);
         if(corpo==null){corpo=new Globo(celestialsAtlas,alvo);galaxico$globos.put(alvo,corpo);}
-        corpo.desenhar(pass,vista);
+        corpo.desenhar(pass,vista,cenaFinal);
     }
     @Inject(method="renderSun",at=@At("HEAD"),cancellable=true)
     private void galaxico$sol(RenderPass pass,float luz,PoseStack pose,CallbackInfo ci){

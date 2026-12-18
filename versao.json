@@ -1,10 +1,10 @@
 {
-  "tag": "v2.10.30-mc26.3-r1",
+  "tag": "v2.10.31-mc26.3",
   "launcherLinux": "1.2.6",
   "launcher": "1.5.6",
   "minecraft": "26.3",
-  "mod": "2.10.29",
-  "jar_sha256": "c4ecc9c57012e0ec315e26111ac5716a76880f85cc58bc36cc0eb82f6e99ae12",
+  "mod": "2.10.31",
+  "jar_sha256": "235ad953da391f01e5b84f7198166653478943f3fdf03241560512702ca76439",
   "arch": {
     "arquivo": "galaxico-launcher-1.2.6-1-any.pkg.tar.zst",
     "sha256": "7be31660d795e00b0e6bf09efcebb355cd232903856c4f3ae3e1b86ad38d2652"
