@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 COPIA = ROOT / "GalaxicoCliente"
 REGISTRO = ROOT / "versao.json"
+FONTES_GERACAO = ("gerar_diario_3d.py", "gerar_hud.py", "hud_complemento.py")
 
 
 def git(*args):
@@ -33,9 +34,10 @@ def arquivos(pasta, raiz=None):
         for nome in nomes:
             p = base / nome
             rel = p.relative_to(raiz or pasta).as_posix()
-            if (rel == "build.py" or rel.startswith("src/") and p.suffix == ".java"
+            if (rel in ("build.py", *FONTES_GERACAO) or rel.startswith("src/") and p.suffix == ".java"
                     or rel.startswith("resources/") and p.suffix in {".json", ".png", ".bin", ".gxa", ".gxj", ".vsh", ".fsh"}
-                    or rel == "resources/assets/galaxico/qualidade-bettermodel.tsv"):
+                    or rel in {"resources/assets/galaxico/qualidade-bettermodel.tsv", "resources/assets/galaxico/diario3d/indice.tsv"}
+                    or rel.startswith("resources/assets/galaxico/diario3d/") and p.suffix == ".mesh"):
                 resultado[rel] = p
             else:
                 raise SystemExit(f"Arquivo inesperado na cópia pública: {rel}")
@@ -66,7 +68,9 @@ def conferir_jar(fonte, jar, projeto):
     cp = ";".join(str(base / p) for p in linhas[linhas.index("-classpath") + 1].split(";"))
     java = Path(os.environ["LOCALAPPDATA"]) / "Galaxico/Java25"
     java = next(java.glob("jdk-25*/bin/java.exe"), "java")
-    assets = ROOT.parents[1]
+    assets = next((p for p in ROOT.parents if (p / "ops/ferramentas/ecj.jar").is_file()), None)
+    if assets is None:
+        raise SystemExit("Verifique o caminho de ops/ferramentas/ecj.jar na pasta de ASSETS.")
     (ROOT / "build").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT / "build") as d:
         temp = Path(d)
@@ -105,6 +109,12 @@ def preparar(pacote, tag, galaxico, reutilizar):
         if (projeto / "build.py").is_symlink():
             raise SystemExit("build.py não pode ser link.")
         novos = {"build.py": projeto / "build.py"}
+        for nome in FONTES_GERACAO:
+            script = projeto / nome
+            if script.exists() or script.is_symlink():
+                if script.is_symlink() or not script.is_file():
+                    raise SystemExit(f"Fonte de geração inválida: {nome}")
+                novos[nome] = script
         for nome in ("src", "resources"):
             pasta = projeto / nome
             novos.update(arquivos(pasta, projeto))

@@ -11,6 +11,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(TextureContents.class)
 abstract class TexturaQualidadeMixin {
+    @org.spongepowered.asm.mixin.injection.Redirect(method="load", at=@At(value="INVOKE",
+        target="Lcom/mojang/blaze3d/platform/NativeImage;read(Ljava/io/InputStream;)Lcom/mojang/blaze3d/platform/NativeImage;"))
+    private static com.mojang.blaze3d.platform.NativeImage gxPainel(java.io.InputStream fluxo,
+            ResourceManager gerente, Identifier id) throws java.io.IOException {
+        return br.com.galaxico.cliente.HudQualidade.lerGui(fluxo,id);
+    }
+
     @Inject(method = "load", at = @At("RETURN"), cancellable = true)
     private static void gxImagem(ResourceManager gerente, Identifier id, CallbackInfoReturnable<TextureContents> retorno) {
         var original = retorno.getReturnValue();

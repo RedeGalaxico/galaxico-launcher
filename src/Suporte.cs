@@ -276,9 +276,19 @@ namespace Galaxico.Launcher
             return u == 'G' ? n * 1024 : u == 'K' ? n / 1024 : char.IsDigit(u) ? n / (1024 * 1024) : n;
         }
 
+        // HotSpot 25 no Windows. Evita falhas ao expandir a pilha durante a leitura dos modelos.
+        public static string PrepararPilhas(string args)
+        {
+            args = args ?? "";
+            if (Environment.OSVersion.Platform != PlatformID.Win32NT ||
+                args.Contains("-XX:-UnlockDiagnosticVMOptions") || args.Contains("AlwaysPreTouchStacks")) return args;
+            return (args.Trim() + (args.Contains("-XX:+UnlockDiagnosticVMOptions") ?
+                " -XX:+AlwaysPreTouchStacks" : " -XX:+UnlockDiagnosticVMOptions -XX:+AlwaysPreTouchStacks")).Trim();
+        }
+
         public static string Aplicar(string atuais, string pacote, bool compacto)
         {
-            string args = string.IsNullOrWhiteSpace(atuais) ? pacote ?? "" : atuais;
+            string args = PrepararPilhas(string.IsNullOrWhiteSpace(atuais) ? pacote ?? "" : atuais);
             bool eraCompacto = Marca.IsMatch(args);
             if (compacto || eraCompacto)
             {

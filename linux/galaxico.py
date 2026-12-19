@@ -527,7 +527,7 @@ def baixar_textura(destino, chave, sha, tamanho, progresso):
 NIVEIS = {"alta": "Alta", "media": "Média", "baixa": "Baixa"}
 MODELOS = {"naves": "Naves", "naves.agulha": "Agulha", "naves.vagalume": "Vaga-Lume"}
 TEXTURAS = {"texturas.naves": "Naves", "texturas.armaduras": "Armaduras", "texturas.itens": "Itens",
-            "texturas.mobs": "Mobs", "texturas.npcs": "NPCs"}
+            "texturas.mobs": "Mobs", "texturas.npcs": "NPCs", "texturas.hud": "HUDs e bancadas"}
 FAMILIAS = MODELOS | TEXTURAS
 
 

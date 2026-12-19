@@ -140,6 +140,10 @@ namespace Galaxico.Launcher
             jvm.Add("-Dfabric.addMods=" + c.Mods);
             if (c.Perfil16GB) jvm.Add("-Xms" + c.Xms);
             jvm.Add("-Xmx" + c.Xmx);
+            string existentes = String.Join(" ", jvm.ToArray());
+            if (Memoria.PrepararPilhas(existentes) != existentes)
+                foreach (var flag in Memoria.PrepararPilhas("").Split(' '))
+                    if (!jvm.Contains(flag)) jvm.Add(flag);
             args["jvm"] = jvm;
             if (!args.ContainsKey("game")) args["game"] = new object[0];
 
@@ -527,6 +531,7 @@ namespace Galaxico.Launcher
             d["installPath"] = pasta + "\\";
             d["isMemoryOverride"] = true;
             d["allocatedMemory"] = Memoria.Megabytes(c.Xmx);
+            d["javaArgsOverride"] = Memoria.PrepararPilhas(Json.Str(d, "javaArgsOverride") ?? "");
             d["memoryAllocatedType"] = 1;
             try
             {

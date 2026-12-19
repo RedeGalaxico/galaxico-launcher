@@ -2,6 +2,12 @@
 
 O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
 
+## Qualidade de HUDs e bancadas
+
+Em **Qualidade → Texturas → HUDs e bancadas**, selecione **Alta**, **Média** ou **Baixa**, salve e reabra o Minecraft com o mod correspondente. A opção local é `texturas.hud=alta`, `texturas.hud=media` ou `texturas.hud=baixa`. O padrão é Alta. As letras, os números e a geometria 3D são independentes da resolução das folhas de arte. As imagens sem variante validada continuam em Alta.
+
+A linha **HUDs** em **Ver impacto** informa o tamanho em MiB dos pixels das folhas elegíveis do pacote completo. O perfil portátil de testes possui sua própria pilha com folhas compartilhadas. Meça a RAM do processo separadamente.
+
 ## Qualidade das naves
 
 A partir do cliente 2.10.16, abra **Qualidade** no launcher, escolha **Alta** (padrão), **Média** ou **Baixa** e salve antes de iniciar o Minecraft. Se ele já estiver aberto, feche e abra novamente. **Seguir Naves** usa o nível geral. Também é possível escolher níveis diferentes para Agulha e Vaga-Lume. Só a geometria local dessas naves muda.

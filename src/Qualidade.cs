@@ -20,7 +20,7 @@ namespace Galaxico.Launcher
         public Qualidade(string jogo, float k)
         {
             var area = Screen.FromPoint(Cursor.Position).WorkingArea;
-            escala = Math.Min(k, Math.Min((area.Height - 54F) / 606F, (area.Width - 32F) / 460F));
+            escala = Math.Min(k, Math.Min((area.Height - 54F) / 642F, (area.Width - 32F) / 460F));
             arquivo = Path.Combine(jogo, "launcher", "qualidade.properties");
             if (File.Exists(arquivo))
                 foreach (var linha in File.ReadAllLines(arquivo)) {
@@ -30,7 +30,7 @@ namespace Galaxico.Launcher
             Text = "Galáxico · Qualidade";
             BackColor = Cores.Petroleo;
             AutoScaleMode = AutoScaleMode.None;
-            ClientSize = new Size(S(460), S(606));
+            ClientSize = new Size(S(460), S(642));
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
@@ -47,23 +47,24 @@ namespace Galaxico.Launcher
             Adicionar("texturas.itens", "Itens", 292, false);
             Adicionar("texturas.mobs", "Mobs", 328, false);
             Adicionar("texturas.npcs", "NPCs", 364, false);
-            Rotulo("Renderização", 24, 413, 11, Cores.Menta, 182);
-            renderizacao = new Seletor("Renderização", escala) { Location = new Point(S(194), S(410)), Width = S(242) };
+            Adicionar("texturas.hud", "HUDs e bancadas", 400, false);
+            Rotulo("Renderização", 24, 449, 11, Cores.Menta, 182);
+            renderizacao = new Seletor("Renderização", escala) { Location = new Point(S(194), S(446)), Width = S(242) };
             renderizacao.Items.AddRange(new object[] { "GPU automática", "Compatível" });
             string modo;
             dados.TryGetValue("renderizacao", out modo);
             renderizacao.SelectedIndex = modo == "compativel" ? 1 : 0;
             Controls.Add(renderizacao);
-            Rotulo("RAM do Java", 24, 449, 11, Cores.Menta, 182);
-            memoriaJava = new Seletor("RAM do Java", escala) { Location = new Point(S(194), S(446)), Width = S(242) };
+            Rotulo("RAM do Java", 24, 485, 11, Cores.Menta, 182);
+            memoriaJava = new Seletor("RAM do Java", escala) { Location = new Point(S(194), S(482)), Width = S(242) };
             memoriaJava.Items.AddRange(new object[] { "Padrão do pacote", "5 GiB · PC com 16 GB" });
             string perfil;
             dados.TryGetValue(Memoria.ChavePerfil, out perfil);
             memoriaJava.SelectedIndex = perfil == Memoria.Perfil16GB ? 1 : 0;
             Controls.Add(memoriaJava);
-            Rotulo("MiB de pixels ou malhas.\nAbra pelo botão Jogar.", 24, 497, 9.5F, Cores.Secundario, 298);
+            Rotulo("MiB de pixels ou malhas.\nAbra pelo botão Jogar.", 24, 533, 9.5F, Cores.Secundario, 298);
             var memoria = new Botao("Ver impacto", false) {
-                Location = new Point(S(310), S(495)), Size = new Size(S(126), S(36)),
+                Location = new Point(S(310), S(531)), Size = new Size(S(126), S(36)),
                 Font = Fontes.Texto(10, true)
             };
             Action mostrarImpacto = delegate {
@@ -73,8 +74,8 @@ namespace Galaxico.Launcher
             };
             memoria.Click += delegate { mostrarImpacto(); };
             Controls.Add(memoria);
-            var cancelar = new Botao("Cancelar", false) { Location = new Point(S(24),S(548)), Size = new Size(S(142),S(42)), Font = Fontes.Texto(11,true) };
-            var salvar = new Botao("Salvar", true) { Location = new Point(S(178),S(548)), Size = new Size(S(258),S(42)), Font = Fontes.Texto(11,true) };
+            var cancelar = new Botao("Cancelar", false) { Location = new Point(S(24),S(584)), Size = new Size(S(142),S(42)), Font = Fontes.Texto(11,true) };
+            var salvar = new Botao("Salvar", true) { Location = new Point(S(178),S(584)), Size = new Size(S(258),S(42)), Font = Fontes.Texto(11,true) };
             cancelar.Click += delegate { Close(); };
             Action confirmar = delegate {
                 try { Gravar(); DialogResult = DialogResult.OK; }

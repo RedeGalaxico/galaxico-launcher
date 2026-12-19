@@ -14,7 +14,7 @@ public final class FontePng {
     private FontePng(NativeImage img,byte[] dados){original=img;png=dados;}
     public static NativeImage ler(InputStream fluxo)throws IOException{
         tarefa.remove();
-        byte[] png=fluxo.readAllBytes();
+        byte[] png=HudQualidade.selecionar(fluxo.readAllBytes());
         var img=NativeImage.read(png);
         if(4L*img.getWidth()*img.getHeight()>png.length+16384L)tarefa.set(new FontePng(img,png));
         return img;

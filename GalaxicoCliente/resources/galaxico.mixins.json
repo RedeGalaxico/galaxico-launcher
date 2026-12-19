@@ -59,6 +59,7 @@
     "TitulosInventarioMixin",
     "DiarioMixin",
     "CursorDiarioMixin",
+    "RetratoMixin",
     "CabineMixin",
     "ParallaxCameraMixin",
     "PartDefinitionAccessor",

@@ -20,7 +20,7 @@ interface SpriteQualidadeMixin {
     private static NativeImage gxImagem(InputStream arquivo, Set<?> secoes, Identifier id, Resource recurso) throws IOException {
         boolean reduzir = TexturasQualidade.ativa(id)
             && recurso.metadata().getSection(AnimationMetadataSection.TYPE).isEmpty();
-        NativeImage imagem = NativeImage.read(arquivo);
+        NativeImage imagem = br.com.galaxico.cliente.HudQualidade.lerGui(arquivo,id);
         return reduzir ? TexturasQualidade.reduzir(id, imagem) : imagem;
     }
 }

@@ -464,7 +464,7 @@ class Janela:
 
         tk.Label(janela, text="Memória medida no Minecraft", bg=FUNDO, fg=MENTA, anchor="w",
                  font=("Sans", -self.s(17), "bold")).pack(fill="x", padx=margem, pady=(self.s(10), 0))
-        resumo = ("Teste de abertura com a mesma qualidade nos cinco grupos de texturas.\n"
+        resumo = ("Referência anterior aos níveis de HUD.\n"
                   f"Pico de RAM do cliente  •  {referencia('ram')}\n"
                   f"VRAM est. dos atlas de itens e blocos  •  {referencia('atlas')}\n"
                   "Os atlas incluem outros recursos e espaço de montagem. A RAM inclui JVM, jogo e mods.")

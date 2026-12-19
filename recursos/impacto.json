@@ -74,6 +74,21 @@
           "bytes": 6098944
         }
       ]
+    },
+    {
+      "id": "texturas.hud",
+      "nome": "HUDs",
+      "niveis": [
+        {
+          "bytes": 1522772044
+        },
+        {
+          "bytes": 730065028
+        },
+        {
+          "bytes": 259501720
+        }
+      ]
     }
   ],
   "modelos": [

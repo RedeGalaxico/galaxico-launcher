@@ -18,9 +18,9 @@ namespace Galaxico.Launcher
         public ImpactoQualidade(Func<string, string> escolha, float k)
         {
             var area = Screen.FromPoint(Cursor.Position).WorkingArea;
-            escala = Math.Min(k, Math.Min((area.Width - 40F) / 692F, (area.Height - 60F) / 616F));
+            escala = Math.Min(k, Math.Min((area.Width - 40F) / 692F, (area.Height - 60F) / 642F));
             AutoScaleMode = AutoScaleMode.None;
-            ClientSize = new Size(S(692), S(616));
+            ClientSize = new Size(S(692), S(642));
             Text = "Galáxico · Impacto das opções";
             BackColor = Cores.Petroleo;
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -31,17 +31,17 @@ namespace Galaxico.Launcher
             Rotulo("Texturas configuráveis", 24, 14, 640, 24, 15, Cores.Menta);
             Rotulo("MiB de pixels RGBA8 antes da montagem dos atlas. Verde marca sua seleção.", 24, 42, 644, 24, 9.5F, Cores.Marfim);
             Tabela(Json.Lista(dados, "texturas"), 71, "Categoria", escolha, false);
-            Rotulo("Modelos 3D das naves", 24, 260, 640, 26, 15, Cores.Menta);
-            Rotulo("Triângulos e MiB dos arquivos das malhas de todas as variantes por família.", 24, 288, 644, 25, 9.5F, Cores.Marfim);
-            Tabela(Json.Lista(dados, "modelos"), 316, "Nave", escolha, true);
+            Rotulo("Modelos 3D das naves", 24, 286, 640, 26, 15, Cores.Menta);
+            Rotulo("Triângulos e MiB dos arquivos das malhas de todas as variantes por família.", 24, 314, 644, 25, 9.5F, Cores.Marfim);
+            Tabela(Json.Lista(dados, "modelos"), 342, "Nave", escolha, true);
 
-            Rotulo("Memória medida no Minecraft", 24, 417, 644, 26, 15, Cores.Menta);
-            Rotulo("Teste de abertura com a mesma qualidade nos cinco grupos de texturas.", 24, 444, 644, 21, 9.5F, Cores.Marfim);
+            Rotulo("Memória medida no Minecraft", 24, 443, 644, 26, 15, Cores.Menta);
+            Rotulo("Referência anterior aos níveis de HUD. Não inclui esta comparação.", 24, 470, 644, 21, 9.5F, Cores.Marfim);
             var referencia = Json.Lista(dados, "referencia");
-            Rotulo("Pico de RAM do cliente  •  " + LinhaReferencia(referencia, "ram"), 24, 470, 644, 21, 9.5F, Cores.Marfim);
-            Rotulo("VRAM est. dos atlas de itens e blocos  •  " + LinhaReferencia(referencia, "atlas"), 24, 491, 644, 21, 9.5F, Cores.Marfim);
-            Rotulo("Os atlas incluem outros recursos e espaço de montagem. A RAM inclui JVM, jogo e mods.", 24, 520, 644, 31, 9.5F, Cores.Secundario);
-            var fechar = new Botao("Voltar", true) { Location = new Point(S(514), S(562)), Size = new Size(S(154), S(39)), Font = Fontes.Texto(10, true) };
+            Rotulo("Pico de RAM do cliente  •  " + LinhaReferencia(referencia, "ram"), 24, 496, 644, 21, 9.5F, Cores.Marfim);
+            Rotulo("VRAM est. dos atlas de itens e blocos  •  " + LinhaReferencia(referencia, "atlas"), 24, 517, 644, 21, 9.5F, Cores.Marfim);
+            Rotulo("Os atlas incluem outros recursos e espaço de montagem. A RAM inclui JVM, jogo e mods.", 24, 546, 644, 31, 9.5F, Cores.Secundario);
+            var fechar = new Botao("Voltar", true) { Location = new Point(S(514), S(588)), Size = new Size(S(154), S(39)), Font = Fontes.Texto(10, true) };
             fechar.Click += delegate { Close(); };
             Controls.Add(fechar);
             KeyPreview = true;
