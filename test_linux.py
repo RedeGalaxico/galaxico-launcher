@@ -395,8 +395,9 @@ class Linux(unittest.TestCase):
             self.assertEqual([c.get() for c in campos],
                              ["Alta · 40,4 MiB", "Seguir Naves", "Seguir Naves", "Alta · 455 MiB",
                               "Alta · 174 MiB", "Alta · 944 MiB", "Alta · 187 MiB", "Alta · 93 MiB",
-                              "GPU automática", "Padrão do pacote"])
-            self.assertEqual(tuple(campos[9]["values"]), ("Padrão do pacote", "5 GiB · PC com 16 GB"))
+                              "Alta · 1.452 MiB", "GPU automática", "Padrão do pacote"])
+            self.assertEqual(tuple(campos[8]["values"]), ("Alta · 1.452 MiB", "Média · 696 MiB", "Baixa · 247 MiB"))
+            self.assertEqual(tuple(campos[-1]["values"]), ("Padrão do pacote", "5 GiB · PC com 16 GB"))
             self.assertEqual(tuple(campos[3]["values"]), ("Alta · 455 MiB", "Média · 114 MiB", "Baixa · 28 MiB"))
             self.assertEqual(tuple(campos[1]["values"]),
                              ("Seguir Naves", "Alta · 10,2 MiB", "Média · 6,1 MiB", "Baixa · 3,1 MiB"))
@@ -422,8 +423,9 @@ class Linux(unittest.TestCase):
             campos[5].current(0)
             campos[6].current(1)
             campos[7].current(2)
-            campos[8].set("Compatível")
-            campos[9].current(1)
+            campos[8].current(1)
+            campos[-2].current(1)
+            campos[-1].current(1)
             ver, = [w for w in menu.winfo_children() if w.winfo_class() == "TButton" and w["text"] == "Ver impacto"]
             ver.invoke()
             app.update()
@@ -432,8 +434,8 @@ class Linux(unittest.TestCase):
                       if isinstance(quadro, tk.Frame)]
             self.assertEqual(len(linhas), 2)
             self.assertIn("Economia máx.", linhas[0])
-            self.assertEqual([linhas[0][i] for i in (7, 12, 17, 22, 27)],
-                             ["Itens", "Naves", "Mobs", "Armaduras", "NPCs"])
+            self.assertEqual([linhas[0][i] for i in (7, 12, 17, 22, 27, 32)],
+                             ["Itens", "Naves", "Mobs", "Armaduras", "NPCs", "HUDs"])
             self.assertIn("Vaga-Lume", linhas[1])
             self.assertIn("143.960 · 8,1 MiB", linhas[1])
             voltar, = [w for w in impacto.winfo_children() if w.winfo_class() == "TButton"]
@@ -445,7 +447,7 @@ class Linux(unittest.TestCase):
             aguardar()
             self.assertEqual(gx.ler_qualidade(tela.inst.pasta), {"naves": "media", "naves.agulha": "baixa",
                              "texturas.naves": "baixa", "texturas.armaduras": "media", "texturas.itens": "alta",
-                             "texturas.mobs": "media", "texturas.npcs": "baixa"})
+                             "texturas.mobs": "media", "texturas.npcs": "baixa", "texturas.hud": "media"})
             self.assertEqual(gx.ler_renderizacao(tela.inst.pasta), "compativel")
             self.assertTrue(gx.ler_perfil_16gb(tela.inst.pasta))
             self.assertEqual(gx.ler(tela.inst.pasta / "minecraftinstance.json")["allocatedMemory"], 5120)
