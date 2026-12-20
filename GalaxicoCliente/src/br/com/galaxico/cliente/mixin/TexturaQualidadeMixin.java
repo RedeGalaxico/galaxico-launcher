@@ -1,6 +1,7 @@
 package br.com.galaxico.cliente.mixin;
 
 import br.com.galaxico.cliente.TexturasQualidade;
+import br.com.galaxico.cliente.TexturasProntas;
 import net.minecraft.client.renderer.texture.TextureContents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -15,14 +16,21 @@ abstract class TexturaQualidadeMixin {
         target="Lcom/mojang/blaze3d/platform/NativeImage;read(Ljava/io/InputStream;)Lcom/mojang/blaze3d/platform/NativeImage;"))
     private static com.mojang.blaze3d.platform.NativeImage gxPainel(java.io.InputStream fluxo,
             ResourceManager gerente, Identifier id) throws java.io.IOException {
+        if (gxPreparada(gerente, id)) return com.mojang.blaze3d.platform.NativeImage.read(fluxo);
         return br.com.galaxico.cliente.HudQualidade.lerGui(fluxo,id);
     }
 
     @Inject(method = "load", at = @At("RETURN"), cancellable = true)
     private static void gxImagem(ResourceManager gerente, Identifier id, CallbackInfoReturnable<TextureContents> retorno) {
         var original = retorno.getReturnValue();
-        if (original == null || !id.getPath().endsWith(".png") || !TexturasQualidade.ativa(id)) return;
+        if (original == null || !id.getPath().endsWith(".png") || !TexturasQualidade.ativa(id)
+                || gxPreparada(gerente, id)) return;
         var menor = TexturasQualidade.reduzir(id, original.image());
         if (menor != original.image()) retorno.setReturnValue(new TextureContents(menor, original.metadata()));
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private static boolean gxPreparada(ResourceManager gerente, Identifier id) {
+        return gerente.getResource(id).map(r -> TexturasProntas.preparada(r.sourcePackId())).orElse(false);
     }
 }

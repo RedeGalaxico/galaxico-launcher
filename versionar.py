@@ -36,7 +36,8 @@ def arquivos(pasta, raiz=None):
             rel = p.relative_to(raiz or pasta).as_posix()
             if (rel in ("build.py", *FONTES_GERACAO) or rel.startswith("src/") and p.suffix == ".java"
                     or rel.startswith("resources/") and p.suffix in {".json", ".png", ".bin", ".gxa", ".gxj", ".vsh", ".fsh"}
-                    or rel in {"resources/assets/galaxico/qualidade-bettermodel.tsv", "resources/assets/galaxico/diario3d/indice.tsv"}
+                    or rel in {"resources/assets/galaxico/qualidade-bettermodel.tsv", "resources/assets/galaxico/diario3d/indice.tsv",
+                               "resources/assets/galaxico/pacotes-texturas.tsv"}
                     or rel.startswith("resources/assets/galaxico/diario3d/") and p.suffix == ".mesh"):
                 resultado[rel] = p
             else:

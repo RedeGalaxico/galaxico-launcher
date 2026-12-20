@@ -203,6 +203,7 @@ namespace Galaxico.Launcher
             Etapa("Preparando o Fabric " + loader + "…", -1);
             Fabric.Garantir(op.Minecraft, versaoFabric, mc, loader, offline, Log);
             Recursos.Preparar(op.Jogo, offline, Log, Etapa);
+            VariantesTextura.Preparar(op.Jogo, m, offline, Log, Etapa);
 
             // 3. Instalações nos launchers deste computador
             var mr = Json.Obj(m, "mrpack");

@@ -139,9 +139,10 @@ namespace Galaxico.Launcher
 
             var qualidade = new Botao("Qualidade", false) { Location = new Point(S(200), S(414)), Size = new Size(S(112), S(48)), Font = Fontes.Texto(10.5F, true) };
             qualidade.Click += delegate {
+                if (ocupado) return;
                 try {
                     using (var janela = new Qualidade(op.Jogo, k))
-                        if (janela.ShowDialog(this) == DialogResult.OK) AdicionarLog("Qualidade salva. Use Jogar para aplicar ao abrir o Minecraft.");
+                        if (janela.ShowDialog(this) == DialogResult.OK) Iniciar();
                 } catch (Exception erro) { MessageBox.Show(this, erro.Message, "Qualidade"); }
             };
             jogar.Click += delegate { Jogar(); };

@@ -395,10 +395,7 @@ class Janela:
                 aviso.configure(text=str(erro), fg=AMBAR)
                 return
             janela.destroy()
-            if compacto != perfil_16gb:
-                self.iniciar()
-            else:
-                self.log("Qualidade salva. Abra o Minecraft novamente para aplicar.")
+            self.iniciar()
 
         ttk.Button(janela, text="Cancelar", command=janela.destroy).grid(row=len(gx.FAMILIAS)+5, column=0, pady=margem, padx=margem)
         ttk.Button(janela, text="Salvar", command=salvar).grid(row=len(gx.FAMILIAS)+5, column=1, pady=margem)

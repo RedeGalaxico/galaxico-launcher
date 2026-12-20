@@ -2,6 +2,21 @@
 
 O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
 
+## Pacotes de textura por qualidade
+
+Em Qualidade, escolha Alta, Média ou Baixa para cada categoria. O launcher confere os seis ZIPs selecionados ao abrir, ao salvar a qualidade ou ao clicar em Verificar. O próximo processo do Minecraft dá prioridade a essas texturas antes da decodificação. Os ZIPs já conferidos ficam no cache para reaproveitamento. O mod permite abrir com o cache incompleto e aplica a resolução escolhida durante o carregamento nesses casos.
+
+A release publica dezoito ZIPs no GitHub. São três níveis para itens, naves, armaduras, mobs, NPCs e HUDs e bancadas. A pilha base continua com os hashes oficiais do servidor. O nível Alta mantém os bytes do PNG original. Os níveis menores respeitam as categorias, o tamanho mínimo e a proporção. As folhas animadas mantêm os quadros e os metadados. HUDs usam os PNGs aprovados na etapa de geração das interfaces.
+
+Para regenerar quando a pilha ou os recursos mudarem, use Python 3.12 com Pillow e o JAR do Minecraft correspondente à versão.
+
+```sh
+python tools/gerar_texturas.py <fonte-do-mod> <cache-da-pilha-oficial> <minecraft.jar> <pasta-dos-zips>
+```
+
+Compile o mod depois de gerar `pacotes-texturas.tsv`. Passe `--texturas <pasta-dos-zips>` a `publicar.py --preparar`, ao ensaio com `--local` e à publicação. O publicador confere os 18 hashes contra o catálogo do JAR antes de montar o manifesto. Mantenha somente a pilha base no R2.
+
+
 ## Qualidade de HUDs e bancadas
 
 Em **Qualidade → Texturas → HUDs e bancadas**, selecione **Alta**, **Média** ou **Baixa**, salve e reabra o Minecraft com o mod correspondente. A opção local é `texturas.hud=alta`, `texturas.hud=media` ou `texturas.hud=baixa`. O padrão é Alta. As letras, os números e a geometria 3D são independentes da resolução das folhas de arte. As imagens sem variante validada continuam em Alta.

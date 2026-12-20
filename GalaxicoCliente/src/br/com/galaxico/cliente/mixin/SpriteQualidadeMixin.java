@@ -1,6 +1,7 @@
 package br.com.galaxico.cliente.mixin;
 
 import br.com.galaxico.cliente.TexturasQualidade;
+import br.com.galaxico.cliente.TexturasProntas;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.io.IOException;
 import java.io.InputStream;
@@ -18,6 +19,7 @@ interface SpriteQualidadeMixin {
     @Redirect(method = "lambda$create$0", at = @At(value = "INVOKE",
         target = "Lcom/mojang/blaze3d/platform/NativeImage;read(Ljava/io/InputStream;)Lcom/mojang/blaze3d/platform/NativeImage;"))
     private static NativeImage gxImagem(InputStream arquivo, Set<?> secoes, Identifier id, Resource recurso) throws IOException {
+        if (TexturasProntas.preparada(recurso.sourcePackId())) return NativeImage.read(arquivo);
         boolean reduzir = TexturasQualidade.ativa(id)
             && recurso.metadata().getSection(AnimationMetadataSection.TYPE).isEmpty();
         NativeImage imagem = br.com.galaxico.cliente.HudQualidade.lerGui(arquivo,id);

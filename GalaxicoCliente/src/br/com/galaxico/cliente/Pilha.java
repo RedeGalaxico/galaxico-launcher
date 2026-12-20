@@ -57,6 +57,7 @@ public final class Pilha {
                 }
                 if(pilha.size()==HASH.size()){
                     // Os pacotes obrigatórios no topo entram em ordem inversa no Minecraft 26.3.
+                    TexturasProntas.selecionar(bases).reversed().forEach(destino);
                     pilha.reversed().forEach(destino);
                     System.out.println("[GX_CACHE] Pilha local conferida "+pilha.size());
                     return;

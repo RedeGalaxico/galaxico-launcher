@@ -611,6 +611,52 @@ def salvar_qualidade(raiz, opcoes, renderizacao=None, perfil_16gb=None):
     gravar(arquivo, ("\n".join(linhas) + "\n").encode())
 
 
+def variantes_textura(jogo, alvo, man, local, offline, log, etapa):
+    catalogo = {(v["categoria"], v["nivel"]): v for v in man.get("texturasQualidade", [])}
+    if not catalogo:
+        return
+    escolhas = ler_qualidade(jogo)
+    pasta = jogo / "launcher/variantes-texturas"
+    extra = alvo.pasta / "launcher/variantes-texturas" if alvo.id in VERSOES and alvo.pasta != jogo else None
+    prontas = 0
+    for i, chave in enumerate(TEXTURAS):
+        categoria = chave.split(".", 1)[1]
+        nivel = escolhas.get(chave, "alta")
+        rotulo = f"Texturas · {categoria} · {nivel}"
+        etapa(rotulo, i / len(TEXTURAS))
+        try:
+            item = catalogo[categoria, nivel]
+            sha = item["sha512"]
+            if not re.fullmatch("[0-9a-f]{128}", sha) or not 0 < item["bytes"] <= 2147483648:
+                raise ValueError("Assinatura do ZIP inválida.")
+            zip_ = pasta / (sha + ".zip")
+            if any(p.is_symlink() for p in (pasta.parent, pasta, zip_)):
+                raise ValueError("Link inesperado na pasta de texturas.")
+            if offline and (not zip_.is_file() or hash_arquivo(zip_) != sha):
+                raise OSError("ZIP escolhido ainda não está no cache.")
+            if not offline:
+                baixar(item, zip_, local, lambda f: etapa(rotulo, (i + f) / len(TEXTURAS)))
+            if zip_.stat().st_size != item["bytes"]:
+                raise ValueError("Tamanho do ZIP diferente do manifesto.")
+            if extra is not None:
+                espelho = extra / zip_.name
+                if any(p.is_symlink() for p in (extra.parent, extra, espelho)):
+                    raise ValueError("Link inesperado na pasta do jogo.")
+                if not espelho.is_file() or (not espelho.samefile(zip_) and hash_arquivo(espelho) != sha):
+                    extra.mkdir(parents=True, exist_ok=True)
+                    with tempfile.TemporaryDirectory(dir=extra) as temp:
+                        vinculo = Path(temp) / zip_.name
+                        try:
+                            os.link(zip_, vinculo)
+                        except OSError:
+                            shutil.copyfile(zip_, vinculo)
+                        vinculo.replace(espelho)
+            prontas += 1
+        except (KeyError, OSError, ValueError, HTTPException) as erro:
+            log(f"{rotulo}. {erro} O Minecraft aplicará a qualidade durante a abertura.")
+    log(f"Texturas por qualidade verificadas: {prontas}/{len(TEXTURAS)}.")
+
+
 def texturas(jogo, alvo, config, log, etapa, online):
     partes = config["texturas"]
     if not partes:
@@ -781,6 +827,7 @@ def preparar(config, alvo, manifesto, log=print, etapa=lambda texto, fracao: Non
     else:
         garantir_escala_gui(destino)
         prontas = texturas(destino, alvo, config, log, etapa, online=not (offline or local))
+        variantes_textura(destino, alvo, man, local, offline, log, etapa)
     if not local:
         gravar(cache, man)
         gravar(BASE / "preferencias.json", {"alvo": alvo.id})

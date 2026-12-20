@@ -218,7 +218,40 @@ def arquivos_arch(pacote, linux):
     return [(nome, dados, "application/octet-stream"), ("SHA256SUMS", soma, "text/plain")]
 
 
-def publicar_local(pasta, pacote, id_pacote, notas, galaxico, exe, linux):
+def texturas_publicacao(pasta, galaxico):
+    """Confere os ZIPs contra o catálogo da compilação do mod."""
+    with zipfile.ZipFile(galaxico[1]) as jar:
+        nome = "assets/galaxico/pacotes-texturas.tsv"
+        esperado = set(jar.read(nome).decode().splitlines()) if nome in jar.namelist() else set()
+    if not esperado and pasta is None:
+        return []
+    if pasta is None:
+        raise SystemExit("Informe --texturas com os ZIPs de qualidade correspondentes ao mod.")
+    items = json.loads((pasta / "texturas.json").read_bytes())
+    obtido = set()
+    arquivos = set()
+    grupos = {"itens", "naves", "armaduras", "mobs", "npcs", "hud"}
+    niveis = {"alta", "media", "baixa"}
+    chaves = set()
+    for v in items:
+        categoria, nivel, arquivo = (v[k] for k in ("categoria", "nivel", "arquivo"))
+        if categoria not in grupos or nivel not in niveis or arquivo != f"galaxico-texturas-{categoria}-{nivel}.zip":
+            raise SystemExit(f"Nome de ZIP inválido: {arquivo!r}")
+        zip_ = pasta / arquivo
+        if (categoria, nivel) in chaves or arquivo in arquivos or zip_.is_symlink() or zip_.stat().st_size != v["bytes"]:
+            raise SystemExit(f"Confira o catálogo de texturas em {arquivo}.")
+        digest = sha512(zip_)
+        if digest != v["sha512"]:
+            raise SystemExit(f"SHA-512 incorreto em {arquivo}.")
+        chaves.add((categoria, nivel))
+        arquivos.add(arquivo)
+        obtido.add(f"{categoria}\t{nivel}\t{digest}")
+    if obtido != esperado or chaves != {(g, n) for g in grupos for n in niveis}:
+        raise SystemExit("Os ZIPs de qualidade não correspondem ao catálogo compilado no mod.")
+    return [(v, pasta / v["arquivo"]) for v in items]
+
+
+def publicar_local(pasta, pacote, id_pacote, notas, galaxico, exe, linux, texturas=()):
     pasta = Path(pasta).resolve()
     pasta.mkdir(parents=True, exist_ok=True)
     for nome, dados, _ in arquivos_arch(pacote, linux):
@@ -230,6 +263,10 @@ def publicar_local(pasta, pacote, id_pacote, notas, galaxico, exe, linux):
         copias[arq] = destino.as_uri()
     (pasta / "linux.json").write_bytes(dados_linux(pacote, linux, copias[linux]))
     man = montar_manifesto(pacote, id_pacote, notas, galaxico, exe, lambda a: copias[a])
+    if texturas:
+        for info, arq in texturas:
+            shutil.copyfile(arq, pasta / info["arquivo"])
+        man["texturasQualidade"] = [dict(info, url=(pasta / info["arquivo"]).as_uri()) for info, _ in texturas]
     mrpack = montar_mrpack(man, id_pacote)
     (pasta / MRPACK).write_bytes(mrpack)
     man["mrpack"] = {"url": (pasta / MRPACK).as_uri(), "sha512": hashlib.sha512(mrpack).hexdigest()}
@@ -245,7 +282,7 @@ def conferir_destino(repo, tag, sha, token):
         raise SystemExit(f"A tag {tag} já existe. Use outra versão ou --rev.")
 
 
-def publicar_github(pacote, tag, id_pacote, notas, galaxico, exe, linux, sha):
+def publicar_github(pacote, tag, id_pacote, notas, galaxico, exe, linux, sha, texturas=()):
     repo = pacote["repositorio"]
     token = token_github()
     if pedir(f"{API}/repos/{repo}", token=token) is None:
@@ -255,6 +292,8 @@ def publicar_github(pacote, tag, id_pacote, notas, galaxico, exe, linux, sha):
 
     base = f"https://github.com/{repo}/releases/download/{tag}/"
     man = montar_manifesto(pacote, id_pacote, notas, galaxico, exe, lambda a: base + nome_asset(a.name))
+    if texturas:
+        man["texturasQualidade"] = [dict(info, url=base + info["arquivo"]) for info, _ in texturas]
     arch = arquivos_arch(pacote, linux)
     corpo = (notas or "") + "\n\n"
     if arch:
@@ -296,7 +335,15 @@ def publicar_github(pacote, tag, id_pacote, notas, galaxico, exe, linux, sha):
                 or hashlib.sha512(envios[2][1]).hexdigest() != json.loads(metadados_linux)["sha512"]
                 or hashlib.sha256(envios[0][1]).hexdigest() != json.loads(versionar.REGISTRO.read_bytes())["jar_sha256"]):
             raise SystemExit("Os arquivos mudaram durante a publicação.")
-        for nome, dados, tipo in envios:
+        def ativos():
+            yield from envios
+            for info, arq in texturas:
+                dados = arq.read_bytes()
+                if hashlib.sha512(dados).hexdigest() != info["sha512"]:
+                    raise SystemExit(f"ZIP mudou durante o envio: {arq.name}.")
+                yield info["arquivo"], dados, "application/zip"
+
+        for nome, dados, tipo in ativos():
             url = f"https://uploads.github.com/repos/{repo}/releases/{rel['id']}/assets?name={urllib.parse.quote(nome)}"
             a = pedir(url, "POST", dados, token, tipo)
             if a["name"] != nome:
@@ -328,6 +375,7 @@ def main():
     ap.add_argument("--entrega", help="versão oficial da entrega quando for diferente do mod")
     ap.add_argument("--arch", help="nome do pacote .pkg.tar.zst em dist")
     ap.add_argument("--rev", type=int, default=0)
+    ap.add_argument("--texturas", type=Path, help="pasta dos ZIPs de qualidade e texturas.json")
     modo = ap.add_mutually_exclusive_group()
     modo.add_argument("--preparar", action="store_true")
     modo.add_argument("--local")
@@ -343,6 +391,7 @@ def main():
         raise SystemExit('Defina "repositorio" (dono/nome) em pacote.json.')
 
     galaxico = jar_galaxico(pacote, a.mod)
+    texturas = texturas_publicacao(a.texturas, galaxico)
     if a.entrega and (not a.mod or a.rev < 1 or not re.fullmatch(r"\d+\.\d+\.\d+", a.entrega)):
         ap.error("--entrega exige X.Y.Z, --mod e --rev positivo.")
     entrega = a.entrega or galaxico[0]
@@ -367,9 +416,9 @@ def main():
     linux = build.compilar_linux()
 
     if a.local:
-        publicar_local(a.local, pacote, id_pacote, a.notas, galaxico, exe, linux)
+        publicar_local(a.local, pacote, id_pacote, a.notas, galaxico, exe, linux, texturas)
     else:
-        publicar_github(pacote, tag, id_pacote, a.notas, galaxico, exe, linux, sha)
+        publicar_github(pacote, tag, id_pacote, a.notas, galaxico, exe, linux, sha, texturas)
 
 
 if __name__ == "__main__":
