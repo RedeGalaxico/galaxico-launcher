@@ -4,6 +4,7 @@ Uso: python tools/gerar_texturas.py MOD CACHE_PACKS MINECRAFT_JAR SAIDA
 MOD é a raiz das fontes do GalaxicoCliente. Requer Pillow.
 """
 import argparse
+import npcs
 from contextlib import ExitStack
 import hashlib
 import io
@@ -227,13 +228,17 @@ def gerar(mod, packs, minecraft, saida):
         meta_pack = json.loads(partes[-1].read("pack.mcmeta"))["pack"]
         efetivos = {}
         modelos = {}
+        modelos_npc = {}
         for prioridade, (fonte, nomes) in enumerate([
             (vanilla, vanilla.namelist()),
             (recursos, [p.relative_to(recursos).as_posix() for p in recursos.rglob("*") if p.is_file()]),
             *((z, z.namelist()) for z in partes),
         ]):
+            modelos_npc.update({n: (prioridade, fonte, n) for n in nomes
+                                if n.startswith("assets/bettermodel/models/") and n.endswith(".json")})
             modelos.update({n: (prioridade, fonte, n) for n in nomes if n.endswith(".gxi.json")})
             efetivos.update({n: (prioridade, fonte, n) for n in nomes if n.endswith((".png", ".png.mcmeta"))})
+        referencias = npcs.modelos_por_textura(modelos_npc, ler)
         arquivos = {}
         for g in GRUPOS:
             for nivel in NIVEIS:
@@ -268,7 +273,10 @@ def gerar(mod, packs, minecraft, saida):
                     continue
                 minimo = 64 if grupo in ("armaduras", "naves") else 32
                 menores = {}
-                if grupo == "itens" and not animado:
+                if grupo == "npcs" and ns == "bettermodel" and not animado:
+                    preparado = npcs.preparar(nome, bettermodel[nome][1], rgba, png, referencias,
+                                              ler, arquivos, gravar)
+                elif grupo == "itens" and not animado:
                     for nivel, lado in TAMANHO_ITEM.items():
                         preparado[nivel] = textura_item(rgba, lado, caminho) or png
                     if nome.startswith("item/"):
@@ -290,6 +298,8 @@ def gerar(mod, packs, minecraft, saida):
                 if meta is not None:
                     gravar(z, caminho + ".mcmeta", meta, ZIP_DEFLATED)
             contagens[grupo] += 1
+    if contagens["npcs"] < len(referencias[0]):
+        raise ValueError("Faltam texturas validadas de NPCs")
     if not all(contagens.values()):
         raise SystemExit(f"Categoria sem texturas: {contagens}")
     (assets / "itens-atlas.tsv").write_text("\n".join(atlas_itens) + "\n", "utf8")

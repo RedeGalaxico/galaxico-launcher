@@ -6,7 +6,13 @@ O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) 
 
 Em Qualidade, escolha Alta, Média ou Baixa para cada categoria. O launcher confere os seis ZIPs selecionados ao abrir, ao salvar a qualidade ou ao clicar em Verificar. O próximo processo do Minecraft dá prioridade a essas texturas antes da decodificação. Os ZIPs já conferidos ficam no cache para reaproveitamento. O mod permite abrir com o cache incompleto e aplica a resolução escolhida durante o carregamento nesses casos.
 
-A release publica dezoito ZIPs no GitHub. São três níveis para itens, naves, armaduras, mobs, NPCs e HUDs e bancadas. A pilha base continua com os hashes oficiais do servidor. O nível Alta mantém os bytes do PNG original. Os níveis menores respeitam as categorias, o tamanho mínimo e a proporção. As folhas animadas mantêm os quadros e os metadados. HUDs usam os PNGs aprovados na etapa de geração das interfaces.
+A release publica dezoito ZIPs no GitHub. São três níveis para itens, naves, armaduras, mobs, NPCs e HUDs e bancadas. A pilha base continua com os hashes oficiais do servidor. Em Alta, os PNGs de NPCs que já têm 512 × 512 conservam os bytes originais. Os níveis menores respeitam as categorias, o tamanho mínimo e a proporção. As folhas animadas mantêm os quadros e os metadados. HUDs usam os PNGs aprovados na etapa de geração das interfaces.
+
+### NPCs a partir da 2.10.37
+
+Os três níveis usam 512 × 512, 256 × 256 e 64 × 64. Mapas menores que o alvo são ampliados por repetição de pixels. Para reduzir um personagem, o gerador reserva os recortes do rosto em tamanho original e redimensiona cada ilha restante separadamente. Os modelos correspondentes acompanham o PNG no mesmo ZIP, com apenas as coordenadas UV ajustadas. Acessórios sem rosto usam redução direta. Sem o ZIP válido, o cliente mantém a textura e os UVs da pilha base.
+
+O arquivo `tools/npcs-uv.json` associa o caminho de cada textura ao CRC32 dos pixels RGBA da pilha e às áreas protegidas em pixels de origem (esquerda, topo, direita e base). Ao substituir um NPC, confira também as pálpebras e as bocas das expressões no Blockbench, atualize as coordenadas e valide todas as faces na nova pilha.
 
 Para regenerar quando a pilha ou os recursos mudarem, use Python 3.12 com Pillow e o JAR do Minecraft correspondente à versão.
 

@@ -87,6 +87,8 @@ public final class TexturasQualidade {
     }
 
     public static int divisor(String categoria, String nivel, int largura, int altura) {
+        // A camada de NPCs combina UV e PNG. Sem ela, preservar a leitura do rosto na base.
+        if ("npcs".equals(categoria)) return 1;
         if ("itens".equals(categoria)) {
             int limite = switch (nivel) { case "media" -> 128; case "baixa" -> 32; default -> 512; };
             int d = 1;
