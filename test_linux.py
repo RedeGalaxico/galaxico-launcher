@@ -394,10 +394,10 @@ class Linux(unittest.TestCase):
             campos = [w for w in menu.winfo_children() if w.winfo_class() == "TCombobox"]
             self.assertEqual([c.get() for c in campos],
                              ["Alta · 40,4 MiB", "Seguir Naves", "Seguir Naves", "Alta · 455 MiB",
-                              "Alta · 174 MiB", "Alta · 2.873 MiB", "Alta · 187 MiB", "Alta · 256 MiB",
+                              "Alta · 174 MiB", "Alta · 2.873 MiB", "Alta · 187 MiB", "Alta · 280 MiB",
                               "Alta · 1.452 MiB", "GPU automática", "Padrão do pacote"])
             self.assertEqual(tuple(campos[5]["values"]), ("Alta · 2.873 MiB", "Média · 311 MiB", "Baixa · 151 MiB"))
-            self.assertEqual(tuple(campos[7]["values"]), ("Alta · 256 MiB", "Média · 64 MiB", "Baixa · 4 MiB"))
+            self.assertEqual(tuple(campos[7]["values"]), ("Alta · 280 MiB", "Média · 70 MiB", "Baixa · 4 MiB"))
             self.assertEqual(tuple(campos[8]["values"]), ("Alta · 1.452 MiB", "Média · 696 MiB", "Baixa · 247 MiB"))
             self.assertEqual(tuple(campos[-1]["values"]), ("Padrão do pacote", "5 GiB · PC com 16 GB"))
             self.assertEqual(tuple(campos[3]["values"]), ("Alta · 455 MiB", "Média · 114 MiB", "Baixa · 28 MiB"))

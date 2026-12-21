@@ -43,6 +43,7 @@ public final class TexturasProntas {
                     if (campos.length != 3 || !GRUPOS.contains(campos[0]) || !campos[2].matches("[a-f0-9]{128}")) continue;
                     if (!campos[1].equals(Qualidade.texturas(campos[0]))) continue;
                     Pack pack = abrir(new Pacote(campos[0], campos[1], campos[2]), origens);
+                    if (pack == null && "npcs".equals(campos[0])) pack = vilas();
                     if (pack != null) pacotes.add(pack);
                 }
             }
@@ -50,6 +51,23 @@ public final class TexturasProntas {
         } catch (IOException | RuntimeException e) {
             System.err.println("[GX_PACOTE_TEXTURA] Catálogo indisponível: " + e.getMessage());
             return List.of();
+        }
+    }
+
+    // O cliente precisa reconhecer os IDs de entidade mesmo com o cache vazio.
+    private static Pack vilas() {
+        try (var in = TexturasProntas.class.getResourceAsStream("/assets/galaxico/vilas.bin")) {
+            if (in == null) return null;
+            Path zip = Files.createTempFile("galaxico-vilas-", ".zip");
+            zip.toFile().deleteOnExit();
+            try (var out = Files.newOutputStream(zip)) { in.transferTo(out); }
+            var info = new PackLocationInfo(PREFIXO + "vilas_reserva",
+                    Component.literal("Galáxico · Habitantes"), PackSource.BUILT_IN, java.util.Optional.empty());
+            return Pack.readMetaAndCreate(info, new FilePackResources.FileResourcesSupplier(zip),
+                    PackType.CLIENT_RESOURCES, new PackSelectionConfig(true, Pack.Position.TOP, true));
+        } catch (IOException | RuntimeException e) {
+            System.err.println("[GX_PACOTE_TEXTURA] Reserva dos habitantes indisponível: " + e.getMessage());
+            return null;
         }
     }
 

@@ -1,7 +1,7 @@
 {
   "repositorio": "RedeGalaxico/galaxico-launcher",
-  "launcher": "1.5.10",
-  "launcherLinux": "1.2.10",
+  "launcher": "1.5.11",
+  "launcherLinux": "1.2.11",
   "minecraft": "26.3",
   "fabricLoader": "0.19.5",
   "nomeInstalacao": "Galáxico",

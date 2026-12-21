@@ -1,0 +1,100 @@
+{
+  "sources": [
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/arquivista"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/astronomo"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/cartografo"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/ceramista"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/coletor_resina"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/ferreiro"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/fundidor"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/horticultora"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/lanterneiro"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/lapidadora"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/lapidadora_solar"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/marisqueiro"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/mecanica"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/mergulhadora"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/mineradora"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/padeiro"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/pesquisadora"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/polidora"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/recuperadora"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/tecela"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/tecnica"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/trancadora"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/viveirista"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "galaxico:npcs/vila/zelador"
+    }
+  ]
+}

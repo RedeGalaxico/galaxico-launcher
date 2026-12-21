@@ -246,6 +246,18 @@ def gerar(mod, packs, minecraft, saida):
                 arq = stack.enter_context(ZipFile(saida / (nome + ".part"), "w"))
                 gravar(arq, "pack.mcmeta", json.dumps({"pack": dict(meta_pack, description=f"Galáxico · {g} · {nivel}")}).encode(), ZIP_DEFLATED)
                 arquivos[g, nivel] = arq
+        # Os itens de cada osso têm IDs estáveis. Os modelos internos são privados
+        # do pacote e as cinco variantes compartilham o PNG de cada profissão.
+        with ZipFile(assets / "vilas.bin") as vilas:
+            for n in sorted(vilas.namelist()):
+                if not n.startswith("assets/"):
+                    continue
+                for nivel in NIVEIS:
+                    ref = nivel + "/" + n if nivel != "alta" and n.endswith(".png") else n
+                    gravar(arquivos["npcs", nivel], n, vilas.read(ref),
+                           ZIP_STORED if n.endswith(".png") else ZIP_DEFLATED)
+                if n.endswith(".png"):
+                    contagens["npcs"] += 1
         contagens["itens"] += materiais_compartilhados(modelos, efetivos, arquivos)
         for caminho, origem in sorted(efetivos.items()):
             m = CAMINHO.fullmatch(caminho)
@@ -298,7 +310,7 @@ def gerar(mod, packs, minecraft, saida):
                 if meta is not None:
                     gravar(z, caminho + ".mcmeta", meta, ZIP_DEFLATED)
             contagens[grupo] += 1
-    if contagens["npcs"] < len(referencias[0]):
+    if contagens["npcs"] < len(referencias[0]) + 24:
         raise ValueError("Faltam texturas validadas de NPCs")
     if not all(contagens.values()):
         raise SystemExit(f"Categoria sem texturas: {contagens}")
