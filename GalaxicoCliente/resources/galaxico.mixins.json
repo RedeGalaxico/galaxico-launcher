@@ -4,6 +4,8 @@
   "package": "br.com.galaxico.cliente.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "IrisBlocos",
+    "IrisVeios",
     "PlacarMixin",
     "PilhaMixin",
     "AtlasMixin",

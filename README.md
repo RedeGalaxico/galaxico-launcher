@@ -2,6 +2,12 @@
 
 O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
 
+## Brilho dos minérios com Complementary Unbound
+
+Atualize pelo launcher, abra o Minecraft e selecione o ZIP original do Complementary Unbound no Iris. Em **Glowing Ores**, deixe **Enable Glowing Ores** em **Set By Style** ou **ON** e habilite **Glowing Modded Ores** para os veios personalizados. Use **Ore Glow Strength** para ajustar a intensidade.
+
+A partir do mod 2.10.40, a compatibilidade é aplicada em memória ao carregar o shader. O ZIP e as preferências do jogador ficam intactos. O shader é opcional e precisa ser instalado separadamente. A versão de referência é a r5.10.1. Outras versões podem usar uma estrutura diferente e ficar sem o efeito.
+
 ## Pacotes de textura por qualidade
 
 Em Qualidade, escolha Alta, Média ou Baixa para cada categoria. O launcher confere os seis ZIPs selecionados ao abrir, ao salvar a qualidade ou ao clicar em Verificar. O próximo processo do Minecraft dá prioridade a essas texturas antes da decodificação. Os ZIPs já conferidos ficam no cache para reaproveitamento. O mod permite abrir com o cache incompleto e aplica a resolução escolhida durante o carregamento nesses casos.
