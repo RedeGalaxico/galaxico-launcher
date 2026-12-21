@@ -18,7 +18,7 @@ final class Trajetoria {
         anterior=atual=ultimo=ZERO;
         velocidade=-1;
     }
-    synchronized void receber(byte[] msg){
+    synchronized void receber(byte[] msg,int escalaHorizontal){
         if(msg.length!=40)return;
         ByteBuffer b=ByteBuffer.wrap(msg);
         long g=b.getLong(),t=b.getLong();
@@ -31,7 +31,7 @@ final class Trajetoria {
             velocidade=0;
         }else{
             if(t<=tick)return;
-            double nova=v.distancia(ultimo)*20/(t-tick)/.9975;
+            double nova=v.distancia(ultimo)*20/(t-tick)/(1.0-1.0/escalaHorizontal);
             if(!Double.isFinite(nova))return;
             velocidade=nova;
             Fluxo.receber(g,v.x()-ultimo.x(),v.y()-ultimo.y(),v.z()-ultimo.z(),nova,System.nanoTime());

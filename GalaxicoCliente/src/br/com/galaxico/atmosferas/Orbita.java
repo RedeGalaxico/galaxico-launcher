@@ -18,10 +18,16 @@ public final class Orbita implements ClientModInitializer {
     private static volatile Carta atual;
     private static boolean inscrito;
     record Corpo(Planeta mundo,int x,int y,int z,int raio){}
-    record Carta(Corpo[] corpos){}
+    record Carta(Corpo[] corpos){
+        int escalaHorizontal(){return corpos[0].raio()*400/2000;}
+    }
     public record Vista(Planeta mundo,float x,float y,float z,float raio,float distancia,float profundidade,Vista seguinte){}
     private static final Vista VAZIA=new Vista(null,0,0,0,0,Float.MAX_VALUE,1,null);
     public static boolean espaco(Identifier id){return ESPACO.equals(id);}
+    static int espessuraAtmosfera(){
+        var carta=atual;
+        return carta!=null&&carta.corpos()[0].raio()==4000?carta.corpos()[0].raio()/20:0;
+    }
     public static double velocidadeCruzeiro(){return voo.velocidade();}
     public static Vista extrair(Identifier id,Vec3 pos,float t){
         if(!espaco(id))return null;
@@ -59,6 +65,7 @@ public final class Orbita implements ClientModInitializer {
         if(modo!=1||total!=8)return;
         var corpos=new Corpo[total];
         var vistos=java.util.EnumSet.noneOf(Planeta.class);
+        int raioCarta=0;
         for(int i=0;i<total;i++){
             if(!b.hasRemaining())return;
             int n=b.get()&255;
@@ -66,7 +73,8 @@ public final class Orbita implements ClientModInitializer {
             String nome=new String(msg,b.position(),n,StandardCharsets.US_ASCII);
             b.position(b.position()+n);
             int x=b.getInt(),y=b.getInt(),z=b.getInt(),raio=b.getInt();
-            if(raio!=2000)return;
+            if((raio!=2000&&raio!=4000)||(raioCarta!=0&&raio!=raioCarta))return;
+            raioCarta=raio;
             for(Planeta p:Planeta.values())if(p.nome.equals(nome)&&vistos.add(p)){
                 corpos[i]=new Corpo(p,x,y,z,raio);
                 break;
@@ -75,13 +83,16 @@ public final class Orbita implements ClientModInitializer {
         }
         if(!b.hasRemaining())atual=new Carta(corpos);
     }
-    record Ola() implements CustomPacketPayload {
-        static final Type<Ola> TYPE=new Type<>(Identifier.fromNamespaceAndPath("galaxico","orbita_ola1"));
-        static final StreamCodec<FriendlyByteBuf,Ola> CODEC=new StreamCodec<>(){
-            public Ola decode(FriendlyByteBuf b){b.readByte();return new Ola();}
-            public void encode(FriendlyByteBuf b,Ola p){b.writeByte(4);}
-        };
-        public Type<Ola> type(){return TYPE;}
+    record Ola(boolean novaCarta) implements CustomPacketPayload {
+        static final Type<Ola> ANTERIOR=new Type<>(Identifier.fromNamespaceAndPath("galaxico","orbita_ola1"));
+        static final Type<Ola> ATUAL=new Type<>(Identifier.fromNamespaceAndPath("galaxico","orbita_ola2"));
+        static StreamCodec<FriendlyByteBuf,Ola> codec(boolean novaCarta){
+            return new StreamCodec<>(){
+                public Ola decode(FriendlyByteBuf b){b.readByte();return new Ola(novaCarta);}
+                public void encode(FriendlyByteBuf b,Ola p){b.writeByte(novaCarta?5:4);}
+            };
+        }
+        public Type<Ola> type(){return novaCarta?ATUAL:ANTERIOR;}
     }
     record Pacote(byte[] bytes) implements CustomPacketPayload {
         static final Type<Pacote> TYPE=new Type<>(Identifier.fromNamespaceAndPath("galaxico","orbita_v2"));
@@ -111,17 +122,23 @@ public final class Orbita implements ClientModInitializer {
         Globo.inicializar();
         Navegacao.iniciar();
         br.com.galaxico.cliente.jetpack.RastrosOrbitais.iniciar();
-        PayloadTypeRegistry.serverboundPlay().register(Ola.TYPE,Ola.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(Ola.ATUAL,Ola.codec(true));
+        PayloadTypeRegistry.serverboundPlay().register(Ola.ANTERIOR,Ola.codec(false));
         PayloadTypeRegistry.clientboundPlay().register(Pacote.TYPE,Pacote.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(Pacote.TYPE,(p,ctx)->receber(p.bytes));
         PayloadTypeRegistry.clientboundPlay().register(Cruzeiro.TYPE,Cruzeiro.CODEC);
-        ClientPlayNetworking.registerGlobalReceiver(Cruzeiro.TYPE,(p,ctx)->voo.receber(p.bytes));
+        ClientPlayNetworking.registerGlobalReceiver(Cruzeiro.TYPE,(p,ctx)->{
+            var carta=atual;
+            voo.receber(p.bytes,carta==null?400:carta.escalaHorizontal());
+        });
         ClientPlayConnectionEvents.DISCONNECT.register((h,c)->{atual=null;inscrito=false;voo.limpar();});
         ClientTickEvents.START_CLIENT_TICK.register(mc->voo.avancar());
         ClientTickEvents.END_CLIENT_TICK.register(mc->{
-            if(!inscrito&&mc.player!=null&&ClientPlayNetworking.canSend(Ola.TYPE)){
-                ClientPlayNetworking.send(new Ola());inscrito=true;
-            }
+            if(inscrito||mc.player==null)return;
+            boolean novaCarta=ClientPlayNetworking.canSend(Ola.ATUAL);
+            if(!novaCarta&&!ClientPlayNetworking.canSend(Ola.ANTERIOR))return;
+            ClientPlayNetworking.send(new Ola(novaCarta));
+            inscrito=true;
         });
     }
 }

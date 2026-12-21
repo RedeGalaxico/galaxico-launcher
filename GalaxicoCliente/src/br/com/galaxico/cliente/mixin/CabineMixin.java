@@ -1,6 +1,7 @@
 package br.com.galaxico.cliente.mixin;
 
 import br.com.galaxico.cliente.jetpack.Cabine;
+import br.com.galaxico.cliente.jetpack.VisualSupercruzeiro;
 import net.minecraft.client.Camera;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
@@ -25,14 +26,17 @@ abstract class CabineMixin {
     @Inject(method="alignWithEntity(F)V", at=@At("TAIL"))
     private void galaxico$assento(float parcial, CallbackInfo ci) {
         var camera = (Camera)(Object)this;
+        VisualSupercruzeiro.atualizar(camera);
         var vista = Cabine.alinhar(camera, parcial);
-        if (vista == null) return;
-        var q = vista.orientacao();
+        if (vista == null && !VisualSupercruzeiro.vibra(camera)) return;
+        var q = vista == null ? new Quaternionf(rotation) : vista.orientacao();
+        boolean vibrou = VisualSupercruzeiro.vibrar(camera,q);
+        if (vista == null && !vibrou) return;
         var f = q.transform(new Vector3f(0, 0, -1));
         double plano = Math.hypot(f.x, f.z);
         float yaw = plano < 1e-6 ? camera.yRot() : (float)Math.toDegrees(Math.atan2(-f.x, f.z));
         float pitch = (float)Math.toDegrees(Math.atan2(-f.y, plano));
-        setPosition(vista.posicao());
+        if (vista != null) setPosition(vista.posicao());
         setRotation(yaw, pitch);
         // Dois ângulos não descrevem a rolagem. Preservar a base completa
         // também elimina o salto de orientação ao passar pela vertical.

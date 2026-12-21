@@ -5,6 +5,11 @@ import com.mojang.blaze3d.vertex.*;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import br.com.galaxico.atmosferas.mixin.PipelineMixin;
+import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
@@ -14,6 +19,36 @@ import org.joml.Vector4f;
 public final class Bruma implements AutoCloseable {
     private final TextureAtlas atlas;
     private final GpuBuffer vertices;
+    private static RenderPipeline sobreposicao;
+
+    static void inicializar(){
+        var shader=Identifier.fromNamespaceAndPath("galaxico_atmosferas","core/bruma_cena");
+        sobreposicao=PipelineMixin.galaxico$registrar(RenderPipeline.builder()
+            .withLocation(Identifier.fromNamespaceAndPath("galaxico","pipeline/bruma_cena"))
+            .withVertexShader(shader).withFragmentShader(shader)
+            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+            .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+            .withCull(false)
+            .build());
+    }
+
+    public static void cena(RenderPass pass,Planeta p,float f){
+        pass.setPipeline(RenderSystem.getCompiledPipeline(sobreposicao));
+        pass.setUniform("DynamicTransforms",RenderSystem.getDynamicUniforms()
+            .writeTransform(new Matrix4f(),tom(p,f)));
+        pass.draw(3,1,0,0);
+    }
+
+    private static Vector4f tom(Planeta p,float alfa){
+        int cor=switch(p){
+            case NARIS->0x9fdaff;case VIRIDIA->0x96f5d8;case PELAGIA->0x83dfed;
+            case FERRUM->0xe59975;case IGNEA->0xff7952;case AUREA->0xffd998;
+            case UMBRA->0xa190e8;case ASTER->0xb9c4ec;
+        };
+        return new Vector4f((cor>>16)/255f,((cor>>8)&255)/255f,(cor&255)/255f,alfa);
+    }
+
     public Bruma(TextureAtlas atlas){
         this.atlas=atlas;
         var formato=DefaultVertexFormat.POSITION_TEX;
@@ -51,12 +86,7 @@ public final class Bruma implements AutoCloseable {
         pass.setVertexBuffer(0,vertices.slice());
         pass.setIndexBuffer(indices.getBuffer(36),indices.type());
         var m=new Matrix4f(RenderSystem.getModelViewStack()).scale(42);
-        int cor=switch(p){
-            case NARIS->0x9fdaff;case VIRIDIA->0x96f5d8;case PELAGIA->0x83dfed;
-            case FERRUM->0xe59975;case IGNEA->0xff7952;case AUREA->0xffd998;
-            case UMBRA->0xa190e8;case ASTER->0xb9c4ec;
-        };
-        var tom=new Vector4f((cor>>16)/255f,((cor>>8)&255)/255f,(cor&255)/255f,.99f*f);
+        var tom=tom(p,.99f*f);
         pass.setUniform("DynamicTransforms",RenderSystem.getDynamicUniforms().writeTransform(m,tom));
         pass.drawIndexed(36,1,0,24,0);
         // Turbulência em todas as direções, inclusive se a câmera olhar para trás.

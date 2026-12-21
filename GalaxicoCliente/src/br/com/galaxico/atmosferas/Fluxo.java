@@ -5,13 +5,13 @@ public final class Fluxo {
     private Fluxo() {}
     public record Quadro(double x,double y,double z,double vx,double vy,double vz,double intensidade) {}
     private static long geracao,ultimoPacote,ultimoQuadro;
-    private static double tx,ty,tz,vx,vy,vz,x,y,z;
+    private static double tx,ty,tz,vx,vy,vz,x,y,z,velocidade;
     private static final long NS=1_000_000_000L;
 
     static synchronized void reiniciar(long id){
         geracao=id;
         ultimoQuadro=ultimoPacote=0;
-        tx=ty=tz=vx=vy=vz=x=y=z=0;
+        tx=ty=tz=vx=vy=vz=x=y=z=velocidade=0;
     }
 
     // Mesma escala da leitura do velocímetro. A direção vem do servidor, incluindo a marcha a ré.
@@ -20,7 +20,13 @@ public final class Fluxo {
         double norma=Math.sqrt(dx*dx+dy*dy+dz*dz);
         double fator=norma>1e-9?ritmo(velocidade)/norma:0;
         tx=dx*fator;ty=dy*fator;tz=dz*fator;
+        Fluxo.velocidade=velocidade;
         ultimoPacote=agora;
+    }
+    public static synchronized double velocidadeRecente(long agora){
+        if(geracao==0||ultimoPacote==0)return 0;
+        double atraso=(agora-ultimoPacote)/(double)NS;
+        return velocidade*(1-suave((atraso-.15)/.25));
     }
     static double ritmo(double v){
         if(v<=1.8)return 0;

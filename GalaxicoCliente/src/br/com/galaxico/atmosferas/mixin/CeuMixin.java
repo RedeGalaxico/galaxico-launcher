@@ -81,7 +81,6 @@ abstract class CeuMixin implements CeuOrbital.Camada {
         galaxico$orbita=((Estado)(Object)s).galaxico$orbita();
         Planeta p=((Estado)(Object)s).galaxico$planeta();
         galaxico$ativo=null;
-        if(galaxico$orbita==null||!CeuOrbital.shaderAtivo())Transicao.atualizar(galaxico$orbita,p);
         if(p==null||s.skybox!=Skybox.OVERWORLD)return;
         galaxico$ativo=galaxico$malhas.get(p);
         if(galaxico$ativo==null){
@@ -107,7 +106,6 @@ abstract class CeuMixin implements CeuOrbital.Camada {
     }
     @Override
     public void galaxico$desenharFundoOrbital(RenderPass pass,Orbita.Vista vista){
-        Transicao.atualizar(vista,null);
         CeuOrbital.desenhar(pass);
         galaxico$orbitas(pass,vista,true);
     }

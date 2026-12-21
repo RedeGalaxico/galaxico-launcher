@@ -2,6 +2,7 @@ package br.com.galaxico.cliente.jetpack;
 
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -31,30 +32,38 @@ public final class Cabine {
     }
 
     public record Vista(Vec3 posicao, Quaternionf orientacao) {}
-    // O zero é a atitude do casco no início do voo. A direção que o jogador
-    // escolheu no solo continua sendo a direção do primeiro quadro no ar.
+    // O olhar escolhido no solo é convertido para os eixos do assento no primeiro quadro.
     private static Object nave;
     private static int suporte;
-    private static final Quaternionf inversaInicial = new Quaternionf();
+    private static boolean emVoo;
+    private static final OlharCabine olhar = new OlharCabine();
+
+    public static void girar(Entity entidade,double rumo,double elevacao) {
+        var mc = Minecraft.getInstance();
+        if (!emVoo || nave == null || entidade != mc.player || entidade.isSpectator()
+            || entidade.getVehicle() == null || entidade.getVehicle().getId() != suporte
+            || !mc.options.getCameraType().isFirstPerson()) return;
+        olhar.mover(rumo,elevacao);
+    }
 
     private static Vista vista(Camera camera, int veiculo, int fase, Quaternionf q) {
         if (fase == 0 || nave != atual.nave || suporte != veiculo) {
             nave = atual.nave;
             suporte = veiculo;
-            inversaInicial.set(q).invert();
+            olhar.iniciar(q,camera.rotation());
         }
-        // Manter a referência na troca de câmera e ao voar de cabeça para baixo.
+        emVoo = fase != 0;
         if (fase == 0 || camera.isDetached() || !Minecraft.getInstance().options.getCameraType().isFirstPerson()) {
             atual = null;
             return null;
         }
-        var olhar = new Quaternionf(q).mul(inversaInicial).mul(camera.rotation()).normalize();
-        return new Vista(olhos(atual.pes, q), olhar);
+        return new Vista(olhos(atual.pes, q), olhar.orientar(q));
     }
 
     public static Vista alinhar(Camera camera, float parcial) {
         var mc = Minecraft.getInstance();
         if (camera != mc.gameRenderer.mainCamera()) return null;
+        emVoo = false;
         atual = null;
         var p = mc.player;
         if (p == null || !p.isPassenger() || p.isSpectator()) {

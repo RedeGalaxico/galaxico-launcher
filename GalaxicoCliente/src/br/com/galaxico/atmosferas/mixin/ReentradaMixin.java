@@ -1,5 +1,6 @@
 package br.com.galaxico.atmosferas.mixin;
 
+import br.com.galaxico.atmosferas.Bruma;
 import br.com.galaxico.atmosferas.CeuOrbital;
 import br.com.galaxico.atmosferas.Estado;
 import br.com.galaxico.atmosferas.Transicao;
@@ -26,6 +27,7 @@ abstract class ReentradaMixin {
         Identifier.fromNamespaceAndPath("galaxico_atmosferas","bruma3"),
         Identifier.fromNamespaceAndPath("galaxico_atmosferas","bruma6")
     };
+    @Unique private static final String galaxico$renderNivel="Lnet/minecraft/client/renderer/LevelRenderer;render(Lcom/mojang/blaze3d/resource/GraphicsResourceAllocator;ZLnet/minecraft/client/renderer/state/level/CameraRenderState;Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;Lorg/joml/Vector4f;ZZ)V";
     // Não modifique as preferências salvas nem as nuvens de outros servidores.
     @Redirect(method="extractOptions",at=@At(value="INVOKE",target="Lnet/minecraft/client/Options;getCloudStatus()Lnet/minecraft/client/CloudStatus;"))
     private net.minecraft.client.CloudStatus galaxico$nuvens(net.minecraft.client.Options opcoes){
@@ -36,9 +38,15 @@ abstract class ReentradaMixin {
         }
         return opcoes.getCloudStatus();
     }
+    @Inject(method="renderLevel",at=@At(value="INVOKE",target=galaxico$renderNivel))
+    private void galaxico$atualizarAtmosfera(CallbackInfo ci){
+        var nivel=(CeuDoMundoAccessor)minecraft.levelRenderer;
+        var estado=(Estado)(Object)nivel.galaxico$estado().skyRenderState;
+        Transicao.atualizar(estado.galaxico$orbita(),estado.galaxico$planeta());
+    }
     // O Iris finaliza os shaders dentro de LevelRenderer.render, antes deste ponto.
     @Inject(method="renderLevel",at=@At(value="INVOKE",shift=At.Shift.AFTER,
-        target="Lnet/minecraft/client/renderer/LevelRenderer;render(Lcom/mojang/blaze3d/resource/GraphicsResourceAllocator;ZLnet/minecraft/client/renderer/state/level/CameraRenderState;Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;Lorg/joml/Vector4f;ZZ)V"))
+        target=galaxico$renderNivel))
     private void galaxico$fundoComShader(CallbackInfo ci){
         if(!CeuOrbital.shaderAtivo()||!mainRenderTarget.hasDepth())return;
         var nivel=(CeuDoMundoAccessor)minecraft.levelRenderer;
@@ -59,9 +67,16 @@ abstract class ReentradaMixin {
     @Inject(method="renderLevel",at=@At("RETURN"))
     private void galaxico$entrada(CallbackInfo ci){
         float f=Transicao.intensidade();
-        if(f<.12f)return;
-        var filtro=galaxico$filtros[f<.38f?0:f<.72f?1:2];
-        var cadeia=minecraft.getShaderManager().getPostChain(filtro,LevelTargetBundle.MAIN_TARGETS);
-        if(cadeia!=null)cadeia.process(mainRenderTarget,resourcePool);
+        if(f>=.12f){
+            var filtro=galaxico$filtros[f<.38f?0:f<.72f?1:2];
+            var cadeia=minecraft.getShaderManager().getPostChain(filtro,LevelTargetBundle.MAIN_TARGETS);
+            if(cadeia!=null)cadeia.process(mainRenderTarget,resourcePool);
+        }
+        var mundo=Transicao.atmosferaVisivel();
+        if(mundo==null)return;
+        try(var pass=RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+            ()->"Galaxico · atmosfera de entrada",mainRenderTarget.getColorTextureView(),Optional.empty())){
+            Bruma.cena(pass,mundo,f);
+        }
     }
 }

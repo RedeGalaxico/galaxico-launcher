@@ -27,6 +27,7 @@ public final class Globo implements AutoCloseable {
         veu=criar("nevoa",false);
         nuvens=criar("nuvens",false);
         CeuOrbital.inicializar();
+        Bruma.inicializar();
     }
     private static RenderPipeline criar(String nome,boolean profundidade){
         boolean vento=nome.equals("nuvens");
