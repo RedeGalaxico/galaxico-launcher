@@ -14,13 +14,70 @@ import struct
 from zipfile import ZipFile, ZipInfo, ZIP_STORED, ZIP_DEFLATED
 import zlib
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 GRUPOS = ("itens", "naves", "armaduras", "mobs", "npcs", "hud")
 NIVEIS = {"alta": 1, "media": 2, "baixa": 4}
 CAMINHO = re.compile(r"assets/([a-z0-9_.-]+)/textures/([a-z0-9_./-]+\.png)")
 
+TAMANHO_ITEM = {"alta": 512, "media": 128, "baixa": 32}
+
+def textura_item(fonte, lado, caminho):
+    # O modelo usa UV normalizado. Manter a área inteira, inclusive as margens das ilhas.
+    if fonte.size == (lado, lado):
+        return None
+    # Mapas de shader podem guardar dados RGB mesmo quando o alfa inteiro é zero.
+    dados = caminho.endswith(("_s.png", "_n.png")) or fonte.getchannel("A").getbbox() is None
+    saida = fonte
+    for eixo in (0, 1):
+        atual = saida.size[eixo]
+        if atual == lado:
+            continue
+        tamanho = list(saida.size)
+        tamanho[eixo] = lado
+        # Uma ampliação não mistura cores de faces adjacentes. BOX pondera o alfa na redução.
+        filtro = Image.Resampling.NEAREST if atual < lado else Image.Resampling.BOX
+        if dados:
+            saida = Image.merge("RGBA", [canal.resize(tamanho, filtro) for canal in saida.split()])
+        else:
+            saida = saida.resize(tamanho, filtro)
+    if lado < max(fonte.size):
+        alfa = fonte.getchannel("A")
+        hist = alfa.histogram()
+        # Somente superfícies de modelos recortados. Não endurecer brilhos, vidros ou ícones.
+        superficie = ("/vanilla_3d/" in caminho or "/jetpack/" in caminho
+                      or "/item/v2/" in caminho or caminho.endswith("_surface.png")
+                      or ("/hangar/3d/" in caminho and caminho.endswith("_0.png"))
+                      or "/recipe_components/" in caminho or caminho.endswith("_palette.png")
+                      or "/item/materials/" in caminho or "/item/materiais/" in caminho)
+        if (superficie and not dados and hist[0] and hist[255]
+                and not caminho.endswith(("_e.png", "_glass.png", "_emissive.png", "_icon.png"))):
+            atual = saida.getchannel("A")
+            if not sum(hist[1:255]):
+                saida.putalpha(atual.point([0]+[255]*255))
+            else:
+                # Cobertura conservadora só onde havia uma amostra sólida.
+                mascara = alfa.point([0]*128+[255]*128)
+                for eixo in (0, 1):
+                    tamanho = list(mascara.size)
+                    filtro = Image.Resampling.NEAREST if tamanho[eixo] < lado else Image.Resampling.BOX
+                    tamanho[eixo] = lado
+                    mascara = mascara.resize(tamanho, filtro).point([0]+[255]*255)
+                cobertura = ImageChops.darker(mascara, atual.point([0]+[128]*255))
+                saida.putalpha(ImageChops.lighter(atual, cobertura))
+        # Emissivos estreitos de cristais e empunhaduras não podem sumir no corte de alfa.
+        if "/sabres_r3/" in caminho and caminho.endswith("_emissive.png") and hist[255]:
+            atual = saida.getchannel("A")
+            mascara = alfa.point([0]*128+[255]*128).resize((lado,lado),Image.Resampling.BOX)
+            cobertura = ImageChops.darker(mascara.point([0]+[32]*255), atual.point([0]+[32]*255))
+            saida.putalpha(ImageChops.lighter(atual, cobertura))
+    buf = io.BytesIO()
+    saida.save(buf, "PNG", compress_level=6)
+    return buf.getvalue()
+
 def categoria(ns, nome, bettermodel):
+    if ns == "ferrum" and nome.startswith("item/metal_"):
+        return "itens"
     if ns == "galaxico":
         for grupo, prefixos in (
             ("naves", ("agulhas/", "vagalumes/", "naves/")),
@@ -40,7 +97,7 @@ def categoria(ns, nome, bettermodel):
             return "armaduras"
         if nome.startswith("item/") and not nome.startswith(("item/gui/", "item/terminal/", "item/needles/")):
             return "itens"
-    if ns == "ecoitems" and nome.startswith("item/") and not nome.startswith(("item/gui/", "item/terminal/", "item/hangar/")):
+    if ns == "ecoitems" and nome.startswith("item/") and not nome.startswith(("item/gui/", "item/terminal/")):
         return "itens"
     return None
 
@@ -73,6 +130,76 @@ def metadata(efetivos, caminho, prioridade):
         animado = True
     return dados, animado
 
+def materiais_compartilhados(modelos, fontes, arquivos):
+    """Reaproveita as ilhas RGBA iguais, sem mudar os limites amostrados pelas faces."""
+    total = 0
+    def salvar_modelo(caminho, modelo):
+        dados = json.dumps(modelo, separators=(",", ":"), ensure_ascii=False).encode()
+        for nivel in NIVEIS:
+            gravar(arquivos["itens", nivel], caminho, dados, ZIP_DEFLATED)
+    for material in ("diamond", "iron", "golden", "copper", "wooden", "stone", "netherite"):
+        atlas = Image.new("RGBA", (512, 512))
+        indice = {}
+        novo = f"textures/vanilla_3d/materiais/{material}.png"
+        for ferramenta in ("axe", "hoe", "pickaxe", "shovel", "spear", "sword"):
+            nome = f"assets/galaxico/itens3d/vanilla_{material}_{ferramenta}.gxi.json"
+            modelo = json.loads(ler(modelos[nome]))
+            local = "assets/galaxico/" + modelo["texture"].split(":", 1)[1]
+            with Image.open(io.BytesIO(ler(fontes[local]))) as img:
+                original = img.convert("RGBA")
+            assert original.size == tuple(modelo["texture_size"]) == (256, 256), nome
+            origens = {}
+            for osso in modelo["bones"]:
+                for cubo in osso.get("cubes", []):
+                    for face in cubo["faces"].values():
+                        uv = face["uv"]
+                        x, y, a, b = uv
+                        left = int((min(x, a)-2)//50)*50+2
+                        top = int((min(y, b)-2)//50)*50+2
+                        assert 0 <= left <= max(x, a) <= left+48 <= 256, nome
+                        assert 0 <= top <= max(y, b) <= top+48 <= 256, nome
+                        if (left, top) not in origens:
+                            ilha = original.crop((left, top, left+48, top+48))
+                            chave = ilha.tobytes()
+                            if chave not in indice:
+                                pos = len(indice)
+                                assert pos < 16, nome
+                                px, py = pos%4*128, pos//4*128
+                                # 96 px úteis e 16 px de borda por lado. A 32 px ainda sobra um texel.
+                                expandida = ilha.resize((96, 96), Image.Resampling.NEAREST)
+                                bloco = Image.new("RGBA", (128,128))
+                                bloco.paste(expandida, (16,16))
+                                for u, v in ((0,0), (95,112)):
+                                    bloco.paste(expandida.crop((u,0,u+1,96)).resize((16,96)), (v,16))
+                                # Completar também os cantos após preencher as laterais.
+                                for u, v in ((16,0), (111,112)):
+                                    bloco.paste(bloco.crop((0,u,128,u+1)).resize((128,16)), (0,v))
+                                atlas.paste(bloco,(px,py))
+                                indice[chave] = px+16,py+16
+                            origens[left,top] = indice[chave]
+                        dx, dy = origens[left,top]
+                        face["uv"] = [dx+2*(x-left),dy+2*(y-top),dx+2*(a-left),dy+2*(b-top)]
+            modelo["texture"] = "galaxico:" + novo
+            modelo["texture_size"] = [512,512]
+            salvar_modelo(nome, modelo)
+        for nivel, lado in TAMANHO_ITEM.items():
+            buf = io.BytesIO()
+            atlas.resize((lado,lado), Image.Resampling.BOX).save(buf, "PNG")
+            gravar(arquivos["itens",nivel],"assets/galaxico/"+novo,buf.getvalue())
+        total += 1
+    for destino, origem in (("vanilla_water_bucket", "vanilla_bucket"),
+                             ("shield_turno_ferrita", "escudo_de_ferrita")):
+        path = "assets/galaxico/itens3d/"
+        nome = path + destino + ".gxi.json"
+        dst = json.loads(ler(modelos[nome]))
+        src = json.loads(ler(modelos[path + origem + ".gxi.json"]))
+        def dados(obj):
+            return ler(fontes["assets/galaxico/"+obj["texture"].split(":", 1)[1]])
+        if dst["texture_size"] == src["texture_size"] and dados(dst) == dados(src):
+            dst["texture"] = src["texture"]
+            salvar_modelo(nome, dst)
+    return total
+
 def gerar(mod, packs, minecraft, saida):
     recursos = mod / "resources"
     assets = recursos / "assets/galaxico"
@@ -93,16 +220,19 @@ def gerar(mod, packs, minecraft, saida):
         assert sha(packs / (h + ".zip"), "sha1") == h, h
     saida.mkdir(parents=True, exist_ok=True)
     contagens = {g: 0 for g in GRUPOS}
+    atlas_itens = []
     with ExitStack() as stack:
         vanilla = stack.enter_context(ZipFile(minecraft))
         partes = [stack.enter_context(ZipFile(packs / (h + ".zip"))) for h in hashes]
         meta_pack = json.loads(partes[-1].read("pack.mcmeta"))["pack"]
         efetivos = {}
+        modelos = {}
         for prioridade, (fonte, nomes) in enumerate([
             (vanilla, vanilla.namelist()),
             (recursos, [p.relative_to(recursos).as_posix() for p in recursos.rglob("*") if p.is_file()]),
             *((z, z.namelist()) for z in partes),
         ]):
+            modelos.update({n: (prioridade, fonte, n) for n in nomes if n.endswith(".gxi.json")})
             efetivos.update({n: (prioridade, fonte, n) for n in nomes if n.endswith((".png", ".png.mcmeta"))})
         arquivos = {}
         for g in GRUPOS:
@@ -111,6 +241,7 @@ def gerar(mod, packs, minecraft, saida):
                 arq = stack.enter_context(ZipFile(saida / (nome + ".part"), "w"))
                 gravar(arq, "pack.mcmeta", json.dumps({"pack": dict(meta_pack, description=f"Galáxico · {g} · {nivel}")}).encode(), ZIP_DEFLATED)
                 arquivos[g, nivel] = arq
+        contagens["itens"] += materiais_compartilhados(modelos, efetivos, arquivos)
         for caminho, origem in sorted(efetivos.items()):
             m = CAMINHO.fullmatch(caminho)
             if not m or "/hud-res/" in caminho:
@@ -137,7 +268,13 @@ def gerar(mod, packs, minecraft, saida):
                     continue
                 minimo = 64 if grupo in ("armaduras", "naves") else 32
                 menores = {}
-                if not animado:
+                if grupo == "itens" and not animado:
+                    for nivel, lado in TAMANHO_ITEM.items():
+                        preparado[nivel] = textura_item(rgba, lado, caminho) or png
+                    if nome.startswith("item/"):
+                        # Atlas de inventário: não reservar blocos de pixels repetidos no nível alto.
+                        atlas_itens.append(f"{ns}:{nome[:-4]}\t{min(w,512)}\t{min(h,512)}")
+                elif not animado:
                     for nivel, fator in NIVEIS.items():
                         d = divisor(w, h, minimo, fator)
                         if d == 1:
@@ -155,6 +292,7 @@ def gerar(mod, packs, minecraft, saida):
             contagens[grupo] += 1
     if not all(contagens.values()):
         raise SystemExit(f"Categoria sem texturas: {contagens}")
+    (assets / "itens-atlas.tsv").write_text("\n".join(atlas_itens) + "\n", "utf8")
     linhas, items = [], []
     for grupo in GRUPOS:
         for nivel in NIVEIS:

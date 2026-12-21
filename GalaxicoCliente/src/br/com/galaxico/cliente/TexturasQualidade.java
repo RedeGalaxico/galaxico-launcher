@@ -73,7 +73,8 @@ public final class TexturasQualidade {
                 if (pasta(caminho, "entity/equipment/", "item/armaduras/")) yield "armaduras";
                 yield caminho.startsWith("item/") && !pasta(caminho, "item/gui/", "item/terminal/", "item/needles/") ? "itens" : null;
             }
-            case "ecoitems" -> caminho.startsWith("item/") && !pasta(caminho, "item/gui/", "item/terminal/", "item/hangar/") ? "itens" : null;
+            case "ferrum" -> caminho.startsWith("item/metal_") ? "itens" : null;
+            case "ecoitems" -> caminho.startsWith("item/") && !pasta(caminho, "item/gui/", "item/terminal/") ? "itens" : null;
             default -> null;
         };
     }
@@ -86,6 +87,13 @@ public final class TexturasQualidade {
     }
 
     public static int divisor(String categoria, String nivel, int largura, int altura) {
+        if ("itens".equals(categoria)) {
+            int limite = switch (nivel) { case "media" -> 128; case "baixa" -> 32; default -> 512; };
+            int d = 1;
+            while (Math.min(largura, altura) / d >= 2 * limite
+                    && largura % (2*d) == 0 && altura % (2*d) == 0) d *= 2;
+            return d;
+        }
         int desejado = switch (nivel) {
             case "media" -> 2;
             case "baixa" -> 4;
@@ -96,6 +104,75 @@ public final class TexturasQualidade {
             if (largura % d == 0 && altura % d == 0 && Math.min(largura, altura) / d >= minimo) return d;
         }
         return 1;
+    }
+
+    private record Dimensao(int largura, int altura) {}
+    private static final class AtlasItens {
+        static final Map<String, Dimensao> dimensoes = carregar();
+        private static Map<String, Dimensao> carregar() {
+            var entrada = TexturasQualidade.class.getResourceAsStream("/assets/galaxico/itens-atlas.tsv");
+            if (entrada == null) return Map.of();
+            var mapa = new HashMap<String, Dimensao>();
+            try (var leitor = new BufferedReader(new InputStreamReader(entrada, StandardCharsets.UTF_8))) {
+                for (String linha; (linha = leitor.readLine()) != null;) {
+                    String[] campos = linha.split("\t");
+                    if (campos.length != 3) continue;
+                    int w = Integer.parseInt(campos[1]), h = Integer.parseInt(campos[2]);
+                    if (w > 0 && h > 0 && w <= 512 && h <= 512)
+                        mapa.put(campos[0], new Dimensao(w,h));
+                }
+                return Map.copyOf(mapa);
+            } catch (IOException | IllegalArgumentException e) {
+                System.err.println("[GX_TEXTURAS] Índice de itens indisponível: " + e);
+                return Map.of();
+            }
+        }
+    }
+
+    // Apenas sprites estáticos do atlas de inventário. O atlas da pilha completa
+    // também contém os glifos de bancada e os modelos de outras categorias.
+    private static int limiteAtlas() {
+        try {
+            int limite = com.mojang.blaze3d.systems.RenderSystem.getDevice().getDeviceInfo().limits().maxTextureSize();
+            return limite >= 32768 ? 512 : limite >= 16384 ? 192 : 64;
+        } catch (RuntimeException | LinkageError e) {
+            return 128;
+        }
+    }
+
+    // O ZIP é quadrado. No atlas, retirar só as repetições criadas por NEAREST.
+    // Amostrar o centro de cada texel original preserva até ícones de 40 px e o alfa.
+    public static NativeImage compactarItem(Identifier id, NativeImage png) {
+        var dim = AtlasItens.dimensoes.get(id.toString());
+        if (dim == null || png.format() != NativeImage.Format.RGBA) return png;
+        int w = Math.min(png.getWidth(), dim.largura()), h = Math.min(png.getHeight(), dim.altura());
+        int limite = limiteAtlas();
+        if (w > limite || h > limite) {
+            NativeImage compacta = new NativeImage(Math.min(w, limite), Math.min(h, limite), false);
+            try {
+                png.resizeSubRectTo(0, 0, png.getWidth(), png.getHeight(), compacta);
+            } catch (RuntimeException | LinkageError falha) {
+                compacta.close();
+                return png;
+            }
+            png.close();
+            return compacta;
+        }
+        if (w == png.getWidth() && h == png.getHeight()) return png;
+        NativeImage saida = null;
+        try {
+            saida = new NativeImage(w,h,false);
+            for (int y=0; y<h; y++) {
+                int sy = (2*y+1)*png.getHeight()/(2*h);
+                for (int x=0; x<w; x++)
+                    saida.setPixel(x,y,png.getPixel((2*x+1)*png.getWidth()/(2*w),sy));
+            }
+        } catch (RuntimeException | LinkageError erro) {
+            if (saida != null) saida.close();
+            return png;
+        }
+        png.close();
+        return saida;
     }
 
     public static boolean ativa(Identifier id) {
@@ -110,12 +187,22 @@ public final class TexturasQualidade {
         int largura = original.getWidth();
         int altura = original.getHeight();
         int escala = divisor(categoria, Qualidade.texturas(categoria), largura, altura);
-        if (escala == 1) return original;
+        int w = largura / escala, h = altura / escala;
+        if ("itens".equals(categoria)) {
+            int maximo = switch (Qualidade.texturas(categoria)) {
+                case "media" -> 128;
+                case "baixa" -> 32;
+                default -> 512;
+            };
+            w = Math.min(largura, maximo);
+            h = Math.min(altura, maximo);
+        }
+        if (w == largura && h == altura) return original;
         if (id.getNamespace().equals("bettermodel") && !BetterModel.corresponde(id, original)) return original;
 
         NativeImage menor = null;
         try {
-            menor = new NativeImage(largura / escala, altura / escala, false);
+            menor = new NativeImage(w, h, false);
             original.resizeSubRectTo(0, 0, largura, altura, menor);
         } catch (RuntimeException | LinkageError e) {
             if (menor != null) menor.close();

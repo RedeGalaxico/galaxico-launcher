@@ -19,7 +19,12 @@ interface SpriteQualidadeMixin {
     @Redirect(method = "lambda$create$0", at = @At(value = "INVOKE",
         target = "Lcom/mojang/blaze3d/platform/NativeImage;read(Ljava/io/InputStream;)Lcom/mojang/blaze3d/platform/NativeImage;"))
     private static NativeImage gxImagem(InputStream arquivo, Set<?> secoes, Identifier id, Resource recurso) throws IOException {
-        if (TexturasProntas.preparada(recurso.sourcePackId())) return NativeImage.read(arquivo);
+        if (TexturasProntas.preparada(recurso.sourcePackId())) {
+            NativeImage png = NativeImage.read(arquivo);
+            if (recurso.sourcePackId().startsWith("galaxico_camadas_itens_"))
+                return TexturasQualidade.compactarItem(id, png);
+            return png;
+        }
         boolean reduzir = TexturasQualidade.ativa(id)
             && recurso.metadata().getSection(AnimationMetadataSection.TYPE).isEmpty();
         NativeImage imagem = br.com.galaxico.cliente.HudQualidade.lerGui(arquivo,id);
