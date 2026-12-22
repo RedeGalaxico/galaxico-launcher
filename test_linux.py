@@ -392,15 +392,22 @@ class Linux(unittest.TestCase):
             app.update()
             menu, = [w for w in app.winfo_children() if isinstance(w, tk.Toplevel)]
             campos = [w for w in menu.winfo_children() if w.winfo_class() == "TCombobox"]
+            ordem = ("naves", "armaduras", "itens", "mobs", "npcs", "hud")
+            impacto_fonte = json.loads((build.ROOT / "recursos/impacto.json").read_bytes())
+            niveis = {item["id"]: item["niveis"] for item in impacto_fonte["texturas"]}
+            opcoes = {
+                grupo: tuple(f"{rotulo} · {nivel['bytes'] / 2**20:,.0f} MiB".replace(",", ".")
+                             for rotulo, nivel in zip(("Alta", "Média", "Baixa"),
+                                                     niveis["texturas." + grupo], strict=True))
+                for grupo in ordem
+            }
             self.assertEqual([c.get() for c in campos],
-                             ["Alta · 40,4 MiB", "Seguir Naves", "Seguir Naves", "Alta · 455 MiB",
-                              "Alta · 174 MiB", "Alta · 2.873 MiB", "Alta · 187 MiB", "Alta · 280 MiB",
-                              "Alta · 1.452 MiB", "GPU automática", "Padrão do pacote"])
-            self.assertEqual(tuple(campos[5]["values"]), ("Alta · 2.873 MiB", "Média · 311 MiB", "Baixa · 151 MiB"))
-            self.assertEqual(tuple(campos[7]["values"]), ("Alta · 280 MiB", "Média · 70 MiB", "Baixa · 4 MiB"))
-            self.assertEqual(tuple(campos[8]["values"]), ("Alta · 1.452 MiB", "Média · 696 MiB", "Baixa · 247 MiB"))
+                             ["Alta · 40,4 MiB", "Seguir Naves", "Seguir Naves",
+                              *(opcoes[grupo][0] for grupo in ordem),
+                              "GPU automática", "Padrão do pacote"])
+            for grupo, campo in zip(ordem, campos[3:9], strict=True):
+                self.assertEqual(tuple(campo["values"]), opcoes[grupo], grupo)
             self.assertEqual(tuple(campos[-1]["values"]), ("Padrão do pacote", "5 GiB · PC com 16 GB"))
-            self.assertEqual(tuple(campos[3]["values"]), ("Alta · 455 MiB", "Média · 114 MiB", "Baixa · 28 MiB"))
             self.assertEqual(tuple(campos[1]["values"]),
                              ("Seguir Naves", "Alta · 10,2 MiB", "Média · 6,1 MiB", "Baixa · 3,1 MiB"))
             for campo in (tela.seletor, *campos):
