@@ -6,7 +6,7 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 ROOT = Path(__file__).resolve().parent
-PROJETOS = Path("F:/⬜ IA/⬜ GALAXICO/⬜ PLUGINS E MODS DESCOMPILADOS")
+PROJETOS = Path("D:/⬜ GALAXICO/⬜ GALAXICO PLUGINS E MODS DESCOMPILADOS")
 ASSETS = Path("D:/⬜ GALAXICO/⬜ GALAXICO ASSETS")
 PLANETAS = ("naris", "ferrum", "viridia", "aurea", "pelagia", "ignea", "umbra", "aster")
 
