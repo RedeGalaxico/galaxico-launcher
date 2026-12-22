@@ -2,6 +2,7 @@ package br.com.galaxico.cliente.mixin;
 
 import br.com.galaxico.cliente.TexturasQualidade;
 import br.com.galaxico.cliente.TexturasProntas;
+import br.com.galaxico.cliente.jetpack.Qualidade;
 import net.minecraft.client.renderer.texture.TextureContents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -12,6 +13,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(TextureContents.class)
 abstract class TexturaQualidadeMixin {
+    @Inject(method = "load", at = @At("HEAD"), cancellable = true)
+    private static void gxJato(ResourceManager gerente, Identifier id, CallbackInfoReturnable<TextureContents> retorno)
+            throws java.io.IOException {
+        String prefixo = "textures/jetpacks/";
+        String caminho = id.getPath();
+        if (!id.getNamespace().equals("galaxico") || !caminho.startsWith(prefixo) || !caminho.endsWith(".png")) return;
+        String nivel = Qualidade.texturas("itens");
+        if (nivel.equals("alta") || gxPreparada(gerente, id)) return;
+        var local = Identifier.fromNamespaceAndPath("galaxico", "jetpack-res/" + nivel + "/" + caminho.substring(prefixo.length()));
+        if (gerente.getResource(local).isPresent()) retorno.setReturnValue(TextureContents.load(gerente, local));
+    }
+
     @org.spongepowered.asm.mixin.injection.Redirect(method="load", at=@At(value="INVOKE",
         target="Lcom/mojang/blaze3d/platform/NativeImage;read(Ljava/io/InputStream;)Lcom/mojang/blaze3d/platform/NativeImage;"))
     private static com.mojang.blaze3d.platform.NativeImage gxPainel(java.io.InputStream fluxo,

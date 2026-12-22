@@ -44,7 +44,16 @@ public final class JetpackClient {
         @Override public Type<Hello> type() { return TYPE; }
     }
 
-    /** tier: 1 Ígnea, 2 Umbra, 3 Aster, 0 tirou. look: 1 a 5. state: 0 desligado, 1 armado, 2 pairando, 3 impulso. */
+    public record HelloV3() implements CustomPacketPayload {
+        private static final Type<HelloV3> TYPE = new Type<>(Identifier.fromNamespaceAndPath(NAMESPACE, "jetpack_v3"));
+        private static final StreamCodec<FriendlyByteBuf, HelloV3> CODEC = new StreamCodec<>() {
+            @Override public HelloV3 decode(FriendlyByteBuf buf) { buf.readUnsignedByte(); return new HelloV3(); }
+            @Override public void encode(FriendlyByteBuf buf, HelloV3 hello) { buf.writeByte(3); }
+        };
+        @Override public Type<HelloV3> type() { return TYPE; }
+    }
+
+    /** tier: 1 Ígnea, 2 Umbra, 3 Aster, 0 tirou. look: 1 a 10. state: 0 desligado, 1 armado, 2 pairando, 3 impulso. */
     public record Visual(UUID owner, int tier, int look, int state) implements CustomPacketPayload {
         private static final Type<Visual> TYPE = new Type<>(Identifier.fromNamespaceAndPath(NAMESPACE, "jetpack_visual_v2"));
         private static final StreamCodec<FriendlyByteBuf, Visual> CODEC = new StreamCodec<>() {
@@ -63,6 +72,7 @@ public final class JetpackClient {
     public static void register() {
         JetpackControls.register();
         PayloadTypeRegistry.serverboundPlay().register(Hello.TYPE, Hello.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(HelloV3.TYPE, HelloV3.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(Visual.TYPE, Visual.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(Visual.TYPE, (visual, context) -> receber(visual));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(() -> {
@@ -91,7 +101,10 @@ public final class JetpackClient {
 
     private static void tick(Minecraft client) {
         if (client.player == null || client.level == null) return;
-        if (!negotiated && ClientPlayNetworking.canSend(Hello.TYPE)) {
+        if (!negotiated && ClientPlayNetworking.canSend(HelloV3.TYPE)) {
+            ClientPlayNetworking.send(new HelloV3());
+            negotiated = true;
+        } else if (!negotiated && ClientPlayNetworking.canSend(Hello.TYPE)) {
             ClientPlayNetworking.send(new Hello());
             negotiated = true;
         }

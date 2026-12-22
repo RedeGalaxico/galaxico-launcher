@@ -51,7 +51,22 @@ final class Graos {
             lancar(mundo, jato, b, de, ao, Tipo.GLIFO, p.glifo * f * dose);
             lancar(mundo, jato, b, de, ao, Tipo.POEIRA, p.poeira * f * dose);
             if (f > .3f && SORTE.nextFloat() < dose * .85f) chao(mundo, dono, jato, b, de, ao);
+            float comp = jato.modelo.d.fogo.comp * b.esc * f / 16;
+            for (var u : jato.modelo.d.unicas) if (u.de.equals("bocal")) {
+                double t = 1 / 16.0 + SORTE.nextFloat() * comp * .6;
+                unica(mundo, jato, u, de.add(ao.x * t, ao.y * t, ao.z * t), ao, Math.min(b.w, b.d) / 32, dose);
+            }
         }
+        for (int i = 0; i < jato.fontes.length; i++) {
+            var e = jato.modelo.d.emissores[i];
+            for (var u : jato.modelo.d.unicas) if (u.de.equals(e.nome)) unica(mundo, jato, u, jato.fontes[i], jato.rumos[i], e.raio / 16, dose);
+        }
+    }
+
+    private static void unica(ClientLevel mundo, Jato jato, JatoModelo.Unica u, Vec3 de, Vector3f ao, float raio, float dose) {
+        float q = u.taxa * (u.repouso ? Math.max(jato.forca, .25f) : jato.forca) * dose;
+        int n = (int) q + (SORTE.nextFloat() < q - (int) q ? 1 : 0);
+        while (n-- > 0) adicionar(new Exclusivo(mundo, jato, u, de.add(s() * raio, s() * raio, s() * raio), ao));
     }
 
     /** Fagulhas e fumaça de partida. */
@@ -108,10 +123,84 @@ final class Graos {
         }
     }
 
-    private static void adicionar(Grao g) { Minecraft.getInstance().particleEngine.add(g); }
+    private static void adicionar(SingleQuadParticle g) { Minecraft.getInstance().particleEngine.add(g); }
 
     private static TextureAtlasSprite figura(String nome) {
         return Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.PARTICLES).getSprite(Identifier.fromNamespaceAndPath("galaxico", "jato_" + nome));
+    }
+
+    /** Partícula exclusiva de um jetpack Tier 1. */
+    private static final class Exclusivo extends SingleQuadParticle {
+        private final JatoModelo.Unica u;
+        private final TextureAtlasSprite[] quadros;
+        private final Vector3f ex, ey, ez, v;
+        private final float fase, escala, gira, raio;
+        private double cx, cy, cz;
+
+        private static TextureAtlasSprite sprite(Jato j, JatoModelo.Unica u, int i) {
+            return Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.PARTICLES).getSprite(Identifier.fromNamespaceAndPath("galaxico", "u_" + j.modelo.id + "_" + u.nome + "_" + i));
+        }
+
+        Exclusivo(ClientLevel mundo, Jato j, JatoModelo.Unica u, Vec3 de, Vector3f ao) {
+            super(mundo, de.x, de.y, de.z, sprite(j, u, 0));
+            this.u = u;
+            ex = new Vector3f(j.ex); ey = new Vector3f(j.ey); ez = new Vector3f(j.ez);
+            quadros = new TextureAtlasSprite[u.quadros];
+            for (int i = 0; i < quadros.length; i++) quadros[i] = sprite(j, u, i);
+            if (u.sorteia) setSprite(quadros[SORTE.nextInt(quadros.length)]);
+            v = new Vector3f(ao).mul(u.sopro).add(s() * u.leque, s() * u.leque, s() * u.leque);
+            if (u.impulso != null) v.fma(u.impulso[0], ex).fma(u.impulso[1], ey).fma(u.impulso[2], ez);
+            // acompanha parte do movimento do jogador
+            v.div(16).fma(.35f / 20, j.vel);
+            cx = de.x; cy = de.y; cz = de.z;
+            fase = SORTE.nextFloat() * 6.28f;
+            escala = (.8f + .4f * SORTE.nextFloat()) / 16;
+            gira = u.gira * (SORTE.nextBoolean() ? 1 : -1);
+            raio = u.orbita == null ? 0 : u.orbita.raio * (.8f + .4f * SORTE.nextFloat()) / 16;
+            lifetime = Math.round(u.vida[0] + (u.vida[1] - u.vida[0]) * SORTE.nextFloat());
+            roll = oRoll = u.reto ? 0 : fase;
+            hasPhysics = false;
+            pintar();
+        }
+
+        private void pintar() {
+            float k = Math.min(1, (float) age / lifetime), q = Math.min(k, .999f) * (u.cores.length - 1);
+            int i = (int) q;
+            q -= i;
+            var a = u.cores[i];
+            var b = u.cores[Math.min(i + 1, u.cores.length - 1)];
+            setColor((a[0] + (b[0] - a[0]) * q) / 255, (a[1] + (b[1] - a[1]) * q) / 255, (a[2] + (b[2] - a[2]) * q) / 255);
+            setAlpha(Math.min(1, k * 8 + .25f) * Math.min(1, (1 - k) * u.some) * u.alfa);
+            if (!u.sorteia) setSprite(quadros[Math.min(quadros.length - 1, (int) (k * quadros.length))]);
+        }
+
+        @Override public void tick() {
+            xo = x; yo = y; zo = z; oRoll = roll;
+            if (age++ >= lifetime) { remove(); return; }
+            v.y -= u.gravidade / 16;
+            cx += v.x; cy += v.y; cz += v.z;
+            v.mul(u.atrito);
+            float bal = (float) Math.cos(age * .3 + fase) * u.balanco / 16;
+            cx += ex.x * bal; cy += ex.y * bal; cz += ex.z * bal;
+            double px = cx, py = cy, pz = cz;
+            if (u.orbita != null) {
+                float g = fase + age * u.orbita.vel, r = raio * Math.min(1, age / 6f), c = (float) Math.cos(g) * r, d = (float) Math.sin(g) * r;
+                var a = u.orbita.eixo.equals("x") ? ey : ex;
+                var b = u.orbita.eixo.equals("z") ? ey : ez;
+                px += a.x * c + b.x * d; py += a.y * c + b.y * d; pz += a.z * c + b.z * d;
+            }
+            setPos(px, py, pz);
+            if (age == 1 && u.orbita != null) { xo = x; yo = y; zo = z; }
+            roll += gira;
+            pintar();
+        }
+
+        @Override public float getQuadSize(float parcial) {
+            float k = Math.clamp((age + parcial) / lifetime, 0, 1);
+            return (u.tam[0] + (u.tam[1] - u.tam[0]) * k) * escala * (u.pisca > 0 ? .6f + .4f * (float) Math.abs(Math.sin((age + parcial) * u.pisca + fase)) : 1);
+        }
+        @Override protected Layer getLayer() { return Layer.TRANSLUCENT; }
+        @Override protected int getLightCoords(float parcial) { return u.semLuz ? super.getLightCoords(parcial) : LightCoordsUtil.FULL_BRIGHT; }
     }
 
     private static final class Grao extends SingleQuadParticle {

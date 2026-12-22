@@ -1,9 +1,10 @@
 package br.com.galaxico.cliente.jetpack;
 
+import br.com.galaxico.cliente.armadura.Modelo;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Avatar;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -22,6 +23,10 @@ public final class Jato {
     /** Bocais no mundo no último quadro desenhado. */
     Vec3[] bocas = new Vec3[0];
     Vector3f[] saidas = new Vector3f[0];
+    /** Emissores e eixos do tronco no mundo, no último quadro desenhado. */
+    Vec3[] fontes = new Vec3[0];
+    Vector3f[] rumos = new Vector3f[0];
+    final Vector3f ex = new Vector3f(1, 0, 0), ey = new Vector3f(0, -1, 0), ez = new Vector3f(0, 0, 1);
     long desenhado;
     private float[] fases = new float[0];
     private float gx, gz, vgx, vgz;
@@ -32,6 +37,7 @@ public final class Jato {
             modelo = novo;
             fases = new float[novo.d.mov.length];
             bocas = new Vec3[0];
+            fontes = new Vec3[0];
             desenhado = 0;
         }
         estado = novoEstado;
@@ -139,18 +145,50 @@ public final class Jato {
         return liga * Mth.lerp(onda, luz.min, 1);
     }
 
-    /** Bocais no mundo quando o corpo não foi desenhado (primeira pessoa). */
+    /** Reconstitui a pose das saídas quando o corpo não aparece na câmera. */
     void estimar(Avatar av) {
-        int n = modelo.d.bocais.length;
-        bocas = new Vec3[n];
-        saidas = new Vector3f[n];
-        float y = av.yBodyRot * Mth.DEG_TO_RAD, s = (float) Math.sin(y), c = (float) Math.cos(y), u = .9375f / 16;
-        for (int i = 0; i < n; i++) {
-            var p = modelo.d.bocais[i].p;
-            // arquivo: +X é a esquerda do boneco, Y para baixo a partir do ombro, +Z para trás
-            double x = p[0] * u, alto = (24 - p[1]) * u, z = (p[2] + 1.6f) * u;
-            bocas[i] = new Vec3(av.getX() + c * x + s * z, av.getY() + alto - (av.isCrouching() ? .12 : 0), av.getZ() + s * x - c * z);
-            saidas[i] = new Vector3f(0, -1, 0);
+        var peito = av.getItemBySlot(EquipmentSlot.CHEST);
+        var armadura = Modelo.doItem(peito, Modelo.PEITO);
+        var medida = armadura != null ? JatoModelo.medida(armadura.id) : peito.isEmpty() ? JatoModelo.PELE : JatoModelo.COMUM;
+        float u = .9375f / 16;
+        float y = av.yBodyRot * Mth.DEG_TO_RAD;
+        var tronco = new Matrix4f().translation(0, 24 * u - (av.isCrouching() ? .12f : 0), 0)
+            .rotateY(-y).scale(u, -u, -u);
+        var ossos = matrizes(tronco, medida);
+        var base = av.position();
+        var bocais = modelo.d.bocais;
+        bocas = new Vec3[bocais.length];
+        saidas = new Vector3f[bocais.length];
+        for (int i = 0; i < bocais.length; i++) {
+            var bocal = bocais[i];
+            var osso = ossos[bocal.o];
+            var ponto = osso.transformPosition(new Vector3f(bocal.p[0], bocal.p[1], bocal.p[2]));
+            bocas[i] = base.add(ponto.x, ponto.y, ponto.z);
+            saidas[i] = osso.transformDirection(new Vector3f(0, 1, 0)).normalize();
+        }
+        emissores(new Matrix4f(), ossos, base);
+    }
+
+    /** Atualiza emissores e eixos locais a partir da pose renderizada ou estimada. */
+    void emissores(Matrix4f base, Matrix4f[] ossos, Vec3 origem) {
+        if (modelo.d.unicas.length == 0) return;
+        var corpo = base.mul(ossos[0], new Matrix4f());
+        corpo.transformDirection(ex.set(1, 0, 0)).normalize();
+        corpo.transformDirection(ey.set(0, 1, 0)).normalize();
+        corpo.transformDirection(ez.set(0, 0, 1)).normalize();
+        var emissores = modelo.d.emissores;
+        if (fontes.length != emissores.length) {
+            fontes = new Vec3[emissores.length];
+            rumos = new Vector3f[emissores.length];
+        }
+        for (int i = 0; i < emissores.length; i++) {
+            var emissor = emissores[i];
+            var osso = base.mul(ossos[emissor.o], new Matrix4f());
+            var ponto = osso.transformPosition(new Vector3f(emissor.p[0], emissor.p[1], emissor.p[2]));
+            fontes[i] = origem.add(ponto.x, ponto.y, ponto.z);
+            var rumo = rumos[i];
+            if (rumo == null) rumo = new Vector3f();
+            rumos[i] = osso.transformDirection(rumo.set(emissor.dir[0], emissor.dir[1], emissor.dir[2])).normalize();
         }
     }
 }

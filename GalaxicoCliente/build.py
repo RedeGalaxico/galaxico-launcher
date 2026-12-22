@@ -64,6 +64,19 @@ def validar_armaduras(nomes):
         raise ValueError(f"Inventário dos 80 trajes inválido. Faltam {faltantes}. Extras {extras}.")
 
 
+def validar_jetpacks(nomes):
+    nomes = set(nomes)
+    base = "assets/galaxico/"
+    ids = {f"{planeta}_{aparencia}" for planeta in ("ignea", "umbra", "aster") for aparencia in range(1, 11)}
+    modelos = {f"{base}jetpacks/{ident}.gxj" for ident in ids}
+    imagens = {f"{base}{pasta}/{ident}.png" for ident in ids
+               for pasta in ("textures/jetpacks", "jetpack-res/media", "jetpack-res/baixa")}
+    faltantes = sorted((modelos | imagens) - nomes)
+    extras = sorted({nome for nome in nomes if nome.endswith(".gxj")} - modelos)
+    if faltantes or extras:
+        raise ValueError(f"Catálogo dos 30 jetpacks inválido. Faltam {faltantes}. Extras {extras}.")
+
+
 def main():
     recursos = ROOT / "resources"
     arquivos = sorted(path for path in recursos.rglob("*") if path.is_file())
@@ -85,8 +98,9 @@ def main():
     with ZipFile(temporario) as jar:
         nomes = jar.namelist()
         validar_armaduras(nomes)
-        if jar.testzip() is not None or sum(nome.endswith(".gxj") for nome in nomes) != 15:
-            raise ValueError("JAR corrompido ou catálogo dos 15 jetpacks incompleto")
+        if jar.testzip() is not None:
+            raise ValueError("JAR corrompido")
+        validar_jetpacks(nomes)
     temporario.replace(saida)
     print(saida, saida.stat().st_size)
 

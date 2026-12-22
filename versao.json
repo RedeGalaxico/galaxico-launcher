@@ -1,8 +1,8 @@
 {
-  "tag": "v2.10.45-mc26.3",
-  "launcherLinux": "1.2.14",
-  "launcher": "1.5.14",
+  "tag": "v2.10.46-mc26.3",
+  "launcherLinux": "1.2.15",
+  "launcher": "1.5.15",
   "minecraft": "26.3",
-  "mod": "2.10.45",
-  "jar_sha256": "9b0c1cfd6d49251d1c7c6096b16774aab243ca843757faf05d68a1ff64254099"
+  "mod": "2.10.46",
+  "jar_sha256": "ff968f0e43acba789ce5ba689fc95482408e5dd68b753eba46bacc320237111a"
 }

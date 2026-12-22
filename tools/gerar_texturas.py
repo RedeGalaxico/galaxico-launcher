@@ -259,9 +259,23 @@ def gerar(mod, packs, minecraft, saida):
                 if n.endswith(".png"):
                     contagens["npcs"] += 1
         contagens["itens"] += materiais_compartilhados(modelos, efetivos, arquivos)
+        jetpacks = assets / "jetpack-res"
+        variantes_jato = {}
+        for nivel, lado in (("media", 256), ("baixa", 32)):
+            arquivos_jato = {p.stem: p for p in (jetpacks / nivel).glob("*.png")}
+            if jetpacks.is_dir():
+                ids = {f"{familia}_{id_}" for familia in ("ignea", "umbra", "aster")
+                       for id_ in range(1, 11)}
+                if set(arquivos_jato) != ids:
+                    raise ValueError(f"Catálogo de jetpacks incompleto em {nivel}")
+            for id_, png_jato in arquivos_jato.items():
+                with Image.open(png_jato) as img:
+                    if img.size != (lado, lado):
+                        raise ValueError(f"Dimensões do jetpack {id_}/{nivel}: {img.size}")
+                variantes_jato.setdefault(id_, {})[nivel] = png_jato.read_bytes()
         for caminho, origem in sorted(efetivos.items()):
             m = CAMINHO.fullmatch(caminho)
-            if not m or "/hud-res/" in caminho:
+            if not m or "/hud-res/" in caminho or "/jetpack-res/" in caminho:
                 continue
             ns, nome = m.groups()
             grupo = categoria(ns, nome, bettermodel)
@@ -288,6 +302,10 @@ def gerar(mod, packs, minecraft, saida):
                 if grupo == "npcs" and ns == "bettermodel" and not animado:
                     preparado = npcs.preparar(nome, bettermodel[nome][1], rgba, png, referencias,
                                               ler, arquivos, gravar)
+                elif grupo == "itens" and nome.startswith("jetpacks/") and Path(nome).stem in variantes_jato:
+                    if ns != "galaxico" or animado or (w, h) != (1024, 1024):
+                        raise ValueError(f"Textura Alta do jetpack inválida: {caminho}")
+                    preparado = variantes_jato[Path(nome).stem]
                 elif grupo == "itens" and not animado:
                     for nivel, lado in TAMANHO_ITEM.items():
                         preparado[nivel] = textura_item(rgba, lado, caminho) or png

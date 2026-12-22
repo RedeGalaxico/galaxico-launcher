@@ -101,7 +101,12 @@ public final class JetpackLayer extends RenderLayer<AvatarRenderState, PlayerMod
             }
             bicos[i] = new FogoJato.Bico(p, x, y, z, curva, b.w, b.d, b.n, b.esc, i);
         }
-        if (mundo) { jato.bocas = bocas; jato.saidas = saidas; jato.desenhado = System.nanoTime(); }
+        if (mundo) {
+            jato.bocas = bocas;
+            jato.saidas = saidas;
+            jato.emissores(pilha.last().pose(), ossos, camera);
+            jato.desenhado = System.nanoTime();
+        }
         if (jato.forca <= 0 && jato.arranque <= 0) return;
         double longe = avatar.distanceToCameraSq;
         int detalhe = longe < 20 * 20 ? 1 : longe < 48 * 48 ? 2 : 3;
