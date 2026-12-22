@@ -19,6 +19,8 @@ interface SpriteQualidadeMixin {
     @Redirect(method = "lambda$create$0", at = @At(value = "INVOKE",
         target = "Lcom/mojang/blaze3d/platform/NativeImage;read(Ljava/io/InputStream;)Lcom/mojang/blaze3d/platform/NativeImage;"))
     private static NativeImage gxImagem(InputStream arquivo, Set<?> secoes, Identifier id, Resource recurso) throws IOException {
+        if (id.getNamespace().equals("ecoitems") && id.getPath().startsWith("block/veio_de_"))
+            return br.com.galaxico.cliente.BrilhoMineral.recortar(id.getPath(), NativeImage.read(arquivo));
         if (TexturasProntas.preparada(recurso.sourcePackId())) {
             NativeImage png = NativeImage.read(arquivo);
             if (recurso.sourcePackId().startsWith("galaxico_camadas_itens_"))
