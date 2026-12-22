@@ -204,6 +204,10 @@ public final class EfeitosNaris {
         out.emitir(x,y,z,halo*1.43f,halo*1.43f,cor(corBase,.12f+.13f*energia));
         out.emitir(x,y,z,halo,.076f,cor(corBase,.66f+.3f*pulso));
         out.emitir(x,y,z,.063f,halo,cor(0xfff6dc,.4f+.4f*pulso));
+        if(!destaque && b.tipo>=18 && b.tipo<=20){
+            OpticaUmbra.desenhar(b,t,energia,out);
+            return;
+        }
         if(destaque && corBase!=0x423233){
             float r=.76f+.23f*pulso+.25f*energia;
             estrela(out,x+(x<0?-.34f:.34f),y,z,r,corBase,.91f);

@@ -105,13 +105,18 @@ public final class Desenho {
                               int claridade, int camada, boolean encantada) {
         var tipo = encantada ? RenderTypes.armorCutoutNoCullGlint(modelo.textura) : RenderTypes.entityCutout(modelo.textura);
         boolean luz = modelo.temLuz(peca);
+        var solidos = modelo.rigidos(ossos,peca);
         net.minecraft.client.renderer.SubmitNodeCollector.CustomGeometryRenderer original = (pose, saida) -> {
-            modelo.desenhar(pose, saida, ossos, false, claridade, camada);
-            if (luz) modelo.desenhar(pose, saida, ossos, true, claridade, camada);
+            modelo.desenhar(pose, saida, solidos, false, claridade, camada);
+            if (luz) modelo.desenhar(pose, saida, solidos, true, claridade, camada);
         };
-        fila.submitCustomGeometry(pilha,tipo,encantada?original:new br.com.galaxico.cliente.jetpack.Instancias(modelo,ossos,modelo.foscos,luz?modelo.acesos:null,null,claridade,camada,original));
+        fila.submitCustomGeometry(pilha,tipo,encantada?original:new br.com.galaxico.cliente.jetpack.Instancias(modelo,solidos,modelo.foscos,luz?modelo.acesos:null,null,claridade,camada,original));
+        if(solidos!=ossos)fila.submitCustomGeometry(pilha,tipo,
+            (pose,saida)->{modelo.desenharPanos(pose,saida,ossos,claridade,camada);
+                if(luz)modelo.desenharBordados(pose,saida,ossos,camada);});
         // Segunda passada só com as luzes: é a que os shaders reconhecem como emissiva.
         if (luz) fila.order(1).submitCustomGeometry(pilha, RenderTypes.eyes(modelo.textura),
-            (pose, saida) -> modelo.desenhar(pose, saida, ossos, true, claridade, camada));
+            (pose, saida) -> {modelo.desenhar(pose,saida,solidos,true,claridade,camada);
+                if(solidos!=ossos)modelo.desenharBordados(pose,saida,ossos,camada);});
     }
 }

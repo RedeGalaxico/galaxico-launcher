@@ -93,6 +93,28 @@ public final class Modelo {
     private final boolean[] comLuz=new boolean[PECAS.length];
     private int[] comFaces,emissivos;
 
+    private final MalhaPano[] panosFlex,panosAcesos;
+    private final int[] flexiveis;
+    private final boolean[] pecaFlex = new boolean[4];
+
+    Matrix4f[] rigidos(Matrix4f[] matrizes, int peca) {
+        if(!pecaFlex[peca])return matrizes;
+        Matrix4f[] solidos=matrizes.clone();
+        for(int i:flexiveis)solidos[i]=null;
+        return solidos;
+    }
+
+    void desenharPanos(PoseStack.Pose pose, VertexConsumer saida, Matrix4f[] m, int claridade, int camada) {
+        for(int i:flexiveis)if(m[i]!=null){
+            panosFlex[i].emitir(pose,saida,m[ossos[i].pai()],m[i],m[i+1],foscos[i],claridade,camada);
+        }
+    }
+
+    void desenharBordados(PoseStack.Pose pose, VertexConsumer saida, Matrix4f[] m,int camada) {
+        for(int i:flexiveis) if(m[i]!=null && panosAcesos[i]!=null)
+            panosAcesos[i].emitir(pose,saida,m[ossos[i].pai()],m[i],m[i+1],acesos[i],LightCoordsUtil.FULL_BRIGHT,camada);
+    }
+
     private Modelo(String id, DataInputStream d) throws IOException {
         this.id = id;
         textura = Identifier.fromNamespaceAndPath("galaxico", "textures/armaduras/" + id + ".png");
@@ -163,6 +185,15 @@ public final class Modelo {
             porPeca[p]=java.util.stream.IntStream.range(0,ossos.length).filter(i->ossos[i].peca==parte).toArray();
         }
         comFaces=java.util.stream.IntStream.range(0,ossos.length).filter(i->foscos[i].length>0).toArray();
+        panosFlex = new MalhaPano[ossos.length];
+        panosAcesos = new MalhaPano[ossos.length];
+        for(int i=0;i<ossos.length;i++)if(ossos[i].nome().startsWith(MalhaPano.PREFIXO)){
+            if(i+1>=ossos.length || ossos[i+1].pai()!=i || !ossos[i+1].nome().endsWith("_tip")) throw new IllegalArgumentException(ossos[i].nome());
+            panosFlex[i]=new MalhaPano(ossos[i],foscos[i]);
+            if(acesos[i].length>0) panosAcesos[i]=new MalhaPano(ossos[i],acesos[i]);
+            pecaFlex[ossos[i].peca()]=true;
+        }
+        flexiveis=java.util.stream.IntStream.range(0,ossos.length).filter(i->panosFlex[i]!=null).toArray();
         emissivos=java.util.stream.IntStream.range(0,ossos.length).filter(i->acesos[i].length>0).toArray();
     }
 
@@ -215,6 +246,10 @@ public final class Modelo {
         for (int i : (luz?emissivos:comFaces)) {
             var dados = luz ? acesos[i] : foscos[i];
             if (matrizes[i] == null || dados.length == 0) continue;
+            if(panosFlex[i]!=null){
+                (luz?panosAcesos[i]:panosFlex[i]).emitir(pose,saida,matrizes[ossos[i].pai()],matrizes[i],matrizes[i+1],dados,luz?LightCoordsUtil.FULL_BRIGHT:claridade,camada);
+                continue;
+            }
             pose.pose().mul(matrizes[i], m);
             emitir(saida, m, dados, luz ? LightCoordsUtil.FULL_BRIGHT : claridade, camada);
         }
