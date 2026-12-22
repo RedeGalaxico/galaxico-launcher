@@ -6,6 +6,7 @@ import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
+import java.lang.invoke.*;
 
 /** Somente efeitos visuais. Coordenadas GXA nas juntas depois da pose e da simulação do tecido. */
 public final class EfeitosNaris {
@@ -44,36 +45,174 @@ public final class EfeitosNaris {
     }
     private static final int[] Q={0,1,2,3};
     public static void enviar(Modelo modelo,int slot, Matrix4f[] ossos,PoseStack pilha,SubmitNodeCollector fila,float tempo,float[] estado) {
+        enviar(modelo,slot,ossos,pilha,fila,tempo,estado,null);
+    }
+    static void enviar(Modelo modelo,int slot,Matrix4f[] ossos,PoseStack pilha,SubmitNodeCollector fila,
+                       float tempo,float[] estado,net.minecraft.client.renderer.entity.state.HumanoidRenderState corpo) {
+
         Bocal[] bocais=emissores(modelo.id);
+        if(bocais.length==0 || sombra())return;
+        var mc=net.minecraft.client.Minecraft.getInstance();
+        var cam=mc.gameRenderer.mainCamera().position();
+        var dono=corpo instanceof net.minecraft.client.renderer.entity.state.AvatarRenderState av && mc.level!=null ? mc.level.getEntity(av.id):null;
+        var base=pilha.last().pose();
+        boolean mundo=dono!=null && Math.abs(cam.x+base.m30()-corpo.x)<3 && Math.abs(cam.y+base.m31()-corpo.y)<4 && Math.abs(cam.z+base.m32()-corpo.z)<3;
+        double px=mundo?corpo.x:0,py=mundo?corpo.y:0,pz=mundo?corpo.z:0;
+        var camera=mc.gameRenderer.mainCamera();
+        var l=camera.leftVector();
+        var u=camera.upVector();
+        float lx=mundo?-l.x():1, ly=mundo?-l.y():0, lz=mundo?-l.z():0;
+        float ux=mundo?u.x():0, uy=mundo?u.y():1, uz=mundo?u.z():0;
         for(var b:bocais) for(int i=0;i<ossos.length;i++){
             if(ossos[i]==null || !b.nome.equals(modelo.ossos[i].nome())||modelo.ossos[i].peca()!=slot)continue;
             var osso=ossos[i];
-            fila.order(3).submitCustomGeometry(pilha,RenderTypes.entityTranslucent(WHITE),(pose,out)->{
+            if(corpo==null && mc.player!=null && mc.player.getDeltaMovement().lengthSqr()>.001)return;
+            boolean fonte=tom(b)!=0x423233 && (b.tipo!=16||b.y==7.98f);
+            Trilha trilha=mundo ? trilhas.computeIfAbsent(dono,k->new java.util.HashMap<>()).computeIfAbsent(b,k->new Trilha()):null;
+            fila.order(3).submitCustomGeometry(pilha,RenderTypes.entityTranslucentEmissive(WHITE),(pose,out)->{
                 var m=pose.pose().mul(osso,new Matrix4f());
                 float escala=(float)Math.sqrt(m.m00()*m.m00()+m.m01()*m.m01()+m.m02()*m.m02());
-                particulas(b,tempo,estado,(x,y,z,w,h,c)->{
+                float d2=m.m30()*m.m30()+m.m31()*m.m31()+m.m32()*m.m32();
+                if(d2>1024)return;
+                Ponto plano=(cx,cy,cz,w,h,c)->{
+                    if((c>>>24)<12)return;
+                    for(int k:Q){
+                        float a=k==0||k==3?-w:w, bAlt=k<2?-h:h;
+                        out.addVertex(cx+a*lx+bAlt*ux,cy+a*ly+bAlt*uy,cz+a*lz+bAlt*uz,c,.5f,.5f,OverlayTexture.NO_OVERLAY,15728880,0,0,1);
+                    }
+                };
+                Ponto pontos=(x,y,z,w,h,c)->{
+                    if((c>>>24)<12)return;
                     float cx=m.m00()*x+m.m10()*y+m.m20()*z+m.m30();
                     float cy=m.m01()*x+m.m11()*y+m.m21()*z+m.m31();
                     float cz=m.m02()*x+m.m12()*y+m.m22()*z+m.m32();
-                    for(int k:Q)out.addVertex(cx+(k==0||k==3?-w:w)*escala,cy+(k<2?-h:h)*escala,cz,c,.5f,.5f,OverlayTexture.NO_OVERLAY,15728880,0,0,1);
-                });
+                    plano.emitir(cx,cy,cz,w*escala,h*escala,c);
+                };
+                if(mundo){
+
+                    if(trilha!=null){
+                        var v=m.transformPosition(b.x,b.y,b.z,new org.joml.Vector3f());
+                        boolean andando=trilha.avancar(tempo,px,py,pz,cam.x+v.x,cam.y+v.y,cam.z+v.z);
+                        if(fonte && trilha.n>0){
+                            Ponto tela=(x,y,z,w,h,c)->{
+                                if((c>>>24)<12)return;
+                                plano.emitir(x/16,y/16,z/16,w/16,h/16,c);
+                            };
+                            trilha.desenhar(tela,b,tempo,cam.x,cam.y,cam.z,d2<144);
+                        }
+                        if(andando)return;
+                    }
+                }
+                // A menos de 1,25 bloco (incluindo os punhos) mantém a silhueta discreta.
+                if(d2<1.5625f)particulas(b,tempo,estado,pontos);
+                else if(d2>256){
+                    int tinta=tom(b);
+                    estrela(pontos,b.x,b.y,b.z,.72f,tinta,Math.min(.84f,(1024-d2)/420f));
+                }else{
+                    particulas(b,tempo,estado,pontos,true,Math.min(1,(144-d2)/80f));
+                }
             });
             break;
         }
     }
+    private static final MethodHandle SOMBRA;
+
+    static {
+        MethodHandle h = null;
+        try {
+            var api = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
+            var instancia = api.getMethod("getInstance").invoke(null);
+            h = MethodHandles.publicLookup().findVirtual(api, "isRenderingShadowPass", MethodType.methodType(boolean.class)).bindTo(instancia);
+        } catch (Throwable ignorado) {
+            // sem Iris: nunca há passada de sombra
+        }
+        SOMBRA = h;
+    }
+
+
+
+    static boolean sombra() {
+        if (SOMBRA == null) return false;
+        try {
+            return (boolean) SOMBRA.invokeExact();
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+    // Referências fracas para não reter jogadores nem dimensões descarregadas.
+    private static final java.util.WeakHashMap<Object,java.util.Map<Bocal,Trilha>> trilhas=new java.util.WeakHashMap<>();
+    static final class Trilha {
+        static final int N=24;
+        final double[] x=new double[N], y=new double[N], z=new double[N];
+        final float[] hora=new float[N];
+        double ax,ay,az;
+        int inicio,n;
+        float ultimo=-100,emitiu=-100,movimento=-100;
+        boolean avancar(float t,double px,double py,double pz,double bx,double by,double bz){
+            float dt=t-ultimo;
+            double dx=px-ax,dy=py-ay,dz=pz-az, d=dx*dx+dy*dy+dz*dz;
+            // Interpolação repetida ou ligeiramente atrasada não apaga o caminho.
+            if(dt<=0 && dt>-2 && d<=4)return ultimo-movimento<.65f;
+            if(dt<0||dt>=11||d>4){
+                inicio=n=0;
+                movimento=emitiu=t-100;
+            }else if(dt>0 && d>.000016*dt*dt){
+                movimento=t;
+                if(t-emitiu>=.49f){
+                    x[inicio]=bx;y[inicio]=by;z[inicio]=bz;hora[inicio]=t;
+                    inicio=(inicio+1)%N;
+                    n=Math.min(N,n+1);
+                    emitiu=t;
+                }
+            }
+            ax=px;ay=py;az=pz;ultimo=t;
+            while(n>0 && t-hora[(inicio+N-n)%N]>=11)n--;
+            return t-movimento<.65f;
+        }
+        void desenhar(Ponto tela,Bocal b,float t,double cx,double cy,double cz,boolean perto){
+            int corBase=tom(b);
+            for(int k=0;k<n;k++){
+                int i=(inicio+N-1-k)%N;
+                float idade=(Math.max(t,ultimo)-hora[i])/11f;
+                float f=1-idade;
+                float u=(float)((x[i]-cx)*16),v=(float)((y[i]-cy)*16),w=(float)((z[i]-cz)*16);
+                float r=(.78f+.48f*sen(2.4f*i)*sen(2.4f*i))*(.5f+.5f*f);
+                if(perto && i%3==0)estrela(tela,u,v,w,r,corBase,f);
+                else tela.emitir(u,v,w,r*.46f,r*.46f,cor(i%3==2?claro(corBase):corBase,(float)Math.sqrt(f)));
+                if(perto && i%2==0){
+                    float a=hora[i]*2.4f;
+                    float h=switch(b.tipo){case 6,7,8 -> -1.6f;case 12,13,14 -> 3.6f;default -> 1.6f;};
+                    tela.emitir(u+cos(a)*idade*2,v+h*idade,w+sen(a)*idade*2,r*.32f,r*.32f,cor(claro(corBase),f));
+                }
+            }
+        }
+    }
     static float ciclo(float n){return n-(float)Math.floor(n);}
     static int cor(int rgb,float a){return rgb | (Math.min(255,Math.max(0,(int)(255*a)))<<24);}
+    static int tom(Bocal b){return b.tipo==0?0x47ebff:b.tipo==1?0xffd563:b.tipo==2?0xff8429:b.rgb;}
     static void particulas(Bocal b,float t,float[] estado,Ponto out) {
+        particulas(b,t,estado,out,false,0);
+    }
+    static void particulas(Bocal b,float t,float[] estado,Ponto out,boolean destaque,float intensidade) {
         float x=b.x,y=b.y,z=b.z;
         float corrida=estado==null?0:estado[estado.length-3],queda=estado==null?0:estado[estado.length-2],pouso=estado==null?0:estado[estado.length-1];
         float energia=Math.min(1,.67f*corrida+queda+pouso);
         float fase=t*.17f+x*.43f+y*.31f;
-        int corBase=b.tipo==0?0x47ebff:b.tipo==1?0xffd563:b.tipo==2?0xff8429:b.rgb;
+        int corBase=tom(b);
         float pulso=.55f+.45f*(float)Math.sin(fase);
         float halo=.21f+.09f*pulso+.12f*energia;
         out.emitir(x,y,z,halo*1.43f,halo*1.43f,cor(corBase,.12f+.13f*energia));
         out.emitir(x,y,z,halo,.076f,cor(corBase,.66f+.3f*pulso));
         out.emitir(x,y,z,.063f,halo,cor(0xfff6dc,.4f+.4f*pulso));
+        if(destaque && corBase!=0x423233){
+            float r=.76f+.23f*pulso+.25f*energia;
+            estrela(out,x+(x<0?-.34f:.34f),y,z,r,corBase,.91f);
+            if(intensidade>0 && (b.tipo!=16 || b.y==7.98f)){
+                Ponto camada=intensidade>=1 ? out : (px,py,pz,w,h,c)->
+                    out.emitir(px,py,pz,w,h,cor(c&0xffffff,(c>>>24)*intensidade/255f));
+                detalhe(b,t,energia,fase,corBase,camada);
+            }
+        }
         if(b.tipo==0){
             float lado=x<0?-1:1;
             float forca=.15f+energia*(.85f+.22f*(float)Math.sin(t*.76f+lado*.3f));
@@ -138,13 +277,14 @@ public final class EfeitosNaris {
                 if(b.tipo==17){rgb=f<.28f?0xffdb52:f<.56f?0xf9610e:f<.82f?0x9d3422:0x412933;width=.15f;h=.22f-f*.135f;}
                 if(b.tipo==23){float phi=t*.085f+j*.3927f;u=side*.8f+2.1f*(float)Math.sin(phi);v=.87f*(float)Math.cos(phi)+u*.28f;w=1.6f*(float)Math.cos(phi);}
                 float op=.98f*(1-f*f);
+                if(destaque){v*=1.2f;width*=1.25f;h*=1.25f;}
                 if(b.tipo==11)op*=.62f+.38f*energia;
                 if(b.tipo==17)op*=.28f+.72f*energia;
                 if(b.tipo==5||b.tipo==7||b.tipo==16||b.tipo==19)op*=.22f+.78f*pulso;
-                float realce=1.04f+.28f*energia;
+                float realce=(destaque?1.39f:1.04f)+.28f*energia;
                 float px=x+u*realce,py=y+v,pz=z+w+f*corrida*.49f;
                 out.emitir(px,py,pz,width*realce,h*realce,cor(rgb,op));
-                if(j%5==0 && b.tipo!=17 && rgb!=0x423233 && b.tipo!=3){
+                if(intensidade<=0 && j%5==0 && b.tipo!=17 && rgb!=0x423233 && b.tipo!=3){
                     float luz=(.5f+.5f*sn)*op;
                     out.emitir(px,py,pz,width*2.12f,h*2.12f,cor(rgb,.24f*luz));
                     out.emitir(px,py,pz,.047f,.22f,cor(0xfffbed,.94f*luz));
@@ -168,5 +308,108 @@ public final class EfeitosNaris {
             }
         }
     }
+    // Luzes de perto usam o mesmo pixel branco do jetpack. A malha acompanha a junta.
+    static float sen(float n){return (float)Math.sin(n);}
+    static float cos(float n){return (float)Math.cos(n);}
+    static int claro(int rgb) {return 0x808080+((rgb&0xfefefe)>>>1);}
+    static void estrela(Ponto p,float x,float y,float z,float r,int tinta,float op){
+        if(op<.06f)return;
+        p.emitir(x,y,z,1.24f*r,1.24f*r,cor(tinta,.14f*op));
+        p.emitir(x,y,z,1.46f*r,.37f*r,cor(tinta,.23f*op));
+        p.emitir(x,y,z,.37f*r,1.57f*r,cor(tinta,.23f*op));
+        p.emitir(x,y,z,r*.53f,r*.53f,cor(tinta,op));
+        p.emitir(x,y,z,r,r*.18f,cor(claro(tinta),.88f*op));
+        p.emitir(x,y,z,r*.18f,1.25f*r,cor(0xfff9ee,op));
+        p.emitir(x,y,z,.29f*r,.29f*r,cor(0xffffff,op));
+    }
+    static void detalhe(Bocal b,float t,float energia,float fase,int tinta,Ponto p){
+        float l=b.x<0?-1:1, x=b.x+l*.68f,y=b.y,z=b.z;
+        float ritmo=t*(.074f+energia*.033f)+b.y*.26f;
+        float brilho=.91f+.09f*sen(fase);
+        int tipo=b.tipo;
+        // Turbinas, arcos voltaicos, metal líquido e fagulhas das fornalhas.
+        if(tipo<=5 || tipo==15 || tipo==17){
+            if(tinta==0x423233)return;
+            boolean bota=tipo==0||tipo==17;
+            for(int j=0;j<3;j++){
+                float a=ritmo+j*2.0944f;
+                float f=ciclo(t*(tipo==1?.046f:.039f)+j/3f+b.y*.13f);
+                for(int i=0;i<7;i++){
+                    float u=f-i*.052f;
+                    if(u<=0)break;
+                    float v=1-i/7f, raio=u*(2.4f+energia*1.4f);
+                    float dx=raio*(.98f+sen(a)*.66f),dy=-u*4.6f,dz=cos(a)*raio;
+                    switch(tipo){
+                        case 0,17 -> {dx=raio*1.5f;dy=tipo==0?u*.9f-.5f:-2.9f*sen(u*3.14f);dz+=u*(2.2f+energia*3.6f);}
+                        case 1 -> {dx=u*4.6f;dy+=sen(32*u+a)*.38f;dz=cos(a)*u;}
+                        case 2,3 -> {dy=u*3.6f-1.3f*sen(u*3.14f);dz-=1.8f*u;dx+=.45f*sen(a+u*5);}
+                        case 4,15 -> {dy*=1.42f;dx+=u*sen(u*7+a)*.77f;dz+=.8f*u;}
+                        case 5 -> {dx+=u*2;dy=-u*u*2.4f;}
+                    }
+                    float px=x+l*dx,py=bota?Math.min(23.1f,y+dy):y+dy,pz=z+dz;
+                    float op=(1-f*f*f)*(.78f+.22f*v);
+                    int c=tipo==17||tipo==15||tipo==4?(i<3?0xffbc36:0xff4916):tinta;
+                    if(i==0)estrela(p,px,py,pz,.69f+.26f*energia,c,op);
+                    else p.emitir(px,py,pz,.07f+.16f*v,.10f+.19f*v,cor(c,op*v));
+                }
+            }
+            return;
+        }
+        // Virídia: folhas bicolores, pólen dourado e espirais de seiva.
+        if(tipo<=8){
+            for(int i=0;i<6;i++){
+                float f=ciclo(t*.021f+i/6f+b.x*.021f),a=i*2.4f+f*4.7f;
+                float px=x+l*(.65f+2.9f*f+1.15f*sen(a)),py=y+(tipo==6?1:-1)*f*4.9f,pz=z+cos(a)*1.4f;
+                float r=(.23f+.23f*Math.abs(cos(a)))*sen(f*3.14159f);
+                if(tipo==6){
+                    p.emitir(px,py,pz,r,r*.55f,cor(0x42d755,.95f));
+                    p.emitir(px-.5f*r,py+.6f*r,pz,r*.6f,r*.45f,cor(0x139367,.97f));
+                    p.emitir(px+.6f*r,py-.6f*r,pz,r*.7f,r*.45f,cor(0xf9ff86,.96f));
+                }else estrela(p,px,py,pz,r*1.7f,tinta,brilho);
+            }
+            return;
+        }
+        // Pelágia: bolhas com borda e reflexo deslocado.
+        if(tipo==12||tipo==14){
+            for(int j=0;j<4;j++){
+                float f=ciclo(t*.024f+j*.25f+b.y*.4f),a=f*6.28f+j*1.9f;
+                float px=x+l*(.62f+f*2.1f+sen(a)*.56f),py=y-f*4.6f,pz=z-.65f+cos(a)*.8f;
+                float r=(.34f+.35f*f)*sen(f*3.14f);
+                int c=cor(j%2==0?0x16c4fc:tinta,.84f*(1-f*f));
+                for(int k=-1;k<=1;k+=2){
+                    p.emitir(px+k*r,py,pz,r*.21f,r*.7f,c);
+                    p.emitir(px,py+k*r,pz,r*.7f,r*.21f,c);
+                }
+                p.emitir(px,py,pz,r*.82f,r*.82f,cor(tinta,.16f));
+                p.emitir(px-.56f*r,py-.58f*r,pz,r*.32f,r*.32f,cor(0xf2ffff,.93f));
+            }
+            return;
+        }
+        // Áurea, Umbra e Aster: órbitas inclinadas, prismas e constelações.
+        for(int j=0;j<2;j++){
+            float sinal=j==0?1:-1;
+            for(int i=0;i<12;i++){
+                float a=ritmo*1.55f+j*3.14159f-i*.19f, ca=cos(a),sa=sen(a);
+                float u=1-i/12f,r=2.3f+.45f*energia;
+                float dx=1.3f+r*ca,dy=r*sa,dz=.65f*sa;
+                int c=j==0?tinta:claro(tinta);
+                switch(tipo){
+                    case 9 -> {dx+=1;dy=sa*ca*2.35f;dz=sa*1.35f;}
+                    case 10 -> {dx=1.55f+ca*1.8f;dy=-1.1f+sa*2.35f;dz=ca;c=j==0?0xffce6b:0xa6fbff;}
+                    case 11 -> {dx=.35f+ca*r*1.26f;dy=-1.12f+.72f*sa;dz=sa*r*1.26f;}
+                    case 13 -> {dx=ca*r*.68f+1.6f;dy=sa*3.2f;dz=sa*1.55f;}
+                    case 16 -> {dx=.95f+ca*.75f;dy=sa*2.5f;dz=ca*2.3f;c=j==0?0xff7222:0xffdb64;}
+                    case 18 -> {dx=1.7f+ca*r;dy=sa*1.7f;dz=sa*1.2f;c=j==0?0xfd7bff:0x9e85ff;}
+                    case 19 -> {dx=2.65f+ca*2.4f;dy=sa*.85f;dz=sa*1.7f;}
+                    case 20 -> {dx=1.18f+ca*.81f;dy=sa*2.5f;dz=ca*2.5f;}
+                    case 21 -> {dx=1.45f+sa;dy=-1.5f+ca*2.8f;dz=sa*1.38f;}
+                    case 22 -> {float petalo=1.55f+.68f*cos(5*a);dx=1.4f+ca*petalo;dy=-1.9f+sa*petalo;dz=.27f*sa;}
+                    case 23 -> {dx=1.75f+ca*4.25f;dy=sa*1.2f+ca*1.35f*sinal;dz=sa*2.1f;c=j==0?0x19deff:0xb064ff;}
+                }
+                float px=x+l*dx,py=y+dy,pz=z+dz;
+                if(i==0)estrela(p,px,py,pz,.99f+.25f*energia,c,brilho);
+                else p.emitir(px,py,pz,.12f+.19f*u,.10f+.17f*u,cor(c,brilho*(.18f+.8f*u)));
+            }
+        }
+    }
 }
-
