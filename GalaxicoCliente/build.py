@@ -1,4 +1,4 @@
-"""Compila o mod Galáxico (Minecraft 26.3, nomes oficiais) e monta o JAR em dist/."""
+"""Compila e valida o Galáxico Cliente para Fabric 26.3."""
 import json
 import subprocess
 import sys
@@ -6,16 +6,20 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 ROOT = Path(__file__).resolve().parent
-ASSETS = ROOT.parents[1]
-ART = ASSETS / "plugins/GalaxicoEquipamentos/art"
-sys.path.insert(0, str(ART))
-from test_client import JAVA, LOADER, classpath, profile  # noqa: E402
+PROJETOS = Path("F:/⬜ IA/⬜ GALAXICO/⬜ PLUGINS E MODS DESCOMPILADOS")
+ASSETS = Path("D:/⬜ GALAXICO/⬜ GALAXICO ASSETS")
+PLANETAS = ("naris", "ferrum", "viridia", "aurea", "pelagia", "ignea", "umbra", "aster")
 
-ANTIGO = ASSETS / "mods/GalaxicoArmaduras"
+sys.path.insert(0, str(PROJETOS / "plugins/GalaxicoEquipamentos/art"))
+from test_client import JAVA, LOADER, classpath, profile  # noqa: E402
 
 
 def fabric_api():
-    return next((ANTIGO / "dist").glob("fabric-api-*+26.3.jar"))
+    pasta = PROJETOS / "mods/GalaxicoArmaduras/dist"
+    api = pasta / "fabric-api-0.162.0+26.3.jar"
+    if not api.is_file():
+        raise FileNotFoundError(api)
+    return api
 
 
 def modulos(work):
@@ -33,32 +37,58 @@ def modulos(work):
 
 def compilar(fontes, classes, extra=()):
     classes.mkdir(parents=True, exist_ok=True)
-    rel = lambda p: Path(p).relative_to(ASSETS).as_posix()
-    cp = ";".join([classpath(profile("26.3"), profile(LOADER)), *(rel(m) for m in modulos(ROOT / "build")), *(rel(e) for e in extra)])
-    args = ["-25", "-encoding", "UTF-8", "-proc:none", "-nowarn", "-classpath", cp, "-d", rel(classes), *(rel(f) for f in fontes)]
-    lista = ROOT / "build/compile.args"
-    lista.write_text("\n".join(f'"{a}"' for a in args), encoding="utf8")
-    subprocess.run([str(JAVA), "-jar", "plugins/GalaxicoBancadas/tools/ecj.jar", "@" + rel(lista)], cwd=ASSETS, check=True)
+    work = ROOT / "build"
+    cp = ";".join([classpath(profile("26.3"), profile(LOADER)),
+                   *(str(m) for m in modulos(work)), *(str(Path(e).resolve()) for e in extra)])
+    args = ["-25", "-encoding", "UTF-8", "-proc:none", "-nowarn", "-classpath", cp,
+            "-d", classes, *fontes]
+    lista = work / "compile.args"
+    lista.write_text("\n".join(f'"{arg}"' for arg in args), encoding="utf8")
+    if ROOT.is_relative_to(ASSETS):
+        subprocess.run([str(JAVA), "-jar", "ops/ferramentas/ecj.jar",
+                        "@" + lista.relative_to(ASSETS).as_posix()], cwd=ASSETS, check=True)
+    else:
+        subprocess.run([str(JAVA), "-jar", "plugins/GalaxicoBancadas/tools/ecj.jar",
+                        "@" + lista.relative_to(PROJETOS).as_posix()], cwd=PROJETOS, check=True)
+
+
+def validar_armaduras(nomes):
+    nomes = set(nomes)
+    modelos = {f"assets/galaxico/armaduras/{planeta}_{variante}.gxa"
+               for planeta in PLANETAS for variante in range(1, 11)}
+    texturas = {nome.replace("/armaduras/", "/textures/armaduras/").removesuffix(".gxa") + ".png"
+                for nome in modelos}
+    faltantes = sorted((modelos | texturas) - nomes)
+    extras = sorted({n for n in nomes if n.endswith(".gxa")} - modelos)
+    if faltantes or extras:
+        raise ValueError(f"Inventário dos 80 trajes inválido. Faltam {faltantes}. Extras {extras}.")
 
 
 def main():
+    recursos = ROOT / "resources"
+    arquivos = sorted(path for path in recursos.rglob("*") if path.is_file())
+    validar_armaduras(path.relative_to(recursos).as_posix() for path in arquivos)
     classes = ROOT / "build/classes"
     for velho in classes.rglob("*.class"):
         velho.unlink()
     compilar(sorted((ROOT / "src").rglob("*.java")), classes)
-    versao = json.loads((ROOT / "resources/fabric.mod.json").read_bytes())["version"]
+    versao = json.loads((recursos / "fabric.mod.json").read_bytes())["version"]
     saida = ROOT / "dist" / f"galaxico-fabric-{versao}+26.3.jar"
     saida.parent.mkdir(exist_ok=True)
-    with ZipFile(saida, "w", ZIP_DEFLATED) as jar:
+    temporario = saida.with_suffix(".jar.part")
+    with ZipFile(temporario, "w", ZIP_DEFLATED) as jar:
         for path in sorted(classes.rglob("*.class")):
             jar.write(path, path.relative_to(classes).as_posix())
-        for path in sorted((ROOT / "resources").rglob("*")):
-            if path.is_file():
-                jar.write(path, path.relative_to(ROOT / "resources").as_posix(), ZIP_STORED if path.suffix == ".png" else ZIP_DEFLATED)
-    with ZipFile(saida) as jar:
+        for path in arquivos:
+            jar.write(path, path.relative_to(recursos).as_posix(),
+                      ZIP_STORED if path.suffix == ".png" else ZIP_DEFLATED)
+    with ZipFile(temporario) as jar:
         nomes = jar.namelist()
-        assert jar.testzip() is None and sum(n.endswith(".gxa") for n in nomes) == 32 and sum(n.endswith(".gxj") for n in nomes) == 15, "pacote incompleto"
-    print(saida.name, saida.stat().st_size)
+        validar_armaduras(nomes)
+        if jar.testzip() is not None or sum(nome.endswith(".gxj") for nome in nomes) != 15:
+            raise ValueError("JAR corrompido ou catálogo dos 15 jetpacks incompleto")
+    temporario.replace(saida)
+    print(saida, saida.stat().st_size)
 
 
 if __name__ == "__main__":

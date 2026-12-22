@@ -87,8 +87,9 @@ public final class Desenho {
         int camada = LivingEntityRenderer.getOverlayCoords(estado, 0);
         for (int i = 0; i < pecas.length; i++) {
             if (pecas[i] == null) continue;
-            enviar(pecas[i], i, pecas[i].matrizes(i, partes, juntas, vestido.galaxico$panos()[i], estado.ageInTicks),
-                pilha, fila, claridade, camada, vestido.galaxico$encantadas()[i]);
+            var matrizes = pecas[i].matrizes(i, partes, juntas, vestido.galaxico$panos()[i], estado.ageInTicks);
+            enviar(pecas[i], i, matrizes, pilha, fila, claridade, camada, vestido.galaxico$encantadas()[i]);
+            EfeitosNaris.enviar(pecas[i], i, matrizes, pilha, fila, estado.ageInTicks, vestido.galaxico$panos()[i]);
         }
         if(itens[3]!=null){
             partes=java.util.Arrays.copyOf(partes,10);

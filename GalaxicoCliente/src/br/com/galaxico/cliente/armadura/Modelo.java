@@ -56,10 +56,10 @@ public final class Modelo {
         var partes = chave.getPath().split("/");
         if (partes.length < 2 || partes.length > 3 || !PLANETAS.contains(partes[0])) return new Object[0];
         String versao = partes.length == 2 ? "v1" : partes[1];
-        if (!versao.matches("v[1-4]")) return new Object[0];
+        if (!versao.matches("v(?:[1-9]|10)")) return new Object[0];
         for (int i = 0; i < PECAS.length; i++) {
             if (!PECAS[i].equals(partes[partes.length - 1])) continue;
-            var modelo = carregar(partes[0] + "_" + versao.charAt(1));
+            var modelo = carregar(partes[0] + "_" + versao.substring(1));
             return modelo == null ? new Object[0] : new Object[]{modelo, i};
         }
         return new Object[0];

@@ -334,6 +334,7 @@ public final class PrimeiraPessoa {
             else if (junta != Modelo.Junta.NENHUMA || pai >= 0 && ossos[pai] == dobrado) ossos[b] = dobrado;
         }
         Desenho.enviar(modelo, Modelo.PEITO, ossos, pilha, fila, claridade, OverlayTexture.NO_OVERLAY, ((Vestido) s).galaxico$encantadas()[Modelo.PEITO]);
+        br.com.galaxico.cliente.armadura.EfeitosNaris.enviar(modelo, Modelo.PEITO, ossos, pilha, fila, s.ageInTicks, ((Vestido) s).galaxico$panos()[Modelo.PEITO]);
     }
 
     /** Base com +Y em rumo e -Z o mais perto possível de dorso. */
