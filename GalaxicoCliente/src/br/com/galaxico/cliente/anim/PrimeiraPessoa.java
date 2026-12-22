@@ -11,6 +11,7 @@ import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.player.PlayerModelType;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -137,12 +138,16 @@ public final class PrimeiraPessoa {
         if(p!=null&&Opcoes.animacoes&&peso>0)balanco(p.v,lado,pilha,peso);
     }
 
-    public static void concluir(AvatarRenderState s,SubmitNodeCollector fila){
+    public static void concluir(AvatarRenderState s,SubmitNodeCollector fila,ItemStack principal,ItemStack secundaria){
         if(s==null||!Opcoes.primeiraPessoa||s.isInvisible||s.isSpectator)return;
+        int bitPrincipal = arco || s.mainArm == HumanoidArm.LEFT ? 2 : 1;
+        int maosDaPassagem = MaosIris.visiveis(principal, secundaria, bitPrincipal);
+        if (maosDaPassagem == 0) return;
         var pose=poseDoCorpo();
         long t=System.nanoTime();
         for(int i=0;i<2;i++){
-            if((visiveis&(1<<i))!=0)continue;
+            int bit = 1 << i;
+            if ((visiveis & bit) != 0 || (maosDaPassagem & bit) == 0) continue;
             int sinal=i==0?1:-1;
             int j=Pose.MAO+i*Pose.MAO_TAM;
             boolean usar=pose!=null&&pose.v[j+2]<-.08f;

@@ -34,7 +34,7 @@ final class Graos {
         if (longe > 72 * 72) return;
         var ajuste = Minecraft.getInstance().options.particles().get();
         float dose = (ajuste == ParticleStatus.ALL ? 1 : ajuste == ParticleStatus.DECREASED ? .45f : .12f) * (longe > 30 * 30 ? .4f : 1);
-        if (System.nanoTime() - jato.desenhado > 120_000_000L) jato.estimar(dono);
+        Vec3 deslocamento = jato.deslocamentoEmissao(dono);
         var p = jato.modelo.d.part;
         float f = jato.forca;
         for (int i = 0; i < jato.bocas.length; i++) {
@@ -42,6 +42,7 @@ final class Graos {
             Vec3 de = jato.bocas[i];
             var ao = jato.saidas[i];
             if (de == null) continue;
+            de = de.add(deslocamento);
             lancar(mundo, jato, b, de, ao, Tipo.CHAMA, p.chama * 1.6f * f * dose);
             lancar(mundo, jato, b, de, ao, Tipo.FAISCA, p.faisca * f * dose);
             lancar(mundo, jato, b, de, ao, Tipo.BRASA, p.brasa * f * dose);
@@ -59,7 +60,7 @@ final class Graos {
         }
         for (int i = 0; i < jato.fontes.length; i++) {
             var e = jato.modelo.d.emissores[i];
-            for (var u : jato.modelo.d.unicas) if (u.de.equals(e.nome)) unica(mundo, jato, u, jato.fontes[i], jato.rumos[i], e.raio / 16, dose);
+            for (var u : jato.modelo.d.unicas) if (u.de.equals(e.nome)) unica(mundo, jato, u, jato.fontes[i].add(deslocamento), jato.rumos[i], e.raio / 16, dose);
         }
     }
 
@@ -72,14 +73,15 @@ final class Graos {
     /** Fagulhas e fumaça de partida. */
     static void partida(ClientLevel mundo, Avatar dono, Jato jato) {
         if (!Opcoes.particulasJetpack || dono.distanceToSqr(Minecraft.getInstance().gameRenderer.mainCamera().position()) > 48 * 48) return;
-        if (System.nanoTime() - jato.desenhado > 120_000_000L) jato.estimar(dono);
+        Vec3 deslocamento = jato.deslocamentoEmissao(dono);
         for (int i = 0; i < jato.bocas.length; i++) {
             if (jato.bocas[i] == null) continue;
+            Vec3 bocal = jato.bocas[i].add(deslocamento);
             var b = jato.modelo.d.bocais[i];
             float q = jato.modelo.padrao ? .5f : 1;
-            lancar(mundo, jato, b, jato.bocas[i], jato.saidas[i], Tipo.FUMACA, 4 * q);
-            lancar(mundo, jato, b, jato.bocas[i], jato.saidas[i], Tipo.FAISCA, 5 * q);
-            if (!jato.modelo.padrao) lancar(mundo, jato, b, jato.bocas[i], jato.saidas[i], Tipo.ESTRELA, 3);
+            lancar(mundo, jato, b, bocal, jato.saidas[i], Tipo.FUMACA, 4 * q);
+            lancar(mundo, jato, b, bocal, jato.saidas[i], Tipo.FAISCA, 5 * q);
+            if (!jato.modelo.padrao) lancar(mundo, jato, b, bocal, jato.saidas[i], Tipo.ESTRELA, 3);
         }
     }
 

@@ -105,6 +105,7 @@ public final class JetpackLayer extends RenderLayer<AvatarRenderState, PlayerMod
             jato.bocas = bocas;
             jato.saidas = saidas;
             jato.emissores(pilha.last().pose(), ossos, camera);
+            jato.posicaoDesenhada = new Vec3(avatar.x, avatar.y, avatar.z);
             jato.desenhado = System.nanoTime();
         }
         if (jato.forca <= 0 && jato.arranque <= 0) return;

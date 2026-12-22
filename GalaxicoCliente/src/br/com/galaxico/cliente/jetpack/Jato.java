@@ -28,6 +28,7 @@ public final class Jato {
     Vector3f[] rumos = new Vector3f[0];
     final Vector3f ex = new Vector3f(1, 0, 0), ey = new Vector3f(0, -1, 0), ez = new Vector3f(0, 0, 1);
     long desenhado;
+    Vec3 posicaoDesenhada;
     private float[] fases = new float[0];
     private float gx, gz, vgx, vgz;
     private long antes;
@@ -39,6 +40,7 @@ public final class Jato {
             bocas = new Vec3[0];
             fontes = new Vec3[0];
             desenhado = 0;
+            posicaoDesenhada = null;
         }
         estado = novoEstado;
     }
@@ -145,8 +147,24 @@ public final class Jato {
         return liga * Mth.lerp(onda, luz.min, 1);
     }
 
+    /** Reposiciona os emissores desenhados no último quadro para o tick corrente. */
+    Vec3 deslocamentoEmissao(Avatar dono) {
+        Vec3 deslocamento = deslocamentoEmissao(posicaoDesenhada, dono.position(), System.nanoTime() - desenhado);
+        if (deslocamento != null) return deslocamento;
+        estimar(dono);
+        return Vec3.ZERO;
+    }
+
+    static Vec3 deslocamentoEmissao(Vec3 desenhada, Vec3 atual, long idade) {
+        if (desenhada == null || idade > 120_000_000L) return null;
+        var deslocamento = atual.subtract(desenhada);
+        // Em um teleporte, o tronco e a orientação precisam de uma pose nova.
+        return deslocamento.lengthSqr() <= 4 ? deslocamento : null;
+    }
+
     /** Reconstitui a pose das saídas quando o corpo não aparece na câmera. */
     void estimar(Avatar av) {
+        posicaoDesenhada = null;
         var peito = av.getItemBySlot(EquipmentSlot.CHEST);
         var armadura = Modelo.doItem(peito, Modelo.PEITO);
         var medida = armadura != null ? JatoModelo.medida(armadura.id) : peito.isEmpty() ? JatoModelo.PELE : JatoModelo.COMUM;
