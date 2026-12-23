@@ -409,10 +409,10 @@ class Linux(unittest.TestCase):
             self.assertEqual([c.get() for c in campos],
                              ["Alta · 40,4 MiB", "Seguir Naves", "Seguir Naves",
                               *(opcoes[grupo][0] for grupo in ordem),
-                              "GPU automática", "Padrão do pacote"])
+                              "GPU automática", "7 GB · padrão"])
             for grupo, campo in zip(ordem, campos[3:9], strict=True):
                 self.assertEqual(tuple(campo["values"]), opcoes[grupo], grupo)
-            self.assertEqual(tuple(campos[-1]["values"]), ("Padrão do pacote", "5 GiB · PC com 16 GB"))
+            self.assertEqual([v.split(" · ")[0] for v in campos[-1]["values"][:6]], [f"{n} GB" for n in range(2, 8)])
             self.assertEqual(tuple(campos[1]["values"]),
                              ("Seguir Naves", "Alta · 10,2 MiB", "Média · 6,1 MiB", "Baixa · 3,1 MiB"))
             for campo in (tela.seletor, *campos):
