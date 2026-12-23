@@ -332,7 +332,7 @@ class Janela:
         try:
             atual = gx.ler_qualidade(inst.pasta)
             modo = gx.ler_renderizacao(inst.pasta)
-            perfil_16gb = gx.ler_perfil_16gb(inst.pasta)
+            escolhida = gx.ler_memoria(inst.pasta) or gx.MEMORIA_PADRAO
         except (OSError, ValueError) as erro:
             self.log(f"Erro ao ler as opções de qualidade — {erro}")
             return
@@ -367,10 +367,17 @@ class Janela:
         grafico.current(1 if modo == "compativel" else 0)
         grafico.grid(row=len(gx.FAMILIAS)+2, column=1, padx=margem, pady=6)
         tk.Label(janela, text="RAM do Java", bg=FUNDO, fg=MENTA).grid(row=len(gx.FAMILIAS)+3, column=0, sticky="w", padx=margem)
-        memoria = ttk.Combobox(janela, values=["Padrão do pacote", "5 GiB · PC com 16 GB"], **self.estilo_seletor)
-        memoria.current(1 if perfil_16gb else 0)
+        ram = gx.ram_do_pc()
+        tamanhos = sorted({*(g * 1024 for g in range(2, max(ram, 7) + 1)), escolhida})
+        def rotulo_memoria(mb):
+            nome = f"{mb // 1024} GB" if mb % 1024 == 0 else f"{mb} MB"
+            if ram and mb > max(2, ram - 4) * 1024:
+                return nome + " · alto para este PC"
+            return nome + " · padrão" if mb == gx.MEMORIA_PADRAO else nome
+        memoria = ttk.Combobox(janela, values=[rotulo_memoria(mb) for mb in tamanhos], **self.estilo_seletor)
+        memoria.current(tamanhos.index(escolhida))
         memoria.grid(row=len(gx.FAMILIAS)+3, column=1, padx=margem, pady=6)
-        aviso = tk.Label(janela, text="MiB de pixels ou malhas.\nAbra pelo botão Jogar.", bg=FUNDO,
+        aviso = tk.Label(janela, text="RAM por textura: Baixa {baixa} GB, Média {media} GB, Alta {alta} GB.\nAbra pelo botão Jogar.".format(**gx.MEMORIA_RECOMENDADA), bg=FUNDO,
                          fg=SECUNDARIO, wraplength=self.s(340))
         aviso.grid(row=len(gx.FAMILIAS)+4, column=0, padx=margem, pady=margem)
         def escolha(chave):
@@ -386,11 +393,11 @@ class Janela:
         def salvar():
             opcoes = {k: valores[c.current()] for k, (c, valores) in campos.items()}
             modo_escolhido = "compativel" if grafico.current() == 1 else "auto"
-            compacto = memoria.current() == 1
+            memoria_mb = tamanhos[memoria.current()]
             try:
                 if inst.alvo.id in gx.VERSOES and inst.alvo.pasta != inst.pasta:
-                    gx.salvar_qualidade(inst.alvo.pasta, opcoes, modo_escolhido, compacto)
-                gx.salvar_qualidade(inst.pasta, opcoes, modo_escolhido, compacto)
+                    gx.salvar_qualidade(inst.alvo.pasta, opcoes, modo_escolhido, memoria_mb)
+                gx.salvar_qualidade(inst.pasta, opcoes, modo_escolhido, memoria_mb)
             except (OSError, ValueError) as erro:
                 aviso.configure(text=str(erro), fg=AMBAR)
                 return

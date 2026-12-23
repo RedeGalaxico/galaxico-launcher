@@ -273,9 +273,19 @@ def gerar(mod, packs, minecraft, saida):
                     if img.size != (lado, lado):
                         raise ValueError(f"Dimensões do jetpack {id_}/{nivel}: {img.size}")
                 variantes_jato.setdefault(id_, {})[nivel] = png_jato.read_bytes()
+        # Armaduras com arte própria por nível: 256 em Média e 64 em Baixa.
+        variantes_traje = {}
+        for nivel, lado in (("media", 256), ("baixa", 64)):
+            for p in sorted((assets / "armadura-res" / nivel).glob("*.png")):
+                with Image.open(p) as img:
+                    if img.size != (lado, lado):
+                        raise ValueError(f"Dimensões da armadura {p.stem}/{nivel}: {img.size}")
+                variantes_traje.setdefault(p.stem, {})[nivel] = p.read_bytes()
+        if any(len(v) != 2 for v in variantes_traje.values()):
+            raise ValueError("Armadura sem os dois níveis próprios")
         for caminho, origem in sorted(efetivos.items()):
             m = CAMINHO.fullmatch(caminho)
-            if not m or "/hud-res/" in caminho or "/jetpack-res/" in caminho:
+            if not m or "/hud-res/" in caminho or "/jetpack-res/" in caminho or "/armadura-res/" in caminho:
                 continue
             ns, nome = m.groups()
             grupo = categoria(ns, nome, bettermodel)
@@ -302,6 +312,10 @@ def gerar(mod, packs, minecraft, saida):
                 if grupo == "npcs" and ns == "bettermodel" and not animado:
                     preparado = npcs.preparar(nome, bettermodel[nome][1], rgba, png, referencias,
                                               ler, arquivos, gravar)
+                elif ns == "galaxico" and nome.startswith("armaduras/") and Path(nome).stem in variantes_traje:
+                    if animado or (w, h) != (1024, 1024):
+                        raise ValueError(f"Textura Alta da armadura inválida: {caminho}")
+                    preparado = variantes_traje[Path(nome).stem]
                 elif grupo == "itens" and nome.startswith("jetpacks/") and Path(nome).stem in variantes_jato:
                     if ns != "galaxico" or animado or (w, h) != (1024, 1024):
                         raise ValueError(f"Textura Alta do jetpack inválida: {caminho}")

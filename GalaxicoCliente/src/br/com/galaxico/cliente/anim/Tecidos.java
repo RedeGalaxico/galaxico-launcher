@@ -6,10 +6,12 @@ import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 /** Balanço dos tecidos de uma peça: cada osso é um pêndulo amortecido puxado pelo vento do movimento, pela gravidade e pelas pernas. */
 final class Tecidos {
     final Modelo modelo;
+    /** Peça que este balanço move; -1 = o modelo inteiro (armaduras com peças móveis, que olham umas às outras). */
     private final int peca;
+    final br.com.galaxico.cliente.armadura.movel.Movel movel;
     private float relogio;
     private final boolean novo, especial;
-    private float faseEngrenagem,corrida, flutua, inercia, giroRotor, descida, pouso;
+    private float corrida, flutua, inercia, descida, pouso;
     // A resposta depende da peça equipada e do jogador. Não há relógio global compartilhado.
     private static float aproxima(float atual,float alvo,float taxa,float dt) {
         return atual+(alvo-atual)*(1-(float)Math.exp(-taxa*dt));
@@ -20,7 +22,8 @@ final class Tecidos {
         this.modelo = modelo;
         int skin=Integer.parseInt(modelo.id.substring(modelo.id.lastIndexOf('_')+1));
         novo=skin>=5; especial=skin>=8;
-        this.peca = peca;
+        movel = modelo.movel ? br.com.galaxico.cliente.armadura.movel.Movel.criar(modelo) : null;
+        this.peca = movel != null ? -1 : peca;
         int n = modelo.tecidos.length;
         x = new float[n]; z = new float[n]; vx = new float[n]; vz = new float[n]; estufa = new float[n]; torce = new float[n];
     }
@@ -52,50 +55,13 @@ final class Tecidos {
             descida=desce;
             flutua=aproxima(flutua,desce,desce>flutua?6:9,dt);
             inercia=aproxima(inercia,Math.clamp(a.giro()/185f,-1,1),8,dt);
-            // A rotação acumula fase em vez de saltar ao iniciar e interromper a corrida.
-            faseEngrenagem=(faseEngrenagem+dt*(.42f+.55f*corrida+.31f*flutua))%6.2831855f;
-            giroRotor=(giroRotor+dt*(5.5f*corrida*corrida+7.3f*flutua+1.1f*pouso))%6.2831855f;
         }
         float agita = .9f + Math.min(rapido, 7) * .55f + queda * .12f, inclina = pose.v[Pose.INCLINA] * (1 - deitado);
         relogio += dt * (1.5f + Math.min(rapido, 7) * 1.25f + queda * .1f); // somado aos poucos: a ondulação não salta quando o vento muda
-        for (int i = 0; i < x.length; i++) {
+        if (br.com.galaxico.cliente.Opcoes.tecidos) for (int i = 0; i < x.length; i++) {
             var t = modelo.tecidos[i];
-            if (modelo.ossos[t.osso()].peca() != peca) continue;
+            if (peca >= 0 && modelo.ossos[t.osso()].peca() != peca) continue;
             String nome=modelo.ossos[t.osso()].nome();
-            if(especial && t.peso()==0f) {
-                if(nome.startsWith("rotor")){
-                    float giro=(nome.endsWith("-1")?-1:1)*giroRotor*57.29578f;
-                    if(nome.startsWith("rotorX")) z[i]=giro; else x[i]=-giro;
-                    continue;
-                }
-                if(nome.startsWith("orbita")){
-                    int j=nome.charAt(6)-'0';
-                    torce[i]=faseEngrenagem*57.29578f*(j==0?-2:j==1?1:-1);
-                    continue;
-                }
-                if(nome.equals("arvore")){x[i]=4.6f*(float)Math.sin(relogio*.8f)+2*inercia;continue;}
-                if(nome.equals("rodaAgua")){x[i]=faseEngrenagem*57.29578f;continue;}
-                if(nome.startsWith("copa")){
-                    int j=nome.charAt(4)-'0';
-                    float s=nome.endsWith("D")?-1:1;
-                    float abrir=(float)Math.sin(relogio*1.61f-j*.43f);
-                    x[i]=aproxima(x[i],s*((j-2.5f)*(corrida*1.25f-flutua*2.1f)+abrir*3.1f),9,dt);
-                    torce[i]=s*(3*abrir+8*corrida);
-                    continue;
-                }
-                if(nome.startsWith("vela")){
-                    float k=nome.charAt(4)-'0'-3;
-                    float vento=(float)Math.sin(relogio*1.34f-k*.31f);
-                    float abertura=k*(.52f+2.3f*flutua-1.32f*corrida)+vento*(.5f+corrida)+inercia*5;
-                    x[i]=aproxima(x[i],-abertura,10,dt);
-                    z[i]=aproxima(z[i],3.5f+17*corrida+34*flutua+vento*1.6f,7,dt);
-                    continue;
-                }
-                if(nome.equals("espelhos")||nome.equals("irisUmbra")){
-                    x[i]=(float)Math.sin(relogio*.69f)*(nome.equals("espelhos")?9:17)+inercia*3;
-                    continue;
-                }
-            }
             double fase = relogio + t.fase() * 2 * Math.PI;
             float s = (float) (.8 * Math.sin(fase) + .2 * Math.sin(fase * 2.3 + 1.3));
             // a inclinação do tronco leva o pano junto; a gravidade o traz de volta à vertical
@@ -105,7 +71,7 @@ final class Tecidos {
             aberto = Math.max(aberto, perna(t, pose));
             float ladoX = tx - fora * t.dx(), ladoZ = tz - fora * t.dz();
             float alvoX = (aberto * t.dx() + ladoX * .45f) * t.peso(), alvoZ = (aberto * t.dz() + ladoZ * .45f) * t.peso();
-            boolean ponta=nome.endsWith("_tip")||nome.endsWith("Tail")||nome.startsWith("duna");
+            boolean ponta=nome.endsWith("_tip")||!especial&&nome.endsWith("Tail");
             if(novo && t.peso()>=.25f){
                 // O vento levanta as abas a partir da cintura. As pontas recebem a onda depois da raiz.
                 float ondula=(float)Math.sin(fase*(ponta?1.21:1.0)-(ponta?1.4:0));
@@ -114,12 +80,6 @@ final class Tecidos {
                 float lado=vento*(inercia*9+ondula*(ponta?3.5f:1.6f)*corrida);
                 alvoX+=(sobePano*t.dx()+lado*t.dz())*t.peso();
                 alvoZ+=(sobePano*t.dz()-lado*t.dx())*t.peso();
-                if(modelo.id.equals("aurea_8") && nome.startsWith("skirt_") && t.dz()>.3f) alvoZ=Math.min(alvoZ,ponta?12:26);
-                if(nome.startsWith("duna")){
-                    // O manto cai a partir do ombro, separado do movimento rígido do braço.
-                    float braco=pose.v[Pose.BRACO];
-                    alvoZ=Math.clamp(alvoZ+(-Math.min(0,braco)*.58f+5+6*ondula*corrida)*t.peso(),0,39);
-                }
             }
             float forca = t.peso() < .2f ? 260 : 130, atrito = t.peso() < .2f ? 26 : 13;
             if(novo && ponta && t.peso()>=.25f){forca=especial?83:102;atrito=especial?10.8f:12;}
@@ -136,6 +96,7 @@ final class Tecidos {
             torce[i] = (float) Math.cos(fase) * t.peso() * t.torcao() * Math.min(agita * .6f, 3);
             estufa[i] = t.estufa() * Math.min(.14f, .012f * (s + 1) * .5f + rapido * .006f + queda * .004f);
         }
+        if (movel != null) a.mover(movel, dt, relogio, corrida, flutua, inercia, descida, pouso);
     }
 
     /** A coxa empurra o painel que está na frente ou atrás dela. */

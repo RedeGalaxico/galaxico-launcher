@@ -221,26 +221,32 @@ def sincronizar_mods(jogo, mods, local, log, etapa):
     etapa("Mods conferidos", 1)
 
 
+MEMORIA_PADRAO = 7168
+MEMORIA_RECOMENDADA = {"baixa": 5, "media": 6, "alta": 7}
+
+
+def ram_do_pc():
+    """RAM do PC em GB, arredondada. Zero se não der para saber."""
+    try:
+        return round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30)
+    except (AttributeError, OSError, ValueError):
+        return 0
+
+
 def memoria(args, chave, padrao):
     m = re.search(rf"-{chave}(\d+)([mMgG])\b", args)
     return int(m[1]) * (1024 if m[2].lower() == "g" else 1) if m else padrao
 
 
 def memoria_perfil(jogo, pacote, atuais=None):
-    args = atuais or pacote
-    marca = r"(?:^|\s)-Dgalaxico\.memoria=5g(?=\s|$)"
-    compacto = ler_perfil_16gb(jogo)
-    if compacto or re.search(marca, args):
-        args = re.sub(marca, "", args)
-        args = re.sub(r"(?:^|\s)-Xm[xs]\S+", "", args).strip()
-        inicio = 1024 if compacto else memoria(pacote, "Xms", 2048)
-        limite = 5120 if compacto else memoria(pacote, "Xmx", 6144)
-        args = f"{args} -Xms{inicio}M -Xmx{limite}M".strip()
-        return args + " -Dgalaxico.memoria=5g" if compacto else args
-    if atuais is None:
+    """Troca o heap pelo escolhido no launcher, ou pelo padrão do pacote, e mantém os outros argumentos."""
+    escolhida = ler_memoria(jogo)
+    if atuais is None and not escolhida:
         return pacote
-    args = re.sub(r"(?:^|\s)-Xmx\S+", "", args).strip()
-    return f"{args} -Xmx{memoria(pacote, 'Xmx', 6144)}M".strip()
+    args = re.sub(r"(?:^|\s)(?:-Xm[xs]\S+|-Dgalaxico\.memoria=\S+)", "", atuais or pacote).strip()
+    inicio = memoria(pacote, "Xms", 256)
+    limite = escolhida or memoria(pacote, "Xmx", MEMORIA_PADRAO)
+    return f"{args} -Xms{min(inicio, limite)}M -Xmx{limite}M".strip()
 
 
 def configurar_prism(alvo, man, local, log, etapa):
@@ -267,8 +273,8 @@ def configurar_prism(alvo, man, local, log, etapa):
     linhas = arquivo.read_text("utf8").splitlines() if arquivo.exists() else []
     args = memoria_perfil(jogo, man["javaArgs"])
     valores = dict(InstanceType="OneSix", name="Galáxico", iconKey="galaxico",
-                   OverrideMemory="true", MinMemAlloc=memoria(args, "Xms", 2048),
-                   MaxMemAlloc=memoria(args, "Xmx", 6144))
+                   OverrideMemory="true", MinMemAlloc=memoria(args, "Xms", 256),
+                   MaxMemAlloc=memoria(args, "Xmx", MEMORIA_PADRAO))
     if not arquivo.exists():
         valores.update(OverrideJavaArgs="true", JvmArgs=re.sub(r"-Xm[sx]\d+[mMgG]", "", args).strip())
     linhas = [l for l in linhas if l != "[General]" and l.partition("=")[0] not in valores]
@@ -366,7 +372,7 @@ def configurar_curseforge(alvo, man, local, log, etapa):
                      syncProfile=dict(PreferenceEnabled=False, PreferenceAutoSync=True, SyncProfileID=0))
     icone = jogo / "galaxico.png"
     dados.update(baseModLoader=base, gameVersion=mc, installPath=str(jogo) + "/",
-                 isMemoryOverride=True, allocatedMemory=memoria(memoria_perfil(jogo, man["javaArgs"]), "Xmx", 6144),
+                 isMemoryOverride=True, allocatedMemory=memoria(memoria_perfil(jogo, man["javaArgs"]), "Xmx", MEMORIA_PADRAO),
                  memoryAllocatedType=1, profileImagePath=str(icone))
     sincronizar_mods(jogo, man["mods"], local, log, etapa)
     gravar(icone, recurso("icone.png"))
@@ -395,9 +401,9 @@ def configurar_versoes(alvo, man, local, log, etapa):
     # O TLauncher pode iniciar o cliente na pasta global em vez da pasta do perfil.
     jvm = [a for a in args.get("jvm", []) if not isinstance(a, str)
            or not a.startswith(("-Dfabric.modsFolder=", "-Dfabric.addMods="))]
-    if ler_perfil_16gb(jogo):
-        jvm = [a for a in jvm if not isinstance(a, str) or not a.startswith(("-Xms", "-Xmx"))]
-        jvm += ["-Xms1G", "-Xmx5G"]
+    heap = memoria_perfil(jogo, man["javaArgs"])
+    jvm = [a for a in jvm if not isinstance(a, str) or not a.startswith(("-Xms", "-Xmx"))]
+    jvm += [f"-Xms{memoria(heap, 'Xms', 256)}M", f"-Xmx{memoria(heap, 'Xmx', MEMORIA_PADRAO)}M"]
     args["jvm"] = jvm + ["-Dfabric.modsFolder=" + str(jogo / "mods")]
     log(f"Instalando em {jogo / 'mods'}")
     sincronizar_mods(jogo, man["mods"], local, log, etapa)
@@ -581,18 +587,21 @@ def ler_renderizacao(raiz):
     return "auto"
 
 
-def ler_perfil_16gb(raiz):
+def ler_memoria(raiz):
+    """Máximo escolhido em MB. Zero quando vale o padrão do pacote."""
     arquivo = arquivo_qualidade(raiz)
-    ativo = False
+    dados = {}
     if arquivo.is_file():
         for linha in arquivo.read_text("utf-8").splitlines():
             chave, _, valor = linha.partition("=")
-            if chave.strip() == "memoria.perfil":
-                ativo = valor.strip() == "5g"
-    return ativo
+            dados[chave.strip()] = valor.strip()
+    valor = dados.get("memoria.mb", "")
+    if valor.isascii() and valor.isdigit() and 1024 <= int(valor) <= 1024 * 1024:
+        return int(valor)
+    return 5120 if dados.get("memoria.perfil") == "5g" else 0  # perfil das versões antigas
 
 
-def salvar_qualidade(raiz, opcoes, renderizacao=None, perfil_16gb=None):
+def salvar_qualidade(raiz, opcoes, renderizacao=None, memoria_mb=None):
     arquivo = arquivo_qualidade(raiz)
     linhas = arquivo.read_text("utf-8").splitlines() if arquivo.is_file() else []
     linhas = [l for l in linhas if l.partition("=")[0].strip() not in FAMILIAS]
@@ -604,10 +613,10 @@ def salvar_qualidade(raiz, opcoes, renderizacao=None, perfil_16gb=None):
             linhas = [l for l in linhas if l.partition("=")[0].strip() != "renderizacao.revisao"]
             linhas.append(f"renderizacao.revisao={os.urandom(16).hex()}")
         linhas.append(f"renderizacao={renderizacao}")
-    if perfil_16gb is not None:
-        linhas = [l for l in linhas if l.partition("=")[0].strip() != "memoria.perfil"]
-        if perfil_16gb:
-            linhas.append("memoria.perfil=5g")
+    if memoria_mb is not None:
+        linhas = [l for l in linhas if l.partition("=")[0].strip() not in ("memoria.perfil", "memoria.mb")]
+        if memoria_mb and memoria_mb != MEMORIA_PADRAO:
+            linhas.append(f"memoria.mb={memoria_mb}")
     gravar(arquivo, ("\n".join(linhas) + "\n").encode())
 
 

@@ -13,5 +13,8 @@ layout(location = 0) out vec3 direcao;
 
 void main(){
     direcao=Position;
-    gl_Position=ProjMat*ModelViewMat*vec4(Position,1.0);
+    // O cubo tem um bloco de raio. Sem o w=0, o passo do "balanço da visão", que vem na projeção,
+    // deslocaria o céu inteiro. Uma direção no infinito só recebe a rotação.
+    gl_Position=ProjMat*ModelViewMat*vec4(Position,0.0);
+    gl_Position.z=0.5*gl_Position.w;
 }

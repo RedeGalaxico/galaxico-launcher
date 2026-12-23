@@ -17,9 +17,12 @@ import java.nio.charset.StandardCharsets;
 public final class ProgramaLocal {
     public static final Identifier ID=Identifier.fromNamespaceAndPath("galaxico","core/instancias");
     public static final Identifier BASE=Identifier.withDefaultNamespace("core/entity");
-    private static final Map<RenderPipeline,CompiledRenderPipeline> cache=new IdentityHashMap<>();
+    /** Só a receita fica guardada. O programa compilado pertence ao jogo, que o destrói e refaz a cada recarga de recursos.
+     *  Guardar o compilado fazia armaduras e naves sumirem depois da recarga. */
+    private static final Map<RenderPipeline,RenderPipeline> receitas=new IdentityHashMap<>();
     private static boolean falhou;
-    static void limpar(){cache.clear();falhou=false;}
+    private static long tentar;
+    static void limpar(){receitas.clear();falhou=false;tentar=0;}
     public static String fonte(String base){
         if(base==null)return null;
         try{
@@ -59,7 +62,8 @@ public final class ProgramaLocal {
     }
     static CompiledRenderPipeline obter(RenderPipeline p){
         if(falhou||!BASE.equals(p.getShaders().get(ShaderType.VERTEX))||p.getVertexFormatBinding(0)!=com.mojang.blaze3d.vertex.DefaultVertexFormat.ENTITY)return null;
-        if(cache.containsKey(p))return cache.get(p);
+        var pronta=receitas.get(p);
+        if(pronta!=null)return compilado(pronta);
         try{
             System.out.println("[GX_INST] Preparando "+p.getLocation()+" "+p.getShaderDefines());
             var v=VertexFormat.builder(0)
@@ -79,14 +83,25 @@ public final class ProgramaLocal {
             for(var layout:p.getBindGroupLayouts())b.withBindGroupLayout(layout);
             b.withBindGroupLayout(BindGroupLayout.builder().withUniform("GxDados",UniformType.TEXEL_BUFFER,GpuFormat.RGBA32_FLOAT).build());
             for(int i=0;i<p.getColorTargetStates().size();i++)b.withColorTargetState(i,p.getColorTargetStates().get(i));
-            var pipe=RenderSystem.getCompiledPipelineNullable(b.build());
-            if(pipe==null)throw new IllegalStateException("Programa indisponível");
-            cache.put(p,pipe);
-            System.out.println("[GX_INST] Programa local pronto "+p.getLocation());
+            var receita=b.build();
+            receitas.put(p,receita);
+            var pipe=compilado(receita);
+            if(pipe!=null)System.out.println("[GX_INST] Programa local pronto "+p.getLocation());
             return pipe;
         }catch(RuntimeException|LinkageError e){
             falhou=true;System.err.println("[GX_INST] Caminho de compatibilidade "+e);return null;
         }
+    }
+    /** Durante a recarga o programa pode faltar por alguns quadros. O emissor comum desenha enquanto isso. */
+    private static CompiledRenderPipeline compilado(RenderPipeline receita){
+        long agora=System.nanoTime();
+        if(tentar!=0&&agora<tentar)return null;
+        var pipe=RenderSystem.getCompiledPipelineNullable(receita);
+        if(pipe==null){
+            if(tentar==0)System.out.println("[GX_INST] Programa indisponível, usando o emissor comum");
+            tentar=agora+1_000_000_000L;
+        }else tentar=0;
+        return pipe;
     }
     static void emitir(RenderPass pass,CompiledRenderPipeline pipe,PreparedRenderType p,GpuBuffer vertices,GpuBuffer dados,GpuBuffer inicios,int n,int qtd){
         var auto=RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);

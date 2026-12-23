@@ -8,6 +8,8 @@ public interface Vestido {
     Modelo[] galaxico$pecas();
     boolean[] galaxico$encantadas();
     float[][] galaxico$panos();
+    /** Peças móveis e partículas das armaduras Tier 1, por peça; o mesmo objeto serve a todas as peças do mesmo modelo. */
+    br.com.galaxico.cliente.armadura.movel.Movel[] galaxico$moveis();
     Pose galaxico$pose();
     void galaxico$pose(Pose pose);
     /** Pose de braços pedida pelo item 3D na mão (Itens3D.bracos). */

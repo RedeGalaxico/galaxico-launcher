@@ -35,6 +35,8 @@ public final class Modelo {
     public record Tecido(int osso, float dx, float dz, float peso, float fase, int perna, float torcao, float estufa) {}
 
     public final String id;
+    /** Armadura com peças móveis e partículas próprias (pacote movel). */
+    public final boolean movel;
     public final Identifier textura;
     public final Osso[] ossos;
     public final Tecido[] tecidos;
@@ -81,7 +83,7 @@ public final class Modelo {
         return modelo;
     }
 
-    public static void esquecer() { PRONTOS.clear(); POR_ITEM.clear(); }
+    public static void esquecer() { br.com.galaxico.cliente.armadura.movel.Movel.esquecer(); PRONTOS.clear(); POR_ITEM.clear(); }
 
     private static String texto(DataInputStream d) throws IOException {
         var b = new byte[d.readShort()];
@@ -92,6 +94,55 @@ public final class Modelo {
     private final int[][] porPeca=new int[PECAS.length][];
     private final boolean[] comLuz=new boolean[PECAS.length];
     private int[] comFaces,emissivos;
+
+    // Menor lado médio das faces mantidas em cada nível, em unidades do modelo. O nível 0 é a malha inteira.
+    private static final float[] CORTES = {0, 1 / 3f, .6f, 1};
+    private final Modelo[] niveis = new Modelo[CORTES.length];
+
+    /** Nível em que só saem faces menores que um pixel. unidade: tamanho de 1/16 de bloco na tela, em pixels. */
+    public static int nivel(float unidade) {
+        for (int i = CORTES.length - 1; i > 0; i--) if (CORTES[i] * unidade <= .85f) return i;
+        return 0;
+    }
+
+    public Modelo detalhe(int nivel) {
+        if (nivel <= 0) return this;
+        if (niveis[nivel] == null) niveis[nivel] = new Modelo(this, CORTES[nivel]);
+        return niveis[nivel];
+    }
+
+    /** A mesma armadura sem as faces pequenas. A ordem das outras não muda, para não alterar as que ficam no mesmo plano. */
+    private Modelo(Modelo m, float corte) {
+        id = m.id; movel = m.movel; textura = m.textura; ossos = m.ossos; tecidos = m.tecidos; brilhos = m.brilhos;
+        tecidoDoOsso = m.tecidoDoOsso; pulsa = m.pulsa; panosFlex = m.panosFlex; panosAcesos = m.panosAcesos; flexiveis = m.flexiveis;
+        System.arraycopy(m.porPeca, 0, porPeca, 0, porPeca.length);
+        System.arraycopy(m.comLuz, 0, comLuz, 0, comLuz.length);
+        System.arraycopy(m.pecaFlex, 0, pecaFlex, 0, pecaFlex.length);
+        foscos = new float[ossos.length][];
+        acesos = new float[ossos.length][];
+        for (int i = 0; i < ossos.length; i++) {
+            foscos[i] = panosFlex[i] != null ? m.foscos[i] : maiores(m.foscos[i], corte);
+            acesos[i] = panosFlex[i] != null ? m.acesos[i] : maiores(m.acesos[i], corte);
+        }
+        comFaces = java.util.stream.IntStream.range(0, ossos.length).filter(i -> foscos[i].length > 0).toArray();
+        emissivos = java.util.stream.IntStream.range(0, ossos.length).filter(i -> acesos[i].length > 0).toArray();
+    }
+
+    private static float[] maiores(float[] d, float corte) {
+        var saida = new float[d.length];
+        int n = 0;
+        float minima = 4 * corte * corte * corte * corte; // compara o quadrado do dobro da área
+        for (int q = 0; q < d.length; q += QUAD) {
+            int a = q + 3, b = a + 5, c = b + 5, e = c + 5;
+            float x = d[c] - d[a], y = d[c + 1] - d[a + 1], z = d[c + 2] - d[a + 2];
+            float u = d[e] - d[b], v = d[e + 1] - d[b + 1], w = d[e + 2] - d[b + 2];
+            float p = y * w - z * v, r = z * u - x * w, s = x * v - y * u;
+            if (p * p + r * r + s * s < minima) continue;
+            System.arraycopy(d, q, saida, n, QUAD);
+            n += QUAD;
+        }
+        return n == d.length ? d : java.util.Arrays.copyOf(saida, n);
+    }
 
     private final MalhaPano[] panosFlex,panosAcesos;
     private final int[] flexiveis;
@@ -117,6 +168,7 @@ public final class Modelo {
 
     private Modelo(String id, DataInputStream d) throws IOException {
         this.id = id;
+        movel = br.com.galaxico.cliente.armadura.movel.Movel.existe(id);
         textura = Identifier.fromNamespaceAndPath("galaxico", "textures/armaduras/" + id + ".png");
         if (!"GXA1".equals(texto(d))) throw new IOException("formato");
         ossos = new Osso[d.readShort()];
@@ -207,6 +259,12 @@ public final class Modelo {
 
     /** No assento a dobra também tem rotação lateral e comprimentos próprios. */
     public Matrix4f[] matrizes(int peca, Matrix4f[] partes, float[] juntas, float[] pano, float tempo, Matrix4f[] articulacoes) {
+        return matrizes(peca, partes, juntas, pano, tempo, articulacoes, null);
+    }
+
+    /** movel: pose própria dos ossos que não são parte do corpo nem junta. */
+    public Matrix4f[] matrizes(int peca, Matrix4f[] partes, float[] juntas, float[] pano, float tempo, Matrix4f[] articulacoes, br.com.galaxico.cliente.armadura.movel.Movel movel) {
+        var solto = new float[6];
         var saida = new Matrix4f[ossos.length];
         if(peca<0||peca>=porPeca.length)return saida;
         for (int i : porPeca[peca]) {
@@ -228,10 +286,14 @@ public final class Modelo {
                 sx = 1 + e;
                 sy = 1 - e * .9f;
             }
+            float mx = 0, my = 0, mz = 0;
+            if (movel != null && osso.pai >= 0 && osso.junta == Junta.NENHUMA && movel.osso(i, solto)) {
+                rx = solto[0]; ry = solto[1]; rz = solto[2]; mx = solto[3]; my = solto[4]; mz = solto[5];
+            }
             if (pulsa[i]) sx = sy = 1 + .03f * (1 + (float) Math.sin(tempo * .08f));
             if (osso.junta != Junta.NENHUMA) sx = 1.004f;
-            if (rx == 0 && ry == 0 && rz == 0 && sx == 1 && sy == 1) { saida[i] = base; continue; }
-            saida[i] = new Matrix4f(base).translate(osso.x, osso.y, osso.z).rotateZYX(rz, ry, rx)
+            if (rx == 0 && ry == 0 && rz == 0 && sx == 1 && sy == 1 && mx == 0 && my == 0 && mz == 0) { saida[i] = base; continue; }
+            saida[i] = new Matrix4f(base).translate(osso.x + mx, osso.y + my, osso.z + mz).rotateZYX(rz, ry, rx)
                 .scale(sx, sy, osso.junta != Junta.NENHUMA ? 1 : sx).translate(-osso.x, -osso.y, -osso.z);
         }
         return saida;
@@ -242,6 +304,7 @@ public final class Modelo {
     }
 
     public void desenhar(PoseStack.Pose pose, VertexConsumer saida, Matrix4f[] matrizes, boolean luz, int claridade, int camada) {
+        if (soRigidos(matrizes) && EmBloco.desenhar(saida, pose.pose(), matrizes, luz ? emissivos : comFaces, luz ? acesos : foscos, luz ? LightCoordsUtil.FULL_BRIGHT : claridade, camada)) return;
         var m = new Matrix4f();
         for (int i : (luz?emissivos:comFaces)) {
             var dados = luz ? acesos[i] : foscos[i];
@@ -252,6 +315,22 @@ public final class Modelo {
             }
             pose.pose().mul(matrizes[i], m);
             emitir(saida, m, dados, luz ? LightCoordsUtil.FULL_BRIGHT : claridade, camada);
+        }
+    }
+
+    /** Os panos flexíveis têm emissor próprio. Sem eles na lista, só restam peças rígidas. */
+    private boolean soRigidos(Matrix4f[] m) {
+        for (int i : flexiveis) if (m[i] != null) return false;
+        return true;
+    }
+
+    /** Malha da peça sem pose. A camada guarda o osso e, no bit 10, se a face tem luz própria. */
+    void emRepouso(VertexConsumer saida, int peca) {
+        var um = new Matrix4f();
+        for (int i : porPeca[peca]) {
+            if (panosFlex[i] != null) continue;
+            if (foscos[i].length > 0) emitir(saida, um, foscos[i], 0, i);
+            if (acesos[i].length > 0) emitir(saida, um, acesos[i], 0, i | 1024);
         }
     }
 

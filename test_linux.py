@@ -100,7 +100,7 @@ class Linux(unittest.TestCase):
         perfil = gx.ler(jogo / "Galaxico-26.3.json")
         self.assertEqual(perfil["id"], jogo.name)
         self.assertEqual(perfil["inheritsFrom"], "26.3")
-        self.assertEqual(perfil["arguments"]["jvm"], ["-XX:+UnlockDiagnosticVMOptions",
+        self.assertEqual(perfil["arguments"]["jvm"], ["-XX:+UnlockDiagnosticVMOptions", "-Xms2048M", "-Xmx6144M",
                          "-Dfabric.modsFolder=" + str(jogo / "mods")])
         self.assertEqual({p.name for p in (jogo / "mods").iterdir()}, {m["arquivo"] for m in self.man["mods"]})
         self.assertEqual(props.read_bytes(), dados)
@@ -180,23 +180,28 @@ class Linux(unittest.TestCase):
         inst.abrir()
         self.assertEqual(arquivo.stat().st_mtime_ns, antes)
 
-    def test_memoria_perfil_16gb(self):
+    def test_memoria_escolhida(self):
         jogo = self.home / "perfil"
-        padrao = self.man["javaArgs"]
+        padrao = "-Xms256M -Xmx7G -XX:+UseG1GC"
         self.assertEqual(gx.memoria_perfil(jogo, padrao), padrao)
-        gx.salvar_qualidade(jogo, {"naves": "baixa"}, perfil_16gb=True)
-        self.assertTrue(gx.ler_perfil_16gb(jogo))
+        gx.salvar_qualidade(jogo, {"naves": "baixa"}, memoria_mb=4096)
+        self.assertEqual(gx.ler_memoria(jogo), 4096)
         argumentos = gx.memoria_perfil(jogo, padrao, padrao + " -Dteste=1")
-        self.assertEqual(gx.memoria(argumentos, "Xms", 0), 1024)
-        self.assertEqual(gx.memoria(argumentos, "Xmx", 0), 5120)
+        self.assertEqual(gx.memoria(argumentos, "Xms", 0), 256)
+        self.assertEqual(gx.memoria(argumentos, "Xmx", 0), 4096)
         self.assertIn("-Dteste=1", argumentos)
         self.assertEqual(argumentos.count("-Xmx"), 1)
-        gx.salvar_qualidade(jogo, {"naves": "baixa"}, perfil_16gb=False)
-        restaurado = gx.memoria_perfil(jogo, padrao, argumentos)
-        self.assertEqual(gx.memoria(restaurado, "Xms", 0), 2048)
-        self.assertEqual(gx.memoria(restaurado, "Xmx", 0), 6144)
+        self.assertEqual(gx.memoria_perfil(jogo, padrao, argumentos), argumentos)
+        gx.salvar_qualidade(jogo, {"naves": "baixa"}, memoria_mb=gx.MEMORIA_PADRAO)
+        self.assertEqual(gx.ler_memoria(jogo), 0)
+        antigo = "-Xms2G -Xmx6G -XX:+UseG1GC -Dgalaxico.memoria=5g -Dteste=1"
+        restaurado = gx.memoria_perfil(jogo, padrao, antigo)
+        self.assertEqual(gx.memoria(restaurado, "Xms", 0), 256)
+        self.assertEqual(gx.memoria(restaurado, "Xmx", 0), 7168)
         self.assertNotIn("-Dgalaxico.memoria", restaurado)
         self.assertIn("-Dteste=1", restaurado)
+        gx.gravar(gx.arquivo_qualidade(jogo), b"naves=baixa\nmemoria.perfil=5g\n")
+        self.assertEqual(gx.ler_memoria(jogo), 5120)
         self.assertEqual(gx.ler_qualidade(jogo)["naves"], "baixa")
 
     def test_qualidade_naves(self):
@@ -458,8 +463,8 @@ class Linux(unittest.TestCase):
                              "texturas.naves": "baixa", "texturas.armaduras": "media", "texturas.itens": "alta",
                              "texturas.mobs": "media", "texturas.npcs": "baixa", "texturas.hud": "media"})
             self.assertEqual(gx.ler_renderizacao(tela.inst.pasta), "compativel")
-            self.assertTrue(gx.ler_perfil_16gb(tela.inst.pasta))
-            self.assertEqual(gx.ler(tela.inst.pasta / "minecraftinstance.json")["allocatedMemory"], 5120)
+            self.assertEqual(gx.ler_memoria(tela.inst.pasta), 3072)
+            self.assertEqual(gx.ler(tela.inst.pasta / "minecraftinstance.json")["allocatedMemory"], 3072)
             self.assertIn("guiScale:3", (tela.inst.pasta / "options.txt").read_text(encoding="utf-8").splitlines())
             clicar(tela.verificar)
             self.assertTrue(tela.ocupado)

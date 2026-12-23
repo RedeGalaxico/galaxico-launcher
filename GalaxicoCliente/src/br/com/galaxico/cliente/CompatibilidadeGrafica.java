@@ -8,6 +8,7 @@ import net.fabricmc.loader.api.FabricLoader;
 
 /** Os caminhos gráficos do Galáxico têm um modo compatível por instalação. */
 public final class CompatibilidadeGrafica {
+    private static final String SEGUNDA = "\n2", FALHA = "\nfalha";
     private static volatile boolean compativel;
     private static Path tentativa;
     private static String revisao;
@@ -24,13 +25,15 @@ public final class CompatibilidadeGrafica {
             Path pasta = FabricLoader.getInstance().getGameDir().resolve("launcher");
             tentativa = pasta.resolve("gpu-carregando");
             revisao = Qualidade.revisaoGrafica();
-            if (Files.isRegularFile(tentativa) && Files.readString(tentativa).equals(revisao)) {
+            // Fechar o jogo durante o carregamento deixa o mesmo rastro de uma queda. Só a segunda seguida liga o modo compatível.
+            String anterior = Files.isRegularFile(tentativa) ? Files.readString(tentativa) : "";
+            if (anterior.equals(revisao + SEGUNDA) || anterior.equals(revisao + FALHA)) {
                 compativel = true;
                 System.out.println("[GX_GPU] Inicialização anterior incompleta. Modo compatível ativado.");
                 return;
             }
             Files.createDirectories(pasta);
-            Files.writeString(tentativa, revisao);
+            Files.writeString(tentativa, anterior.equals(revisao) ? revisao + SEGUNDA : revisao);
         } catch (IOException | SecurityException e) {
             System.err.println("[GX_GPU] Registro da inicialização indisponível: " + e);
         }
@@ -54,7 +57,7 @@ public final class CompatibilidadeGrafica {
         compativel = true;
         if (tentativa == null) return;
         try {
-            Files.writeString(tentativa, revisao);
+            Files.writeString(tentativa, revisao + FALHA);
         } catch (IOException | SecurityException e) {
             System.err.println("[GX_GPU] Não foi possível salvar o modo compatível: " + e);
         }

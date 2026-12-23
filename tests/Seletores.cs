@@ -26,7 +26,7 @@ namespace Galaxico.Launcher
                     tela.Location = new System.Drawing.Point(area.Left + 12, area.Top + 24);
                     tela.Show();
                     var campos = tela.Controls.OfType<Seletor>().ToArray();
-                    if (campos.Length != 10) throw new Exception("Esperados os seletores de modelos, texturas, renderização e RAM.");
+                    if (campos.Length != 11) throw new Exception("Esperados os seletores de modelos, texturas, renderização e RAM.");
                     foreach (var campo in campos)
                     {
                         if (tela.Controls.OfType<Label>().Any(l => l.Bounds.IntersectsWith(campo.Bounds)))
@@ -68,49 +68,64 @@ namespace Galaxico.Launcher
             if (File.GetLastWriteTimeUtc(arquivo) != antes) throw new Exception("A configuração foi regravada sem necessidade.");
         }
 
+        static void Exigir(bool ok, string erro) { if (!ok) throw new Exception(erro); }
+
         static void VerificarMemoria(string pasta)
         {
-            string manifesto = "-Xms2G -Xmx6G -XX:+UseG1GC";
-            if (Memoria.LerPerfil16GB(pasta)) throw new Exception("Perfil compacto ativado sem escolha.");
+            string manifesto = "-Xms256M -Xmx7G -XX:+UseG1GC";
             var jogo = Path.Combine(pasta, "jogo");
             var minecraft = Path.Combine(pasta, "minecraft");
+            Exigir(Memoria.Ler(jogo) == 0, "Memória escolhida sem escolha.");
             var c = new Contexto {
                 Op = new Opcoes { Jogo = jogo }, Mc = "26.3", VersaoFabric = "fabric-teste",
                 FabricJson = "{\"arguments\":{\"jvm\":[\"-Xms2G\",\"-Xmx6G\"]}}",
                 Nome = "Galáxico", JavaArgsPacote = manifesto, Log = Console.WriteLine
             };
-            using (var tela = new Qualidade(jogo, 1f))
-            {
-                var seletor = tela.Controls.OfType<Seletor>().Single(x => x.AccessibleName == "RAM do Java");
-                if (seletor.SelectedIndex != 0) throw new Exception("Perfil inicial incorreto.");
-                seletor.SelectedIndex = 1;
-                tela.Gravar();
-            }
-
-            c.Perfil16GB = Memoria.LerPerfil16GB(jogo);
-            if (!c.Perfil16GB || c.Xmx != "5G" || c.Xms != "1G") throw new Exception("Perfil de 5 GiB não aplicado.");
-            Perfis.Garantir(minecraft, jogo, "fabric-teste", c.Nome, manifesto, c.Perfil16GB, c.Log);
+            Exigir(c.Xmx == "7G" && c.Xms == "256M", "Padrão diferente de 7 GB com mínimo de 256 MB.");
+            Escolher(jogo, "7 GB", "4 GB");
+            c.MemoriaMb = Memoria.Ler(jogo);
+            Exigir(c.MemoriaMb == 4096 && c.Xmx == "4G" && c.Xms == "256M", "Escolha de 4 GB não aplicada.");
+            Perfis.Garantir(minecraft, jogo, "fabric-teste", c.Nome, manifesto, c.MemoriaMb, c.Log);
             string oficial = Path.Combine(minecraft, "launcher_profiles.json");
             string perfil = Json.Str(Json.Obj(Json.Obj(Json.Objeto(File.ReadAllText(oficial)), "profiles"), "galaxico"), "javaArgs");
-            if (!perfil.Contains("-Xms1G") || !perfil.Contains("-Xmx5G") || !perfil.Contains("-XX:+UseG1GC"))
-                throw new Exception("Argumentos incorretos no perfil oficial.");
+            Exigir(perfil.Contains("-Xms256M") && perfil.Contains("-Xmx4G") && perfil.Contains("-XX:+UseG1GC"), "Argumentos incorretos no perfil oficial.");
             Alvo.GravarVersaoPropria(minecraft, c);
-            string terceiros = Path.Combine(minecraft, "versions", c.IdVersaoPropria, c.IdVersaoPropria + ".json");
-            string argsTerceiros = File.ReadAllText(terceiros);
-            if (!argsTerceiros.Contains("-Xmx5G") || !argsTerceiros.Contains("-Xms1G") || argsTerceiros.Contains("-Xms2G"))
-                throw new Exception("Argumentos incorretos na versão para terceiros.");
+            string terceiros = File.ReadAllText(Path.Combine(minecraft, "versions", c.IdVersaoPropria, c.IdVersaoPropria + ".json"));
+            Exigir(terceiros.Contains("-Xmx4G") && terceiros.Contains("-Xms256M") && !terceiros.Contains("-Xms2G") && !terceiros.Contains("-Xmx6G"), "Argumentos incorretos na versão para terceiros.");
+            // Perfil gravado por uma versão anterior: troca o heap e mantém o resto.
+            string antigo = Memoria.Aplicar("-Xms2G -Xmx9G -Dteste=1 -Dgalaxico.memoria=5g", manifesto, 0);
+            Exigir(Memoria.Inicial(antigo) == "256M" && Memoria.Maxima(antigo) == "7G" && antigo.Contains("-Dteste=1") && !antigo.Contains("galaxico.memoria"), "Migração alterou os argumentos errados.");
+            Exigir(Memoria.Aplicar(antigo, manifesto, 0) == antigo, "Os argumentos mudam a cada abertura.");
+            Escolher(jogo, "4 GB", "7 GB");
+            Exigir(Memoria.Ler(jogo) == 0, "Padrão não restaurado.");
+            File.WriteAllText(Path.Combine(jogo, "launcher", "qualidade.properties"), "memoria.perfil=5g\n");
+            Exigir(Memoria.Ler(jogo) == 5120, "Perfil antigo de 5 GB perdido.");
+
+            // CurseForge: instância e lista interna dele, sem tocar nas outras instâncias.
+            c.MemoriaMb = 6144;
+            string lista = Path.Combine(pasta, "MinecraftGameInstance.json"), alvo = @"C:\cf\Instances\Galáxico";
+            File.WriteAllText(lista, "[{\"name\":\"Outra\",\"installPath\":\"C:\\\\cf\\\\Instances\\\\Outra\\\\\",\"isMemoryOverride\":true,\"allocatedMemory\":9000,\"javaArgsOverride\":null}," +
+                "{\"name\":\"Galáxico\",\"installPath\":\"C:\\\\cf\\\\Instances\\\\Galáxico\\\\\",\"isMemoryOverride\":true,\"allocatedMemory\":9216,\"javaArgsOverride\":null,\"lastPlayed\":\"2026-12-23T15:40:45.521Z\"}]");
+            string original = File.ReadAllText(lista);
+            Exigir(AlvoCurseForge.AjustarCache(lista, alvo, c, false) && File.ReadAllText(lista) == original, "Consulta gravou no CurseForge.");
+            Exigir(AlvoCurseForge.AjustarCache(lista, alvo, c, true), "Diferença do CurseForge não percebida.");
+            var itens = Json.Lista(Json.Objeto("{\"i\":" + File.ReadAllText(lista) + "}"), "i");
+            Exigir(Json.Long(itens[0], "allocatedMemory", 0) == 9000 && Json.Str(itens[0], "javaArgsOverride") == null, "Outra instância do CurseForge alterada.");
+            Exigir(Json.Long(itens[1], "allocatedMemory", 0) == 6144 && Json.Str(itens[1], "javaArgsOverride").Contains("-Xms256M") && Json.Str(itens[1], "lastPlayed") == "2026-12-23T15:40:45.521Z", "Memória do CurseForge incorreta.");
+            Exigir(!AlvoCurseForge.AjustarCache(lista, alvo, c, false), "CurseForge pediria para reabrir sem necessidade.");
+            string banco = Environment.GetEnvironmentVariable("GX_MODRINTH_TESTE");
+            if (banco != null) Console.WriteLine("Modrinth alteradas: " + ModrinthBanco.Aplicar(banco, c.Nome, 6144) + ", de novo: " + ModrinthBanco.Aplicar(banco, c.Nome, 6144));
+        }
+
+        static void Escolher(string jogo, string atual, string nova)
+        {
             using (var tela = new Qualidade(jogo, 1f))
             {
                 var seletor = tela.Controls.OfType<Seletor>().Single(x => x.AccessibleName == "RAM do Java");
-                if (seletor.SelectedIndex != 1) throw new Exception("Escolha não persistiu.");
-                seletor.SelectedIndex = 0;
+                Exigir(((Seletor.Opcao)seletor.SelectedItem).Nome == atual, "RAM inicial incorreta: " + seletor.SelectedItem);
+                seletor.SelectedIndex = seletor.Items.Cast<Seletor.Opcao>().ToList().FindIndex(o => o.Nome == nova);
                 tela.Gravar();
             }
-            if (Memoria.LerPerfil16GB(jogo)) throw new Exception("Perfil padrão não restaurado na configuração.");
-            string restaurado = Memoria.Aplicar(perfil + " -Dteste=1", manifesto, false);
-            if (Memoria.Inicial(restaurado) != "2G" || Memoria.Maxima(restaurado) != "6G"
-                    || restaurado.Contains("-Dgalaxico.memoria=") || !restaurado.Contains("-Dteste=1"))
-                throw new Exception("Retorno ao padrão alterou os argumentos errados.");
         }
     }
 }

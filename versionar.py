@@ -70,10 +70,14 @@ def conferir_jar(fonte, jar, projeto):
     cp = ";".join(str(base / p) for p in linhas[linhas.index("-classpath") + 1].split(";"))
     java = Path(os.environ["LOCALAPPDATA"]) / "Galaxico/Java25"
     java = next(java.glob("jdk-25*/bin/java.exe"), "java")
-    assets = next((p for p in ROOT.parents if (p / "ops/ferramentas/ecj.jar").is_file()), None)
-    if assets is None:
-        raise SystemExit("Verifique o caminho de ops/ferramentas/ecj.jar na pasta de ASSETS.")
     (ROOT / "build").mkdir(exist_ok=True)
+    # O Java não abre caminhos com símbolos: o compilador e a lista ficam em caminhos relativos ao clone.
+    ecj = ROOT / "build/ecj.jar"
+    if not ecj.is_file():
+        origem = next((p for p in (projeto / "build/ecj.jar", *(p / "ops/ferramentas/ecj.jar" for p in ROOT.parents)) if p.is_file()), None)
+        if origem is None:
+            raise SystemExit("Falta build/ecj.jar. Execute o build.py do mod.")
+        shutil.copyfile(origem, ecj)
     with tempfile.TemporaryDirectory(dir=ROOT / "build") as d:
         temp = Path(d)
         classes = temp / "classes"
@@ -81,8 +85,8 @@ def conferir_jar(fonte, jar, projeto):
                 "-d", classes, *sorted((fonte / "src").rglob("*.java"))]
         lista = temp / "conferir.args"
         lista.write_text("\n".join(f'"{a}"' for a in args), "utf8")
-        subprocess.run([str(java), "-jar", "ops/ferramentas/ecj.jar",
-                        "@" + lista.relative_to(assets).as_posix()], cwd=assets, check=True)
+        subprocess.run([str(java), "-jar", "build/ecj.jar",
+                        "@" + lista.relative_to(ROOT).as_posix()], cwd=ROOT, check=True)
         arquivos = {p.relative_to(pasta).as_posix(): p for pasta in (classes, fonte / "resources")
                     for p in pasta.rglob("*") if p.is_file()}
         with ZipFile(jar) as z:

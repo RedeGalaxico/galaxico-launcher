@@ -307,7 +307,24 @@ namespace Galaxico.Launcher
                     MinecraftLauncher.Fechar();
                     Thread.Sleep(800);
                 }
-                inst.Ctx.Perfil16GB = Memoria.LerPerfil16GB(op.Jogo);
+                inst.Ctx.MemoriaMb = Memoria.Ler(op.Jogo);
+                var curse = alvo as AlvoCurseForge;
+                if (curse != null && curse.PrecisaReabrir(inst.Ctx))
+                {
+                    if (curse.JogoRodando())
+                    {
+                        MessageBox.Show(this, "Feche o Minecraft aberto pelo CurseForge e clique em Jogar de novo. A memória de " + inst.Ctx.Xmx + " só vale depois disso.",
+                            "Galáxico", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        return;
+                    }
+                    var resp = MessageBox.Show(this,
+                        "O CurseForge está aberto com a configuração antiga. Ele precisa ser reaberto para usar " + inst.Ctx.Xmx + " de memória.\n\nFechar e abrir de novo agora?",
+                        "Galáxico", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                    if (resp != DialogResult.Yes) return;
+                    status.Text = "Fechando o CurseForge…";
+                    Refresh();
+                    curse.Fechar();
+                }
                 string erro = alvo.Abrir(inst.Ctx);
                 if (erro != null)
                 {

@@ -219,7 +219,7 @@ Não precisa instalar nada: o `.exe` usa o .NET Framework 4, que já vem no Wind
 
 ### Launchers no Windows
 
-Os jars do pacote ficam numa pasta só: `%APPDATA%\.galaxico\mods`. Abra **Qualidade → RAM do Java** para escolher **Padrão do pacote** ou **5 GiB · PC com 16 GB**. Depois de salvar, use **Jogar** para aplicar ao perfil Galáxico. A opção ajusta o limite do heap Java a 5 GiB e a memória inicial a 1 GiB onde o launcher de jogo permite configurá-la. A RAM total do processo inclui memória nativa e gráfica. A escolha é independente das opções visuais. Em launchers que só importam o .mrpack, ajuste a RAM na instância importada.
+Os jars do pacote ficam numa pasta só: `%APPDATA%\.galaxico\mods`. Abra **Qualidade → RAM do Java** para escolher o máximo de memória, de 2 GB até a RAM do PC. O padrão é 7 GB, com mínimo de 256 MB. O launcher recomenda 5 GB para texturas Baixa, 6 GB para Média e 7 GB para Alta, medidos com o pacote completo. Depois de salvar, use **Jogar** para aplicar. A escolha fica em `memoria.mb` no `qualidade.properties`. O CurseForge e o Modrinth App só aceitam a mudança fechados. A RAM total do processo inclui memória nativa e gráfica. Em launchers que só importam o .mrpack, ajuste a RAM na instância importada.
 
 | Launcher | Como o Galáxico entra | Atualiza sozinho? |
 |---|---|---|
@@ -240,7 +240,7 @@ Detalhes que vieram da pesquisa (dez/2026):
   - No Fabric de 26.x, o Prism ainda pede o componente `net.fabricmc.intermediary`, que é um stub vazio.
   - Prism, Fjord e PolyMC exigem uma conta Microsoft com o jogo. PollyMC e UltimMC aceitam conta offline.
 - **Versão própria:** o `fabric.addMods` aceita pastas, separadas por `;`. O HMCL isola versões com mod (pasta de jogo `versions\<id>\`), o que não atrapalha, porque os mods vêm do `addMods`.
-- **Memória nos launchers offline:** o TLauncher e parecidos têm um controle de memória global, e o deles pode prevalecer sobre o limite de heap da versão. Para o perfil de 5 GiB, selecione também 5120 MiB no launcher de jogo. A dica na janela pede para ajustar.
+- **Memória nos launchers offline:** o TLauncher e parecidos têm um controle de memória global, e o deles pode prevalecer sobre o limite de heap da versão. Selecione nele o mesmo valor escolhido no Galáxico. A dica na janela pede para ajustar.
 - **TLauncher:** há denúncias de spyware ou PUP (Malwarebytes, a remoção do AUR). Para jogo offline, recomende o Legacy Launcher, o SKlauncher ou o HMCL.
 - **Prism 12:** pede confirmação ao importar `.mrpack` com arquivos fora do `cdn.modrinth.com`, como o nosso jar no GitHub. A instância criada pelo Galáxico Launcher evita esse aviso.
 
@@ -312,4 +312,4 @@ Link fixo para os jogadores: https://github.com/RedeGalaxico/galaxico-launcher/r
 
 O launcher 1.5.1 verifica cada ZIP por tamanho e SHA-512 em %APPDATA%\.galaxico\launcher\packs. Quando falta uma parte, procura no cache do Minecraft e do CurseForge antes de baixar do domínio oficial. Se a pré-carga falhar, o servidor ainda oferece a pilha na entrada. O mod usa a ordem e os SHA-1 dos dez ZIPs para confirmar a carga. A importação manual do mrpack não realiza a etapa do executável.
 
-Quando mudar a pilha, sincronize as partes de src/Recursos.cs e de Pilha.java com o manifesto validado e avance também a versão do launcher. Uma divergência de assinatura mantém a entrega pelo servidor. Os 6 GiB são o máximo do heap Java, e o uso total do processo pode ultrapassar esse valor.
+Quando mudar a pilha, sincronize as partes de src/Recursos.cs e de Pilha.java com o manifesto validado e avance também a versão do launcher. Uma divergência de assinatura mantém a entrega pelo servidor. Os 7 GB são o padrão do máximo do heap Java, e o uso total do processo pode ultrapassar esse valor.

@@ -44,12 +44,11 @@ def compilar(fontes, classes, extra=()):
             "-d", classes, *fontes]
     lista = work / "compile.args"
     lista.write_text("\n".join(f'"{arg}"' for arg in args), encoding="utf8")
-    if ROOT.is_relative_to(ASSETS):
-        subprocess.run([str(JAVA), "-jar", "ops/ferramentas/ecj.jar",
-                        "@" + lista.relative_to(ASSETS).as_posix()], cwd=ASSETS, check=True)
-    else:
-        subprocess.run([str(JAVA), "-jar", "plugins/GalaxicoBancadas/tools/ecj.jar",
-                        "@" + lista.relative_to(PROJETOS).as_posix()], cwd=PROJETOS, check=True)
+    # O caminho do projeto tem símbolos fora do código de página do Windows: caminhos relativos e cópia local do compilador.
+    ecj = work / "ecj.jar"
+    if not ecj.is_file():
+        ecj.write_bytes((ASSETS / "ops/ferramentas/ecj.jar").read_bytes())
+    subprocess.run([str(JAVA), "-jar", "build/ecj.jar", "@build/compile.args"], cwd=ROOT, check=True)
 
 
 def validar_armaduras(nomes):

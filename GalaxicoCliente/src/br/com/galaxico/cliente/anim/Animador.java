@@ -26,6 +26,10 @@ public final class Animador {
     private final Tecidos[] panos = new Tecidos[4];
     private long visto, antes;
     private boolean novo = true;
+    /** Blocos entre os pés e o chão, e velocidade do toque no chão deste quadro (partículas das armaduras). */
+    private double altura;
+    private float batida;
+    private boolean noChao = true;
     private float vf, vr, vy, fasePasso, giroPernas, corpoAntes, giroCorpo;
     private final float[] yawPe = new float[2];
     private float yawCorpo, inicioPe, torcao, olharAntes, olharParado, pGira, passoGiro, ergueGiro;
@@ -109,11 +113,13 @@ public final class Animador {
         copia.v[Pose.GIRO] += bracos[8];
         if (!Opcoes.animacoes) copia.peso = 0;
         vestido.galaxico$pose(copia);
-        if (Opcoes.tecidos) for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 4; i++) {
             Modelo modelo = vestido.galaxico$pecas()[i];
-            if (modelo == null || modelo.tecidos.length == 0) { a.panos[i] = null; continue; }
+            if (modelo == null || !modelo.movel && (!Opcoes.tecidos || modelo.tecidos.length == 0)) { a.panos[i] = null; continue; }
+            if (modelo.movel) for (var outro : a.panos) if (outro != null && outro.modelo == modelo) { a.panos[i] = outro; break; }
             if (a.panos[i] == null || a.panos[i].modelo != modelo) a.panos[i] = new Tecidos(modelo, i);
-            vestido.galaxico$panos()[i] = a.panos[i].valores();
+            if (Opcoes.tecidos) vestido.galaxico$panos()[i] = a.panos[i].valores();
+            vestido.galaxico$moveis()[i] = a.panos[i].movel;
         }
     }
 
@@ -175,6 +181,17 @@ public final class Animador {
             && av.level().noCollision(av, av.getBoundingBox().move(0, -.08, 0));
     }
 
+    private static double ateChao(Avatar av) {
+        var pes = av.position();
+        var toque = av.level().clip(new net.minecraft.world.level.ClipContext(pes, pes.add(0, -48, 0),
+            net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, av));
+        return toque.getType() == net.minecraft.world.phys.HitResult.Type.MISS ? 48 : pes.y - toque.getLocation().y;
+    }
+
+    void mover(br.com.galaxico.cliente.armadura.movel.Movel movel, float dt, float relogio, float corrida, float flutua, float inercia, float descida, float pouso) {
+        movel.mover(dt, tempo, relogio, corrida, flutua, inercia, descida, pouso, vf, vr, vy, giroCorpo, fasePasso, pAnda, pCorre, pAr, noAr, pose.v, altura, noChao, batida);
+    }
+
     private void avancar(Avatar av, AvatarRenderState s) {
         long agora = System.nanoTime();
         float dt = Math.clamp((agora - antes) / 1e9f, 0, .1f);
@@ -221,6 +238,9 @@ public final class Animador {
         // descer degrau ou laje não é queda: só conta pulo de verdade ou tempo maior no ar
         pulou = solto && (pulou || my > 5);
         boolean saltou = solto && (pulou || noAr > .34f);
+        noChao = chao || sentado;
+        batida = noChao && dt > 0 ? quedaMax : 0;
+        altura = noChao ? 0 : ateChao(av);
         if (!solto) {
             if (chao && quedaMax > 6.8f) molaVel += Math.min((quedaMax - 5) * 13, 105) * (1 - .55f * suave(rapidez / 4)); // correndo, o passo seguinte absorve
             quedaMax = 0;
@@ -275,7 +295,11 @@ public final class Animador {
 
         montar(av, s, rapidez, sentado, dt);
         pose.peso = 1 - pVanilla;
-        if (Opcoes.tecidos && dt > 0) for (var pano : panos) if (pano != null) pano.mover(dt, tempo, this, pose, s);
+        if (dt > 0) for (int i = 0; i < 4; i++) {
+            boolean repetido = panos[i] == null;
+            for (int j = 0; j < i; j++) repetido |= panos[j] == panos[i];
+            if (!repetido) panos[i].mover(dt, tempo, this, pose, s);
+        }
         novo = false;
     }
 

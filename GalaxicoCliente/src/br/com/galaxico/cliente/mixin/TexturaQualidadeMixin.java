@@ -16,12 +16,14 @@ abstract class TexturaQualidadeMixin {
     @Inject(method = "load", at = @At("HEAD"), cancellable = true)
     private static void gxJato(ResourceManager gerente, Identifier id, CallbackInfoReturnable<TextureContents> retorno)
             throws java.io.IOException {
-        String prefixo = "textures/jetpacks/";
         String caminho = id.getPath();
-        if (!id.getNamespace().equals("galaxico") || !caminho.startsWith(prefixo) || !caminho.endsWith(".png")) return;
-        String nivel = Qualidade.texturas("itens");
+        if (!id.getNamespace().equals("galaxico") || !caminho.endsWith(".png")) return;
+        boolean traje = caminho.startsWith("textures/armaduras/");
+        if (!traje && !caminho.startsWith("textures/jetpacks/")) return;
+        String nivel = Qualidade.texturas(traje ? "armaduras" : "itens");
         if (nivel.equals("alta") || gxPreparada(gerente, id)) return;
-        var local = Identifier.fromNamespaceAndPath("galaxico", "jetpack-res/" + nivel + "/" + caminho.substring(prefixo.length()));
+        var local = Identifier.fromNamespaceAndPath("galaxico", (traje ? "armadura-res/" : "jetpack-res/") + nivel
+            + "/" + caminho.substring(caminho.lastIndexOf('/') + 1));
         if (gerente.getResource(local).isPresent()) retorno.setReturnValue(TextureContents.load(gerente, local));
     }
 

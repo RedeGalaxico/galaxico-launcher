@@ -330,8 +330,22 @@ public final class PrimeiraPessoa {
         partes[ancora] = new Matrix4f(mBraco).translate(5 * sinal, -2, 0);
         var dobrado = new Matrix4f(mAnte).translate(5 * sinal, -2, 0);
         var meioDobrado = new Matrix4f(mJunta).translate(5 * sinal, -2, 0);
-        var ossos = modelo.matrizes(Modelo.PEITO, partes, new float[6], ((Vestido) s).galaxico$panos()[Modelo.PEITO], s.ageInTicks);
-        for (int b = 0; b < ossos.length; b++) {
+        var movel = modelo.movel ? ((Vestido) s).galaxico$moveis()[Modelo.PEITO] : null;
+        var pano = ((Vestido) s).galaxico$panos()[Modelo.PEITO];
+        if (movel != null) {
+            var repouso = new Matrix4f[6];
+            java.util.Arrays.setAll(repouso, i -> new Matrix4f());
+            movel.posar(repouso, new float[6], pano);
+        }
+        // dobras das peças móveis: as filhas do antebraço guardam a própria pose
+        Matrix4f[] dobras = null;
+        if (movel != null) {
+            dobras = new Matrix4f[Modelo.Junta.values().length - 1];
+            dobras[(lado == 0 ? Modelo.Junta.COTOVELO_D : Modelo.Junta.COTOVELO_E).ordinal() - 1] = dobrado;
+            dobras[(lado == 0 ? Modelo.Junta.MEIO_COTOVELO_D : Modelo.Junta.MEIO_COTOVELO_E).ordinal() - 1] = meioDobrado;
+        }
+        var ossos = modelo.matrizes(Modelo.PEITO, partes, new float[6], pano, s.ageInTicks, dobras, movel);
+        if (movel == null) for (int b = 0; b < ossos.length; b++) {
             if (ossos[b] == null) continue;
             int pai = modelo.ossos[b].pai();
             var junta = modelo.ossos[b].junta();
@@ -339,7 +353,8 @@ public final class PrimeiraPessoa {
             else if (junta != Modelo.Junta.NENHUMA || pai >= 0 && ossos[pai] == dobrado) ossos[b] = dobrado;
         }
         Desenho.enviar(modelo, Modelo.PEITO, ossos, pilha, fila, claridade, OverlayTexture.NO_OVERLAY, ((Vestido) s).galaxico$encantadas()[Modelo.PEITO]);
-        br.com.galaxico.cliente.armadura.EfeitosNaris.enviar(modelo, Modelo.PEITO, ossos, pilha, fila, s.ageInTicks, ((Vestido) s).galaxico$panos()[Modelo.PEITO]);
+        if (movel != null) movel.primeiraPessoa(ossos, pilha, fila);
+        else br.com.galaxico.cliente.armadura.EfeitosNaris.enviar(modelo, Modelo.PEITO, ossos, pilha, fila, s.ageInTicks, ((Vestido) s).galaxico$panos()[Modelo.PEITO]);
     }
 
     /** Base com +Y em rumo e -Z o mais perto possível de dorso. */

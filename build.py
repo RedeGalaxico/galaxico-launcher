@@ -13,7 +13,10 @@ CSC = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Microsoft.NET/Framework64
 
 
 def ler_pacote():
-    return json.loads((ROOT / "pacote.json").read_text("utf-8-sig"))
+    pacote = json.loads((ROOT / "pacote.json").read_text("utf-8-sig"))
+    # GALAXICO_MOD aponta para outra pasta do mod sem mudar o caminho padrão do projeto.
+    pacote["galaxico"] = os.environ.get("GALAXICO_MOD") or pacote["galaxico"]
+    return pacote
 
 
 def manifesto_url(repo):

@@ -211,7 +211,7 @@ namespace Galaxico.Launcher
             {
                 Op = op, Mc = mc, Loader = loader, VersaoFabric = versaoFabric, Offline = offline, Log = Log,
                 Nome = Json.Str(m, "nomeInstalacao", "Galáxico"), JavaArgsPacote = Json.Str(m, "javaArgs"),
-                Perfil16GB = Memoria.LerPerfil16GB(op.Jogo),
+                MemoriaMb = Memoria.Ler(op.Jogo),
                 Arquivos = nomes, Pacote = Pacote,
                 MrpackUrl = Json.Str(mr, "url"), MrpackSha512 = Json.Str(mr, "sha512"),
             };

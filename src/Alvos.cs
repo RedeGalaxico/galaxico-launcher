@@ -13,7 +13,7 @@ namespace Galaxico.Launcher
     {
         public Opcoes Op;
         public string Mc, Loader, VersaoFabric, Nome, JavaArgsPacote, FabricJson;
-        public bool Perfil16GB;
+        public int MemoriaMb;   // 0 = padrão do pacote
         public List<string> Arquivos = new List<string>();   // jars do pacote, em Op.Jogo\mods
         public string MrpackUrl, MrpackSha512, Pacote;
         public bool Offline;
@@ -22,9 +22,9 @@ namespace Galaxico.Launcher
         /// <summary>Pasta única com os mods do pacote (%APPDATA%\.galaxico\mods).</summary>
         public string Mods { get { return Path.Combine(Op.Jogo, "mods"); } }
 
-        public string JavaArgs { get { return Memoria.Aplicar(null, JavaArgsPacote, Perfil16GB); } }
-        public string Xms { get { return Memoria.Inicial(JavaArgs) ?? "2G"; } }
-        public string Xmx { get { return Memoria.Maxima(JavaArgs) ?? "9G"; } }
+        public string JavaArgs { get { return Memoria.Aplicar(null, JavaArgsPacote, MemoriaMb); } }
+        public string Xms { get { return Memoria.Inicial(JavaArgs); } }
+        public string Xmx { get { return Memoria.Maxima(JavaArgs); } }
 
         /// <summary>Argumentos do pacote sem -Xmx/-Xms (para launchers que têm campo próprio de memória).</summary>
         public string ArgsSemMemoria { get { return Regex.Replace(JavaArgs ?? "", @"(^|\s)-Xm[xs]\S+", " ").Trim(); } }
@@ -134,11 +134,11 @@ namespace Galaxico.Launcher
                 foreach (object o in (System.Collections.IEnumerable)atual)
                 {
                     string s = o as string;
-                    if (s != null && (s.StartsWith("-Dfabric.addMods=") || s.StartsWith("-Xmx") || (c.Perfil16GB && s.StartsWith("-Xms")))) continue;
+                    if (s != null && (s.StartsWith("-Dfabric.addMods=") || s.StartsWith("-Xmx") || s.StartsWith("-Xms"))) continue;
                     jvm.Add(o);
                 }
             jvm.Add("-Dfabric.addMods=" + c.Mods);
-            if (c.Perfil16GB) jvm.Add("-Xms" + c.Xms);
+            jvm.Add("-Xms" + c.Xms);
             jvm.Add("-Xmx" + c.Xmx);
             string existentes = String.Join(" ", jvm.ToArray());
             if (Memoria.PrepararPilhas(existentes) != existentes)
@@ -193,7 +193,7 @@ namespace Galaxico.Launcher
         public override void Instalar(Contexto c)
         {
             EscalaGui.Garantir(op.Jogo);
-            Perfis.Garantir(op.Minecraft, op.Jogo, c.VersaoFabric, c.Nome, c.JavaArgsPacote, c.Perfil16GB, c.Log);
+            Perfis.Garantir(op.Minecraft, op.Jogo, c.VersaoFabric, c.Nome, c.JavaArgsPacote, c.MemoriaMb, c.Log);
         }
 
         public override string Abrir(Contexto c)
@@ -435,10 +435,21 @@ namespace Galaxico.Launcher
         public override string Id { get { return "modrinth"; } }
         public override string Nome { get { return "Modrinth App (importar pacote)"; } }
         public override bool Presente() { return Directory.Exists(Path.Combine(AppData, "ModrinthApp")); }
-        public override string Dica(Contexto c) { return "Confirme a importação no Modrinth App. A cada versão nova do pacote, importe de novo por aqui."; }
+        public override string Dica(Contexto c) { return "Confirme a importação no Modrinth App. A cada versão nova do pacote, importe de novo por aqui. Memória: " + c.Xmx + ", aplicada na próxima vez que você abrir o Modrinth por aqui."; }
+
+        public override void Instalar(Contexto c)
+        {
+            try
+            {
+                int n = ModrinthBanco.Aplicar(Path.Combine(AppData, "ModrinthApp", "app.db"), c.Nome, Memoria.Megabytes(c.Xmx));
+                if (n > 0) c.Log("Memória de " + c.Xmx + " aplicada no Modrinth App.");
+            }
+            catch (Exception e) { c.Log("Não deu para ajustar a memória no Modrinth App: " + e.Message); }
+        }
 
         public override string Abrir(Contexto c)
         {
+            Instalar(c);
             string arq = AlvoArquivo.BaixarMrpack(c, op);
             if (arq == null) return "Sem o arquivo .mrpack nesta versão do pacote.";
             string exe = Existente(Path.Combine(LocalAppData, "Modrinth App", "Modrinth App.exe"),
@@ -446,6 +457,47 @@ namespace Galaxico.Launcher
             if (exe != null) Executar(exe, Aspas(arq));
             else Executar(arq, null);   // associação de arquivo .mrpack
             return null;
+        }
+    }
+
+    /// <summary>Memória das instâncias já importadas no Modrinth App. Ele guarda isso em SQLite, que o Windows já traz.</summary>
+    static class ModrinthBanco
+    {
+        const string Dll = "winsqlite3.dll";
+        [System.Runtime.InteropServices.DllImport(Dll)] static extern int sqlite3_open_v2(byte[] nome, out IntPtr db, int modo, IntPtr vfs);
+        [System.Runtime.InteropServices.DllImport(Dll)] static extern int sqlite3_prepare_v2(IntPtr db, byte[] sql, int n, out IntPtr st, IntPtr resto);
+        [System.Runtime.InteropServices.DllImport(Dll)] static extern int sqlite3_bind_int(IntPtr st, int i, int v);
+        [System.Runtime.InteropServices.DllImport(Dll)] static extern int sqlite3_bind_text(IntPtr st, int i, byte[] v, int n, IntPtr destino);
+        [System.Runtime.InteropServices.DllImport(Dll)] static extern int sqlite3_step(IntPtr st);
+        [System.Runtime.InteropServices.DllImport(Dll)] static extern int sqlite3_finalize(IntPtr st);
+        [System.Runtime.InteropServices.DllImport(Dll)] static extern int sqlite3_changes(IntPtr db);
+        [System.Runtime.InteropServices.DllImport(Dll)] static extern int sqlite3_close(IntPtr db);
+
+        static byte[] C(string s) { return Encoding.UTF8.GetBytes(s + "\0"); }
+
+        /// <returns>Instâncias alteradas. Com o app aberto não mexe no banco dele.</returns>
+        public static int Aplicar(string arquivo, string nome, int mb)
+        {
+            if (!File.Exists(arquivo) || Process.GetProcessesByName("Modrinth App").Length > 0) return 0;
+            IntPtr db, st;
+            int r = sqlite3_open_v2(C(arquivo), out db, 2, IntPtr.Zero);   // só leitura e escrita: nunca cria um banco
+            try
+            {
+                if (r != 0) throw new Exception("banco indisponível (" + r + ")");
+                r = sqlite3_prepare_v2(db, C("UPDATE profiles SET override_mc_memory_max=?1 WHERE (name=?2 OR substr(name,1,length(?2)+1)=?2||' ') AND name NOT LIKE 'Galáxico Testes%' AND override_mc_memory_max IS NOT ?1"), -1, out st, IntPtr.Zero);
+                if (r != 0) throw new Exception("formato desconhecido (" + r + ")");
+                try
+                {
+                    byte[] n = Encoding.UTF8.GetBytes(nome);
+                    sqlite3_bind_int(st, 1, mb);
+                    sqlite3_bind_text(st, 2, n, n.Length, new IntPtr(-1));
+                    r = sqlite3_step(st);
+                    if (r != 101) throw new Exception("gravação recusada (" + r + ")");
+                }
+                finally { sqlite3_finalize(st); }
+                return sqlite3_changes(db);
+            }
+            finally { sqlite3_close(db); }
         }
     }
 
@@ -493,10 +545,100 @@ namespace Galaxico.Launcher
 
         string Pasta { get { return Path.Combine(Raiz, "Instances", "Galáxico"); } }
 
+        // O CurseForge só lê as instâncias ao abrir. Aberto, ele ignora o que gravamos e regrava o valor antigo depois.
+        static readonly string[] Processos = { "CurseForge", "Curse.Agent.Host" };
+        static string Cache { get { return Path.Combine(AppData, "CurseForge", "agent", "GameInstances", "MinecraftGameInstance.json"); } }
+
+        static bool Aberto()
+        {
+            foreach (string n in Processos) if (Process.GetProcessesByName(n).Length > 0) return true;
+            return false;
+        }
+
+        static string ArgsDoJava(Contexto c, string atuais)
+        {
+            string semHeap = Regex.Replace(atuais ?? "", @"(^|\s)-Xm[xs]\S+", " ").Trim();
+            return ("-Xms" + c.Xms + " " + Memoria.PrepararPilhas(semHeap)).Trim();
+        }
+
+        internal static bool Aplicar(Dictionary<string, object> d, Contexto c)
+        {
+            int mb = Memoria.Megabytes(c.Xmx);
+            string args = ArgsDoJava(c, Json.Str(d, "javaArgsOverride"));
+            object liga; d.TryGetValue("isMemoryOverride", out liga);
+            if (liga is bool && (bool)liga && Json.Long(d, "allocatedMemory", 0) == mb && Json.Str(d, "javaArgsOverride") == args) return false;
+            d["isMemoryOverride"] = true;
+            d["allocatedMemory"] = mb;
+            d["javaArgsOverride"] = args;
+            d["memoryAllocatedType"] = 1;
+            return true;
+        }
+
+        /// <summary>Aplica a memória na lista que o próprio CurseForge mantém. Devolve se algo estava diferente.</summary>
+        internal static bool AjustarCache(string arquivo, string pasta, Contexto c, bool gravar)
+        {
+            if (!File.Exists(arquivo)) return false;
+            var raiz = Json.Objeto("{\"itens\":" + File.ReadAllText(arquivo, Encoding.UTF8).TrimStart('\uFEFF') + "}");
+            bool mudou = false, achou = false;
+            foreach (var d in Json.Lista(raiz, "itens"))
+            {
+                if (!string.Equals((Json.Str(d, "installPath") ?? "").TrimEnd('\\'), pasta.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) continue;
+                achou = true;
+                mudou |= Aplicar(d, c);
+            }
+            if (mudou && gravar)
+            {
+                string bak = arquivo + ".antes-do-galaxico";
+                if (!File.Exists(bak)) File.Copy(arquivo, bak);
+                string tmp = arquivo + ".gx.tmp";
+                File.WriteAllText(tmp, Json.Escrever(raiz["itens"]), Utf8.SemBom);
+                File.Replace(tmp, arquivo, null);
+            }
+            return mudou || !achou;
+        }
+
+        /// <summary>Aberto e ainda com a configuração antiga: precisa fechar e abrir para valer.</summary>
+        public bool PrecisaReabrir(Contexto c)
+        {
+            try { return Aberto() && AjustarCache(Cache, Pasta, c, false); }
+            catch { return Aberto(); }
+        }
+
+        /// <summary>O jogo aberto pelo CurseForge usa o Java da pasta Install dele.</summary>
+        public bool JogoRodando()
+        {
+            foreach (string n in new[] { "javaw", "java" })
+                foreach (var p in Process.GetProcessesByName(n))
+                    try { if (p.MainModule.FileName.StartsWith(Path.Combine(Raiz, "Install"), StringComparison.OrdinalIgnoreCase)) return true; } catch { }
+            return false;
+        }
+
+        public void Fechar()
+        {
+            var todos = new List<Process>();
+            foreach (string n in Processos) todos.AddRange(Process.GetProcessesByName(n));
+            foreach (var p in todos) try { p.CloseMainWindow(); } catch { }
+            var limite = DateTime.UtcNow.AddSeconds(5);   // fechar a janela pode só mandar para a bandeja
+            foreach (var p in todos)
+                try
+                {
+                    int resta = (int)Math.Max(0, (limite - DateTime.UtcNow).TotalMilliseconds);
+                    if (!p.WaitForExit(resta)) { p.Kill(); p.WaitForExit(3000); }
+                }
+                catch { }
+        }
+
         public override void Instalar(Contexto c)
         {
             if (string.IsNullOrEmpty(c.FabricJson)) return;
             string pasta = Pasta;
+            if (File.Exists(Path.Combine(pasta, "minecraftinstance.json")) && PrecisaReabrir(c))
+            {
+                EscalaGui.Garantir(pasta);
+                EspelharMods(c, Path.Combine(pasta, "mods"));
+                c.Log("O CurseForge está aberto com a memória antiga. O botão Jogar fecha e abre de novo para aplicar " + c.Xmx + ".");
+                return;
+            }
             Directory.CreateDirectory(pasta);
             EscalaGui.Garantir(pasta);
             string arq = Path.Combine(pasta, "minecraftinstance.json");
@@ -529,10 +671,9 @@ namespace Galaxico.Launcher
             d["baseModLoader"] = Carregador(c);
             d["gameVersion"] = c.Mc;
             d["installPath"] = pasta + "\\";
-            d["isMemoryOverride"] = true;
-            d["allocatedMemory"] = Memoria.Megabytes(c.Xmx);
-            d["javaArgsOverride"] = Memoria.PrepararPilhas(Json.Str(d, "javaArgsOverride") ?? "");
-            d["memoryAllocatedType"] = 1;
+            Aplicar(d, c);
+            try { if (!Aberto()) AjustarCache(Cache, pasta, c, true); }
+            catch (Exception e) { c.Log("Lista do CurseForge não ajustada: " + e.Message); }
             try
             {
                 string icone = Path.Combine(pasta, "galaxico.png");

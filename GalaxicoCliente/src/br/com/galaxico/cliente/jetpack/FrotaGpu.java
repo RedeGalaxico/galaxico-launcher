@@ -31,7 +31,7 @@ public final class FrotaGpu implements SubmitNodeCollector.CustomGeometryRendere
     Object modelo(){return chave.modelo;}
     boolean pintado(){return chave.pintura;}
     static long memoria(){return usados;}
-    static void liberar(GpuBuffer gpu){pendentes.add(gpu);}
+    public static void liberar(GpuBuffer gpu){pendentes.add(gpu);}
     final int[] ativos,pecas;
     final int[][] tinta,luz;
     final Matrix4f[] ossos;
@@ -125,6 +125,8 @@ public final class FrotaGpu implements SubmitNodeCollector.CustomGeometryRendere
             }
         }
     }
+    /** Há um pacote de shaders ligado neste quadro. */
+    public static boolean comShader(){return compatibilidade;}
     static boolean permiteOclusao(){return !CompatibilidadeGrafica.ativa()&&!compatibilidade&&!desativado;}
     private static boolean shaders(){
         if(!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("iris"))return false;
@@ -136,6 +138,7 @@ public final class FrotaGpu implements SubmitNodeCollector.CustomGeometryRendere
     public static void quadro(){
         quadro++;subidos=0;Instancias.passo(quadro);
         compatibilidade=shaders();
+        br.com.galaxico.cliente.armadura.MalhaPlaca.quadro();
         if(quadro%60==0){
             cache.values().removeIf(e->{if(quadro-e.visto<120)return false;e.liberar();return true;});
             devolver();
@@ -157,7 +160,7 @@ public final class FrotaGpu implements SubmitNodeCollector.CustomGeometryRendere
         });
     }
     public static void limpar(){
-        cache.values().forEach(Entrada::liberar);cache.clear();Instancias.limpar();devolver();
+        cache.values().forEach(Entrada::liberar);cache.clear();Instancias.limpar();br.com.galaxico.cliente.armadura.MalhaPlaca.limpar();devolver();
     }
     private boolean montar(Entrada e,Matrix4f pose,RenderType tipo){
         if(subidos>=POR_QUADRO || usados>=LIMITE)return false;

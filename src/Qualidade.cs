@@ -12,7 +12,8 @@ namespace Galaxico.Launcher
         readonly float escala;
         readonly Dictionary<string, ComboBox> opcoes = new Dictionary<string, ComboBox>();
         readonly Dictionary<string, string> dados = new Dictionary<string, string>();
-        readonly Label resumo;
+        readonly Label resumo, conselho;
+        readonly List<int> tamanhos = new List<int>();
         readonly Dictionary<string, string[]> estimativas;
         readonly Seletor renderizacao, memoriaJava;
         int S(int n) { return (int)Math.Round(n * escala); }
@@ -57,12 +58,19 @@ namespace Galaxico.Launcher
             Controls.Add(renderizacao);
             Rotulo("RAM do Java", 24, 485, 11, Cores.Menta, 182);
             memoriaJava = new Seletor("RAM do Java", escala) { Location = new Point(S(194), S(482)), Width = S(242) };
-            memoriaJava.Items.AddRange(new object[] { "Padrão do pacote", "5 GiB · PC com 16 GB" });
-            string perfil;
-            dados.TryGetValue(Memoria.ChavePerfil, out perfil);
-            memoriaJava.SelectedIndex = perfil == Memoria.Perfil16GB ? 1 : 0;
+            int escolhida = Memoria.Escolha(dados), ram = Memoria.RamDoPc();
+            if (escolhida == 0) escolhida = Memoria.PadraoMb;
+            for (int gb = 2; gb <= Math.Max(ram, 8); gb++) tamanhos.Add(gb * 1024);
+            if (!tamanhos.Contains(escolhida)) { tamanhos.Add(escolhida); tamanhos.Sort(); }
+            foreach (int mb in tamanhos)
+                memoriaJava.Items.Add(new Seletor.Opcao((mb / 1024.0).ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) + " GB",
+                    mb == Memoria.PadraoMb ? "padrão" : Demais(mb, ram) ? "alto para este PC" : ""));
+            memoriaJava.SelectedIndex = tamanhos.IndexOf(escolhida);
+            memoriaJava.SelectedIndexChanged += delegate { Aconselhar(); };
             Controls.Add(memoriaJava);
-            Rotulo("MiB de pixels ou malhas.\nAbra pelo botão Jogar.", 24, 533, 9.5F, Cores.Secundario, 298);
+            conselho = Rotulo("", 24, 519, 9.5F, Cores.Secundario, 304);
+            conselho.Height = S(58);
+            Aconselhar();
             var memoria = new Botao("Ver impacto", false) {
                 Location = new Point(S(310), S(531)), Size = new Size(S(126), S(36)),
                 Font = Fontes.Texto(10, true)
@@ -123,7 +131,7 @@ namespace Galaxico.Launcher
             dados.TryGetValue(chave, out valor);
             c.SelectedIndex = valor == "baixa" ? c.Items.Count-1 : valor == "media" ? c.Items.Count-2 : valor == "alta" ? c.Items.Count-3 : 0;
             opcoes.Add(chave,c);
-            c.SelectedIndexChanged += delegate { Atualizar(); };
+            c.SelectedIndexChanged += delegate { Atualizar(); Aconselhar(); };
             Controls.Add(c);
         }
 
@@ -131,6 +139,29 @@ namespace Galaxico.Launcher
         {
             var c = opcoes[chave];
             return c.SelectedIndex == c.Items.Count-1 ? "baixa" : c.SelectedIndex == c.Items.Count-2 ? "media" : c.SelectedIndex == c.Items.Count-3 ? "alta" : null;
+        }
+
+        // O Windows e os outros programas precisam de uns 4 GB fora do Minecraft.
+        static bool Demais(int mb, int ramDoPc) { return ramDoPc > 0 && mb > Math.Max(2, ramDoPc - 4) * 1024; }
+
+        /// <summary>Máximo recomendado em GB para o nível de textura mais alto em uso. Medido com o pacote completo.</summary>
+        internal static int Recomendada(string nivel) { return nivel == "baixa" ? 5 : nivel == "media" ? 6 : 7; }
+
+        void Aconselhar()
+        {
+            if (conselho == null) return;
+            string maior = "baixa";
+            foreach (var chave in opcoes.Keys)
+            {
+                if (!chave.StartsWith("texturas.")) continue;
+                string v = Valor(chave);
+                if (v == "alta" || (v == "media" && maior == "baixa")) maior = v;
+            }
+            int mb = tamanhos[memoriaJava.SelectedIndex], ideal = Recomendada(maior);
+            bool demais = Demais(mb, Memoria.RamDoPc()), pouco = mb < ideal * 1024;
+            conselho.ForeColor = demais || pouco ? Cores.Ambar : Cores.Secundario;
+            conselho.Text = "Texturas: Baixa " + Recomendada("baixa") + " GB, Média " + Recomendada("media") + " GB, Alta " + Recomendada("alta") + " GB.\n" +
+                (demais ? "Este valor é alto para a RAM deste PC." : pouco ? "Sua seleção pede " + ideal + " GB. Pode travar." : "Sua escolha atende às texturas atuais.");
         }
 
         void Atualizar()
@@ -150,8 +181,7 @@ namespace Galaxico.Launcher
             string selecionado = renderizacao.SelectedIndex == 1 ? "compativel" : "auto";
             if ((salvo ?? "auto") != selecionado) dados["renderizacao.revisao"] = Guid.NewGuid().ToString("N");
             dados["renderizacao"] = selecionado;
-            if (memoriaJava.SelectedIndex == 1) dados[Memoria.ChavePerfil] = Memoria.Perfil16GB;
-            else dados.Remove(Memoria.ChavePerfil);
+            Memoria.Guardar(dados, tamanhos[memoriaJava.SelectedIndex]);
             Directory.CreateDirectory(Path.GetDirectoryName(arquivo));
             string tmp = arquivo + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try {

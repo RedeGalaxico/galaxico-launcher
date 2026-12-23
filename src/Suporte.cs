@@ -233,25 +233,57 @@ namespace Galaxico.Launcher
     /// <summary>Prepara o heap do perfil Galáxico preservando os demais argumentos do jogador.</summary>
     static class Memoria
     {
-        public const string ChavePerfil = "memoria.perfil";
-        public const string Perfil16GB = "5g";
-        const string MarcaPerfil = "-Dgalaxico.memoria=5g";
+        public const string Chave = "memoria.mb";
+        public const int PadraoMb = 7 * 1024;
+        public const string InicialPadrao = "256M";   // o Java cresce conforme precisa, até o máximo
+        const string ChaveAntiga = "memoria.perfil";  // até a 1.5.16 só existia o perfil de 5 GB
         static readonly System.Text.RegularExpressions.Regex Xmx = new System.Text.RegularExpressions.Regex(@"(?:^|\s)-Xmx(\S+)");
         static readonly System.Text.RegularExpressions.Regex Xms = new System.Text.RegularExpressions.Regex(@"(?:^|\s)-Xms(\S+)");
-        static readonly System.Text.RegularExpressions.Regex Marca = new System.Text.RegularExpressions.Regex(@"(?:^|\s)" + System.Text.RegularExpressions.Regex.Escape(MarcaPerfil) + @"(?=\s|$)");
+        static readonly System.Text.RegularExpressions.Regex Marca = new System.Text.RegularExpressions.Regex(@"(?:^|\s)-Dgalaxico\.memoria=\S+");
 
-        public static bool LerPerfil16GB(string jogo)
+        /// <summary>Máximo escolhido pelo jogador em MB. Sem escolha, 0: vale o padrão do pacote.</summary>
+        public static int Ler(string jogo)
         {
             string caminho = Path.Combine(jogo, "launcher", "qualidade.properties");
-            if (!File.Exists(caminho)) return false;
-            bool ativo = false;
-            foreach (var linha in File.ReadLines(caminho))
-            {
-                int separador = linha.IndexOf('=');
-                if (separador < 0 || linha.Substring(0, separador).Trim() != ChavePerfil) continue;
-                ativo = linha.Substring(separador + 1).Trim() == Perfil16GB;
-            }
-            return ativo;
+            var dados = new Dictionary<string, string>();
+            if (File.Exists(caminho))
+                foreach (var linha in File.ReadLines(caminho))
+                {
+                    int i = linha.IndexOf('=');
+                    if (i > 0) dados[linha.Substring(0, i).Trim()] = linha.Substring(i + 1).Trim();
+                }
+            return Escolha(dados);
+        }
+
+        public static int Escolha(Dictionary<string, string> dados)
+        {
+            string v; int mb;
+            if (dados.TryGetValue(Chave, out v) && int.TryParse(v, out mb) && mb >= 1024 && mb <= 1024 * 1024) return mb;
+            return dados.TryGetValue(ChaveAntiga, out v) && v == "5g" ? 5 * 1024 : 0;
+        }
+
+        public static void Guardar(Dictionary<string, string> dados, int mb)
+        {
+            dados.Remove(ChaveAntiga);
+            if (mb == PadraoMb) dados.Remove(Chave); else dados[Chave] = mb.ToString(CultureInfo.InvariantCulture);
+        }
+
+        public static string Valor(int mb) { return mb % 1024 == 0 ? mb / 1024 + "G" : mb + "M"; }
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        class EstadoMemoria
+        {
+            public uint tamanho = 64, carga;
+            public ulong total, livre, totalPagina, livrePagina, totalVirtual, livreVirtual, livreEstendida;
+        }
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        static extern bool GlobalMemoryStatusEx([System.Runtime.InteropServices.In, System.Runtime.InteropServices.Out] EstadoMemoria e);
+
+        /// <summary>RAM do PC em GB, arredondada (um PC de 16 GB informa 15,8). 0 se não der para saber.</summary>
+        public static int RamDoPc()
+        {
+            try { var e = new EstadoMemoria(); return GlobalMemoryStatusEx(e) ? (int)Math.Round(e.total / 1073741824.0) : 0; }
+            catch { return 0; }
         }
 
         public static string Maxima(string args)
@@ -286,25 +318,13 @@ namespace Galaxico.Launcher
                 " -XX:+AlwaysPreTouchStacks" : " -XX:+UnlockDiagnosticVMOptions -XX:+AlwaysPreTouchStacks")).Trim();
         }
 
-        public static string Aplicar(string atuais, string pacote, bool compacto)
+        /// <summary>Troca só o mínimo e o máximo do heap. Os outros argumentos do jogador ficam como estão.</summary>
+        public static string Aplicar(string atuais, string pacote, int mb)
         {
             string args = PrepararPilhas(string.IsNullOrWhiteSpace(atuais) ? pacote ?? "" : atuais);
-            bool eraCompacto = Marca.IsMatch(args);
-            if (compacto || eraCompacto)
-            {
-                args = Marca.Replace(Xms.Replace(Xmx.Replace(args, ""), ""), "");
-                string inicial = compacto ? "1G" : Inicial(pacote);
-                string maxima = compacto ? "5G" : Maxima(pacote);
-                if (inicial != null) args = args.Trim() + " -Xms" + inicial;
-                if (maxima != null) args = args.Trim() + " -Xmx" + maxima;
-                if (compacto) args += " " + MarcaPerfil;
-                return args.Trim();
-            }
-
-            string limite = Maxima(pacote);
-            if (limite == null || string.IsNullOrWhiteSpace(atuais)) return args;
-            if (Xmx.IsMatch(args)) return Xmx.Replace(args, m => m.Value.Substring(0, m.Groups[1].Index - m.Index) + limite, 1).Trim();
-            return args.Trim() + " -Xmx" + limite;
+            args = Marca.Replace(Xms.Replace(Xmx.Replace(args, ""), ""), "").Trim();
+            string maxima = mb > 0 ? Valor(mb) : Maxima(pacote) ?? Valor(PadraoMb);
+            return ("-Xms" + (Inicial(pacote) ?? InicialPadrao) + " -Xmx" + maxima + " " + args).Trim();
         }
     }
 
@@ -313,18 +333,18 @@ namespace Galaxico.Launcher
     {
         static readonly string[] Arquivos = { "launcher_profiles.json", "launcher_profiles_microsoft_store.json" };
 
-        public static void Garantir(string minecraft, string jogo, string versao, string nome, string javaArgs, bool perfil16GB, Action<string> log)
+        public static void Garantir(string minecraft, string jogo, string versao, string nome, string javaArgs, int memoriaMb, Action<string> log)
         {
             Directory.CreateDirectory(minecraft);
             for (int i = 0; i < Arquivos.Length; i++)
             {
                 string caminho = Path.Combine(minecraft, Arquivos[i]);
                 if (i > 0 && !File.Exists(caminho)) continue;
-                Gravar(caminho, jogo, versao, nome, javaArgs, perfil16GB, log);
+                Gravar(caminho, jogo, versao, nome, javaArgs, memoriaMb, log);
             }
         }
 
-        static void Gravar(string caminho, string jogo, string versao, string nome, string javaArgs, bool perfil16GB, Action<string> log)
+        static void Gravar(string caminho, string jogo, string versao, string nome, string javaArgs, int memoriaMb, Action<string> log)
         {
             Dictionary<string, object> raiz = null;
             if (File.Exists(caminho))
@@ -348,7 +368,7 @@ namespace Galaxico.Launcher
                 perfis[Config.PerfilId] = p;
                 log("Instalação \"" + nome + "\" criada no Minecraft Launcher.");
             }
-            p["javaArgs"] = Memoria.Aplicar(Json.Str(p, "javaArgs"), javaArgs, perfil16GB);
+            p["javaArgs"] = Memoria.Aplicar(Json.Str(p, "javaArgs"), javaArgs, memoriaMb);
             p["name"] = nome;
             p["type"] = "custom";
             p["lastVersionId"] = versao;
