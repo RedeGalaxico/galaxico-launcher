@@ -9,6 +9,7 @@
     "PlacarMixin",
     "SabreSomMixin",
     "PilhaMixin",
+    "CarregamentoMixin",
     "AtlasMixin",
     "ImagemSprite",
     "CargaMixin",
