@@ -49,17 +49,30 @@ public final class Jato {
 
     private static float ir(float de, float para, float ritmo, float dt) { return de + (para - de) * (1 - (float) Math.exp(-ritmo * dt)); }
 
-    void avancar(Avatar av, float corpo) {
+    /** Motor parado no lugar, fora do corpo: só o ritmo das peças e do fogo. */
+    void avancarParado() {
         long agora = System.nanoTime();
         float dt = antes == 0 ? 0 : Math.clamp((agora - antes) / 1e9f, 0, .1f);
         antes = agora;
-        if (Minecraft.getInstance().isPaused()) return;
+        ritmo(dt);
+        pecas(dt);
+    }
+
+    private void ritmo(float dt) {
         float alvo = FORCA[estado];
         forca = ir(forca, alvo, alvo > forca ? 10 : 5, dt);
         if (alvo == 0 && forca < .004f) forca = 0;
         calor = ir(calor, Math.min(1, alvo * 1.25f), alvo > calor ? 3.2f : .7f, dt);
         arranque = Math.max(0, arranque - dt * 2.6f);
         tempo += dt;
+    }
+
+    void avancar(Avatar av, float corpo) {
+        long agora = System.nanoTime();
+        float dt = antes == 0 ? 0 : Math.clamp((agora - antes) / 1e9f, 0, .1f);
+        antes = agora;
+        if (Minecraft.getInstance().isPaused()) return;
+        ritmo(dt);
         double mx = (av.getX() - av.xo) * 20, my = (av.getY() - av.yo) * 20, mz = (av.getZ() - av.zo) * 20;
         if (mx * mx + my * my + mz * mz > 90 * 90 || av.isPassenger()) mx = my = mz = 0;
         float k = 1 - (float) Math.exp(-11 * dt);
@@ -75,6 +88,10 @@ public final class Jato {
             gx += vgx * h;
             gz += vgz * h;
         }
+        pecas(dt);
+    }
+
+    private void pecas(float dt) {
         for (int i = 0; i < fases.length; i++) {
             var v = modelo.d.mov[i];
             if (forca < .02f) continue;

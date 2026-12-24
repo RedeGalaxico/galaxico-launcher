@@ -387,7 +387,7 @@ public final class VagaLumeCliente {
             float luz=.09f+.91f*strength;
             float jetpack=.13f+.87f*(float)Math.pow(luz,.85);
             float largura=diam*ImpulsoVisual.largura(strength);
-            var jets=new FogoJato(out,models[id].flame,luz,0,time,lod);
+            var jets=new FogoJato(out,models[id].flame,luz,0,time,lod,false);
             var centre=m.transformPosition(new Vector3f(x,y,z));
             var right=m.transformDirection(new Vector3f(dz,0,0));
             var aft=m.transformDirection(new Vector3f(dx,dy,dz));

@@ -136,7 +136,7 @@ public final class FrotaGpu implements SubmitNodeCollector.CustomGeometryRendere
         }catch(ReflectiveOperationException|LinkageError e){return true;}
     }
     public static void quadro(){
-        quadro++;subidos=0;Instancias.passo(quadro);
+        quadro++;subidos=0;Instancias.passo(quadro);ItensGpu.quadro();
         compatibilidade=shaders();
         br.com.galaxico.cliente.armadura.MalhaPlaca.quadro();
         if(quadro%60==0){
@@ -152,15 +152,17 @@ public final class FrotaGpu implements SubmitNodeCollector.CustomGeometryRendere
     }
     public static void devolver(){
         var retorno=Instancias.recolher();
-        if(pendentes.isEmpty()&&retorno==null)return;
+        var itens=ItensGpu.recolher();
+        if(pendentes.isEmpty()&&retorno==null&&itens==null)return;
         var antigos=List.copyOf(pendentes);pendentes.clear();
         RenderSystem.queueFencedTask(()->{
             antigos.forEach(GpuBuffer::close);
             if(retorno!=null)retorno.run();
+            if(itens!=null)itens.run();
         });
     }
     public static void limpar(){
-        cache.values().forEach(Entrada::liberar);cache.clear();Instancias.limpar();br.com.galaxico.cliente.armadura.MalhaPlaca.limpar();devolver();
+        cache.values().forEach(Entrada::liberar);cache.clear();Instancias.limpar();ItensGpu.limpar();br.com.galaxico.cliente.armadura.MalhaPlaca.limpar();devolver();
     }
     private boolean montar(Entrada e,Matrix4f pose,RenderType tipo){
         if(subidos>=POR_QUADRO || usados>=LIMITE)return false;

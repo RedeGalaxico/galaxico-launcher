@@ -122,11 +122,20 @@ public final class Diario3D {
         Arrays.fill(z,Float.POSITIVE_INFINITY);
         NativeImage img=tela.getPixels();
         img.fillRect(0,0,W,H,0);
+        // O balanço leva naves e veículos para o lado. O meio da silhueta fica sempre no meio do visor.
+        // Personagens e criaturas ficam como estão: o enquadramento deles é pelo rosto, não pela silhueta.
+        float de=Float.MAX_VALUE,ate=-Float.MAX_VALUE;
+        boolean veiculo=nome.startsWith("vl_")||nome.startsWith("ag_");
+        if(veiculo)for(int j=0;j<malha.length;j+=5){
+            float x=c*malha[j]+s*malha[j+2];
+            de=Math.min(de,x);ate=Math.max(ate,x);
+        }
+        float meio=veiculo?(de+ate)/2:0;
         for(int i=0;i<materiais.length;i++){
             for(int k=0;k<15;k+=5){
                 int j=i*15+k;
                 float a=malha[j],b=malha[j+1],d=malha[j+2],p=-s*a+c*d;
-                pontos[k]=W*.5f-3*(c*a+s*d);
+                pontos[k]=W*.5f-3*(c*a+s*d-meio);
                 pontos[k+1]=H*.5f-3*(h*b-t*p);
                 pontos[k+2]=t*b+h*p;
                 pontos[k+3]=malha[j+3];pontos[k+4]=malha[j+4];

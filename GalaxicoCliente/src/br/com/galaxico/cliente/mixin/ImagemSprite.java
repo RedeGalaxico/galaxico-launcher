@@ -8,4 +8,5 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 @Mixin(SpriteContents.class)
 public interface ImagemSprite {
     @Accessor("originalImage") NativeImage galaxico$imagem();
+    @Accessor("additionalMetadata") java.util.List<net.minecraft.server.packs.metadata.MetadataSectionType.WithValue<?>> galaxico$dados();
 }

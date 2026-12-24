@@ -36,7 +36,12 @@ public final class JetpackLayer extends RenderLayer<AvatarRenderState, PlayerMod
         var raiz = getParentModel().root();
         var base = new Matrix4f().scaling(1 / 16f).translate(raiz.x, raiz.y, raiz.z).rotateZYX(raiz.zRot, raiz.yRot, raiz.xRot).scale(raiz.xScale, raiz.yScale, raiz.zScale);
         var ossos = jato.matrizes(parte(base, getParentModel().body), ((JetpackClient.State) avatar).galaxico$medida());
-        int camada = LivingEntityRenderer.getOverlayCoords(avatar, 0);
+        desenhar(jato, ossos, pilha, fila, claridade, LivingEntityRenderer.getOverlayCoords(avatar, 0), avatar);
+    }
+
+    /** avatar: nulo fora do corpo. */
+    static void desenhar(Jato jato, Matrix4f[] ossos, PoseStack pilha, SubmitNodeCollector fila, int claridade, int camada, AvatarRenderState avatar) {
+        var modelo = jato.modelo;
         var brilhos = new float[ossos.length];
         for (int i = 0; i < brilhos.length; i++) brilhos[i] = modelo.quente[i] ? jato.calor : jato.brilho(modelo.luzDoOsso[i]);
         fila.submitCustomGeometry(pilha, RenderTypes.entityCutout(modelo.textura), (pose, saida) -> malha(modelo, pose.pose(), saida, ossos, brilhos, claridade, camada, false));
@@ -80,7 +85,7 @@ public final class JetpackLayer extends RenderLayer<AvatarRenderState, PlayerMod
         var camera = Minecraft.getInstance().gameRenderer.mainCamera().position();
         // fora do mundo (inventário) a pilha não parte da câmera: não guarda posição nem dobra a chama
         var origem = pilha.last().pose().getTranslation(new Vector3f());
-        boolean mundo = Math.abs(camera.x + origem.x - avatar.x) < 3 && Math.abs(camera.y + origem.y - avatar.y) < 4 && Math.abs(camera.z + origem.z - avatar.z) < 3;
+        boolean mundo = avatar != null && Math.abs(camera.x + origem.x - avatar.x) < 3 && Math.abs(camera.y + origem.y - avatar.y) < 4 && Math.abs(camera.z + origem.z - avatar.z) < 3;
         var bocas = new Vec3[bocais.length];
         var saidas = new Vector3f[bocais.length];
         for (int i = 0; i < bocais.length; i++) {
@@ -109,11 +114,11 @@ public final class JetpackLayer extends RenderLayer<AvatarRenderState, PlayerMod
             jato.desenhado = System.nanoTime();
         }
         if (jato.forca <= 0 && jato.arranque <= 0) return;
-        double longe = avatar.distanceToCameraSq;
+        double longe = avatar == null ? 0 : avatar.distanceToCameraSq;
         int detalhe = longe < 20 * 20 ? 1 : longe < 48 * 48 ? 2 : 3;
         float forca = jato.forca, arranque = jato.arranque, tempo = jato.tempo;
         fila.order(2).submitCustomGeometry(pilha, RenderTypes.eyes(BRANCO), (pose, saida) -> {
-            var chama = new FogoJato(saida, modelo.d.fogo, forca, arranque, tempo, detalhe);
+            var chama = new FogoJato(saida, modelo.d.fogo, forca, arranque, tempo, detalhe, !mundo);
             for (var bico : bicos) chama.desenhar(bico);
         });
     }

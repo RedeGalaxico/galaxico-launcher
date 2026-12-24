@@ -159,6 +159,11 @@ public final class Itens3D {
     // ------------------------------------------------------------------ ganchos
 
     /** ItemModelResolver.appendItemLayers: devolve true quando a camada do .gxi substituiu o modelo do pacote. */
+    /** O mod pode trocar o desenho deste item conforme o momento ou as opções. */
+    public static boolean proprio(net.minecraft.resources.Identifier modelo) {
+        return modelo == null || POR_MODELO.containsKey(modelo) || Vanilla3D.espada(modelo) != null;
+    }
+
     public static boolean substituir(ItemModelResolver resolvedor, ItemStackRenderState estado, ItemStack pilha, ItemDisplayContext ctx,
                                      Level mundo, ItemOwner dono, int semente) {
         if (!Opcoes.itens3d || POR_MODELO.isEmpty() || pilha == desvio || pilha.isEmpty()) return false;

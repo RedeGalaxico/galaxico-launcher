@@ -133,9 +133,14 @@ public final class TexturasQualidade {
 
     // Apenas sprites estáticos do atlas de inventário. O atlas da pilha completa
     // também contém os glifos de bancada e os modelos de outras categorias.
+    /** Nos testes, faz o jogo agir como numa placa com limite de textura menor. */
+    public static int limiteTextura(int placa) {
+        return Math.min(placa, Integer.getInteger("galaxico.testes.limiteTextura", Integer.MAX_VALUE));
+    }
+
     private static int limiteAtlas() {
         try {
-            int limite = com.mojang.blaze3d.systems.RenderSystem.getDevice().getDeviceInfo().limits().maxTextureSize();
+            int limite = limiteTextura(com.mojang.blaze3d.systems.RenderSystem.getDevice().getDeviceInfo().limits().maxTextureSize());
             return limite >= 32768 ? 512 : limite >= 16384 ? 192 : 64;
         } catch (RuntimeException | LinkageError e) {
             return 128;

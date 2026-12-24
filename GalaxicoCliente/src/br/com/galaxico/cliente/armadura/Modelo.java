@@ -83,7 +83,7 @@ public final class Modelo {
         return modelo;
     }
 
-    public static void esquecer() { br.com.galaxico.cliente.armadura.movel.Movel.esquecer(); PRONTOS.clear(); POR_ITEM.clear(); }
+    public static void esquecer() { br.com.galaxico.cliente.armadura.movel.Movel.esquecer(); PRONTOS.clear(); POR_ITEM.clear(); br.com.galaxico.cliente.itens.Vitrine.esquecer(); }
 
     private static String texto(DataInputStream d) throws IOException {
         var b = new byte[d.readShort()];
@@ -297,6 +297,17 @@ public final class Modelo {
                 .scale(sx, sy, osso.junta != Junta.NENHUMA ? 1 : sx).translate(-osso.x, -osso.y, -osso.z);
         }
         return saida;
+    }
+
+    /** Caixa da peça na pose recebida. */
+    public void medir(int peca, Matrix4f[] matrizes, org.joml.Vector3f a, org.joml.Vector3f b) {
+        var v = new org.joml.Vector3f();
+        for (int i : porPeca[peca]) if (matrizes[i] != null) for (var d : new float[][]{foscos[i], acesos[i]})
+            for (int q = 0; q < d.length; q += QUAD) for (int k = q + 3; k < q + QUAD; k += 5) {
+                matrizes[i].transformPosition(d[k], d[k + 1], d[k + 2], v);
+                a.min(v);
+                b.max(v);
+            }
     }
 
     public boolean temLuz(int peca) {

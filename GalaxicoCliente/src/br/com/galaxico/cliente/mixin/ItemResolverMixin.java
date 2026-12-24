@@ -20,6 +20,7 @@ abstract class ItemResolverMixin {
         if((ctx==ItemDisplayContext.THIRD_PERSON_LEFT_HAND||ctx==ItemDisplayContext.THIRD_PERSON_RIGHT_HAND)
             &&br.com.galaxico.cliente.anim.ManoplaVestida.corresponde(pilha)
             &&dono!=null&&dono.asLivingEntity() instanceof net.minecraft.world.entity.player.Player){ci.cancel();return;}
+        if (br.com.galaxico.cliente.itens.Vitrine.trocar((ItemModelResolver) (Object) this, estado, pilha, ctx, mundo, dono, semente)) { ci.cancel(); return; }
         if (Itens3D.substituir((ItemModelResolver) (Object) this, estado, pilha, ctx, mundo, dono, semente)) ci.cancel();
     }
 }

@@ -14,11 +14,13 @@ final class FogoJato {
     private final JatoModelo.Fogo f;
     private final float forca, arranque, tempo;
     private final int detalhe;
+    /** Na interface não há câmera na origem: a placa descarta as faces de trás pela ordem dos cantos. */
+    private final boolean tela;
     private final float fundo = shader() ? .13f : 0;
     private final Vector3f a = new Vector3f(), b = new Vector3f(), c = new Vector3f(), e = new Vector3f(), n = new Vector3f(), t1 = new Vector3f();
 
-    FogoJato(VertexConsumer saida, JatoModelo.Fogo f, float forca, float arranque, float tempo, int detalhe) {
-        this.saida = saida; this.f = f; this.forca = forca; this.arranque = arranque; this.tempo = tempo; this.detalhe = detalhe;
+    FogoJato(VertexConsumer saida, JatoModelo.Fogo f, float forca, float arranque, float tempo, int detalhe, boolean tela) {
+        this.saida = saida; this.f = f; this.forca = forca; this.arranque = arranque; this.tempo = tempo; this.detalhe = detalhe; this.tela = tela;
     }
 
     static float hash(int x, int y, int z) {
@@ -74,6 +76,11 @@ final class FogoJato {
         q.sub(p, n).cross(r.sub(p, t1));
         if (n.lengthSquared() < 1e-14f) s.sub(p, t1).cross(r.sub(p, n), n).negate();
         n.normalize();
+        if (tela) {
+            v(p, cor); v(q, cor); v(r, cor); v(s, cor);
+            if (doisLados) { n.negate(); v(s, cor); v(r, cor); v(q, cor); v(p, cor); }
+            return;
+        }
         boolean frente = n.x * p.x + n.y * p.y + n.z * p.z < 0; // a câmera está na origem
         if (!frente && !doisLados) return;
         if (frente) { v(p, cor); v(q, cor); v(r, cor); v(s, cor); }
@@ -207,7 +214,7 @@ final class FogoJato {
 
     private void halo(Bico k, float brasa) {
         a.set(k.base).fma(k.comp * 1.2f, k.y);
-        var paraCamera = new Vector3f(a).negate().normalize();
+        var paraCamera = tela ? new Vector3f(0, 0, 1) : new Vector3f(a).negate().normalize();
         var lado = new Vector3f(paraCamera).cross(0, 1, 0);
         if (lado.lengthSquared() < 1e-4f) lado.set(1, 0, 0);
         lado.normalize(k.y.length());

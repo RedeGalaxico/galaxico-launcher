@@ -22,13 +22,14 @@ public final class ProgramaLocal {
     private static final Map<RenderPipeline,RenderPipeline> receitas=new IdentityHashMap<>();
     private static boolean falhou;
     private static long tentar;
-    static void limpar(){receitas.clear();falhou=false;tentar=0;}
+    private static volatile boolean semFonte;
+    static void limpar(){receitas.clear();falhou=false;tentar=0;semFonte=false;}
     public static String fonte(String base){
         if(base==null)return null;
         try{
             var h=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(base.stripTrailing().getBytes(StandardCharsets.UTF_8)));
             if(!h.equals("0d2714da8401b3027ebf0d5e3e18c7b8fe65c0dc547963b6fcbf12e2405bae67") && !h.equals("2153643d474b2c3cb49b1b1c68e366c30de2e52536d756c6b0712f5ec05f55e0")){
-                System.out.println("[GX_INST] Shader diferente do padrão. "+h);
+                semFonte=true;System.out.println("[GX_INST] Shader diferente do padrão. "+h);
                 return null;
             }
         }catch(Exception e){return null;}
@@ -61,7 +62,7 @@ public final class ProgramaLocal {
                     """);
     }
     static CompiledRenderPipeline obter(RenderPipeline p){
-        if(falhou||!BASE.equals(p.getShaders().get(ShaderType.VERTEX))||p.getVertexFormatBinding(0)!=com.mojang.blaze3d.vertex.DefaultVertexFormat.ENTITY)return null;
+        if(falhou||semFonte||!BASE.equals(p.getShaders().get(ShaderType.VERTEX))||p.getVertexFormatBinding(0)!=com.mojang.blaze3d.vertex.DefaultVertexFormat.ENTITY)return null;
         var pronta=receitas.get(p);
         if(pronta!=null)return compilado(pronta);
         try{

@@ -137,6 +137,7 @@ public final class JetpackClient {
 
     public static void esquecer() {
         JatoModelo.esquecer();
+        JatoVitrine.esquecer();
         for (var v : WORN.values()) JATOS.get(v.owner).usar(JatoModelo.de(v.tier, v.look), v.state);
     }
 }

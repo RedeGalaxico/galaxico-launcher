@@ -1,5 +1,8 @@
 package br.com.galaxico.cliente;
 
+import com.mojang.blaze3d.platform.NativeImage;
+import br.com.galaxico.cliente.mixin.ImagemSprite;
+import net.minecraft.client.renderer.texture.StitcherException;
 import java.util.*;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.Stitcher;
@@ -8,11 +11,13 @@ import net.minecraft.client.renderer.texture.Stitcher;
 public final class AtlasCompacto extends Stitcher<SpriteContents> {
     private final String id;
     private Plano plano;
-    private final int limite;
+    private final int limite,borda;
+    private final ArrayList<SpriteContents> entradas=new ArrayList<>();
     private final ArrayList<Peca> dados=new ArrayList<>();
     public AtlasCompacto(int largura,int altura,int mip,int filtro,String id){
         super(largura,altura,mip,filtro);
         limite=Math.min(largura,altura);
+        borda=1<<mip<<Math.clamp(filtro-1,0,4);
         this.id=id;
     }
     private record Peca(SpriteContents sprite,int w,int h,int borda,int indice){}
@@ -91,8 +96,70 @@ public final class AtlasCompacto extends Stitcher<SpriteContents> {
         var outro=vistos.putIfAbsent(new Assinatura(p.w,p.h,p.borda,crc.getValue()),p);
         return outro!=null&&bytes.mismatch(imagem(outro).getPixelBytes())==-1?outro.indice:p.indice;
     }
+    @Override public void registerSprite(SpriteContents s){entradas.add(s);super.registerSprite(s);}
+
+    /**
+     * Placas com limite de 16384 ou 8192 (boa parte das AMD, Intel e das mais antigas) não comportam todas as imagens no tamanho
+     * original, e o jogo desiste do pacote inteiro. As maiores imagens paradas são reduzidas à metade, uma faixa de tamanho por
+     * vez, só até o conjunto caber. As menores, onde a perda aparece, ficam como estão.
+     */
+    public static List<SpriteContents> caber(String id,List<SpriteContents> lista,int limite,int mip){
+        long alvo=(long)((double)limite*limite*(mip==0?.92:.6));
+        int borda=1<<mip,teto=0;
+        for(var s:lista)teto=Math.max(teto,Math.min(s.width(),s.height()));
+        long antes=area(lista,borda,Integer.MAX_VALUE);
+        if(antes<=alvo)return lista;
+        teto=Math.max(32,Integer.highestOneBit(Math.max(1,teto)));
+        while(teto>32&&area(lista,borda,teto)>alvo)teto/=2;
+        var saida=new ArrayList<SpriteContents>(lista.size());
+        int reduzidas=0;
+        for(var s:lista){
+            int d=divisor(s,teto);
+            if(d==1){saida.add(s);continue;}
+            NativeImage menor=null;
+            try{
+                ((ImagemFria)(Object)s).gx$restaurar();
+                var dados=(ImagemSprite)(Object)s;
+                var img=dados.galaxico$imagem();
+                menor=new NativeImage(s.width()/d,s.height()/d,false);
+                img.resizeSubRectTo(0,0,s.width(),s.height(),menor);
+                saida.add(new SpriteContents(s.name(),new net.minecraft.client.resources.metadata.animation.FrameSize(menor.getWidth(),menor.getHeight()),
+                    menor,java.util.Optional.empty(),dados.galaxico$dados(),java.util.Optional.empty()));
+                s.close();
+                reduzidas++;
+            }catch(RuntimeException|LinkageError falha){
+                if(menor!=null)menor.close();
+                saida.add(s);
+            }
+        }
+        System.out.println("[GX_ATLAS] "+id+" limite="+limite+" teto="+teto+" reduzidas="+reduzidas+"/"+lista.size()+
+            " pixels="+antes+" -> "+area(saida,borda,Integer.MAX_VALUE));
+        return saida;
+    }
+    private static int divisor(SpriteContents s,int teto){
+        int d=1;
+        if(s.isAnimated())return 1;
+        while(Math.min(s.width(),s.height())/d>teto&&s.width()%(2*d)==0&&s.height()%(2*d)==0)d*=2;
+        return d;
+    }
+    private static long area(List<SpriteContents> lista,int borda,int teto){
+        long total=0;
+        for(var s:lista){int d=divisor(s,teto);total+=(long)(s.width()/d+2*borda)*(s.height()/d+2*borda);}
+        return total;
+    }
+
     @Override public void stitch(){
-        super.stitch();
+        try{
+            super.stitch();
+        }catch(StitcherException semEspaco){
+            // O encaixe do jogo só cresce em potências de dois e desiste antes. As faixas aproveitam o espaço inteiro.
+            for(var s:entradas)dados.add(new Peca(s,s.width()+2*borda,s.height()+2*borda,borda,dados.size()));
+            try{compactar();}catch(RuntimeException|LinkageError falha){semEspaco.addSuppressed(falha);plano=null;}
+            entradas.clear();
+            if(plano==null)throw semEspaco;
+            return;
+        }
+        entradas.clear();
         try {
             compactar();
         } catch (RuntimeException | LinkageError falha) {
@@ -103,10 +170,11 @@ public final class AtlasCompacto extends Stitcher<SpriteContents> {
     }
 
     private void compactar() {
-        int w=super.getWidth(),h=super.getHeight();
-        long area=(long)w*h;
+        boolean sozinho=!dados.isEmpty();
+        int w=sozinho?limite:super.getWidth(),h=sozinho?limite:super.getHeight();
+        long area=(long)w*h+(sozinho?1:0);
         if(area<4096L*4096)return;
-        super.gatherSprites((s,x,y,p)->dados.add(new Peca(s,s.width()+2*p,s.height()+2*p,p,dados.size())));
+        if(!sozinho)super.gatherSprites((s,x,y,p)->dados.add(new Peca(s,s.width()+2*p,s.height()+2*p,p,dados.size())));
         var ordem=new ArrayList<Peca>(dados.size());
         var vistos=new HashMap<Assinatura,Peca>();
         var crc=new java.util.zip.CRC32C();
