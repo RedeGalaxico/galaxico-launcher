@@ -268,9 +268,10 @@ class Linux(unittest.TestCase):
             return gx.texturas(destino, alvo, config, logs.append, lambda s, p: etapas.append(p), online)
         cache = raiz / "downloads/id" / partes[0][0]
         gx.gravar(cache, dados[0])
-        with patch.object(gx, "abrir_textura", side_effect=[io.BytesIO(dados[1]), OSError("interrompido")]) as get:
+        with patch.object(gx, "abrir_textura", side_effect=[io.BytesIO(dados[1]), OSError("interrompido"), OSError("de novo")]) as get, \
+                patch.object(gx.time, "sleep"):
             self.assertFalse(conferir())
-            self.assertEqual(get.call_count, 2)
+            self.assertEqual(get.call_count, 3)
             self.assertIn("incompleta", logs[-1])
             self.assertIn("2/3", logs[-2])
         with patch.object(gx, "abrir_textura", return_value=io.BytesIO(dados[2])) as get:
@@ -297,11 +298,25 @@ class Linux(unittest.TestCase):
         arq = self.prism / "launcher/packs" / (parte[0] + ".zip")
         gx.gravar(arq, b"anterior")
         for dados in (b"ruim", b"mal", b"x"):
-            with patch.object(gx, "abrir_textura", return_value=io.BytesIO(dados)) as get:
+            with patch.object(gx, "abrir_textura", return_value=io.BytesIO(dados)) as get, \
+                    patch.object(gx.time, "sleep"):
                 self.assertFalse(gx.texturas(self.prism, alvo, {"texturas": [parte]},
                                              lambda s: None, lambda s, p: None, True))
-                get.assert_called_once()
+                # Download cortado repete uma vez. Conteúdo diferente, não.
+                self.assertEqual(get.call_count, 2 if len(dados) < 3 else 1)
                 self.assertEqual(arq.read_bytes(), b"anterior")
+
+    def test_texturas_queda_repete_e_nao_para_as_outras(self):
+        alvo = gx.Alvo("prism", "Prism", self.prism, [])
+        dados = (b"um", b"dois")
+        partes = [(c * 40, hashlib.sha512(d).hexdigest(), len(d)) for c, d in zip("ab", dados)]
+        recusa = gx.urllib.error.HTTPError("u", 429, "cota", None, None)
+
+        def conferir(respostas):
+            with patch.object(gx, "abrir_textura", side_effect=respostas) as get, patch.object(gx.time, "sleep"):
+                return gx.texturas(self.prism, alvo, {"texturas": partes}, lambda s: None, lambda s, p: None, True), get.call_count
+        self.assertEqual(conferir([recusa, io.BytesIO(dados[1])]), (False, 2))
+        self.assertEqual(conferir([OSError("queda"), io.BytesIO(dados[0])]), (True, 2))
 
     def test_texturas_rota_e_modo_local(self):
         chave = "b" * 40

@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -477,7 +478,7 @@ class SemRedirecionar(urllib.request.HTTPRedirectHandler):
 
 
 def abrir_textura(chave):
-    # Uma tentativa por parte ausente, exclusivamente pela rota limitada do Worker.
+    # No máximo duas tentativas por parte ausente, exclusivamente pela rota limitada do Worker.
     url = f"https://packs.redegalaxico.com.br/packs/{chave}.zip"
     pedido = urllib.request.Request(url, headers={"User-Agent": "GalaxicoLauncher-Linux"})
     return urllib.request.build_opener(SemRedirecionar()).open(pedido, timeout=60)
@@ -525,6 +526,8 @@ def baixar_textura(destino, chave, sha, tamanho, progresso):
                 assinatura.update(bloco)
                 f.write(bloco)
                 progresso(f.tell() / tamanho)
+        if temp.stat().st_size < tamanho:
+            raise OSError("O download foi interrompido.")
         if temp.stat().st_size != tamanho or assinatura.hexdigest() != sha:
             raise ValueError(f"Tamanho ou SHA-512 incorreto em {chave}.zip.")
         temp.replace(destino)
@@ -703,7 +706,20 @@ def texturas(jogo, alvo, config, log, etapa, online):
                     continue
                 log(f"Baixando texturas do Galáxico {i+1}/{total}")
                 origem = caminhos[0]
-                baixar_textura(origem, chave, sha, tamanho, lambda f: etapa(rotulo, (i + f) / total))
+                progresso = lambda f: etapa(rotulo, (i + f) / total)
+                try:
+                    baixar_textura(origem, chave, sha, tamanho, progresso)
+                except (OSError, ValueError, HTTPException) as erro:
+                    # Recusa da rota (cota) e arquivo diferente não são repetidos.
+                    if isinstance(erro, ValueError) or getattr(erro, "code", 500) < 500:
+                        log(f"Textura {i+1}/{total} não baixou. {erro}")
+                        continue
+                    time.sleep(1.5)
+                    try:
+                        baixar_textura(origem, chave, sha, tamanho, progresso)
+                    except (OSError, ValueError, HTTPException) as de_novo:
+                        log(f"Textura {i+1}/{total} não baixou. {de_novo}")
+                        continue
                 baixadas += 1
             for p in caminhos:
                 if p != origem and not (p.is_file() and (p.samefile(origem) or textura_valida(p, sha, tamanho))):

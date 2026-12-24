@@ -16,7 +16,7 @@ abstract class PainelMixin {
 
     @Inject(method="extractRenderState",at=@At("HEAD"))
     private void galaxico$cabine(GuiGraphicsExtractor g,CallbackInfo ci) {
-        galaxico$instrumentos=HudCabine.extrair(g,events.values());
+        galaxico$instrumentos=HudCabine.extrair(g,br.com.galaxico.cliente.Barras.filtrar(events.values()));
     }
 
     @ModifyConstant(method="extractRenderState",constant=@Constant(intValue=12))
@@ -26,6 +26,6 @@ abstract class PainelMixin {
 
     @Redirect(method="extractRenderState",at=@At(value="INVOKE",target="Ljava/util/Map;values()Ljava/util/Collection;"))
     private Collection<LerpingBossEvent> galaxico$demais(Map<UUID,LerpingBossEvent> mapa) {
-        return galaxico$instrumentos==null?mapa.values():galaxico$instrumentos.outras();
+        return galaxico$instrumentos==null?br.com.galaxico.cliente.Barras.filtrar(mapa.values()):galaxico$instrumentos.outras();
     }
 }

@@ -83,7 +83,12 @@ def main():
     classes = ROOT / "build/classes"
     for velho in classes.rglob("*.class"):
         velho.unlink()
-    compilar(sorted((ROOT / "src").rglob("*.java")), classes)
+    extras = ROOT / "build/mixinextras.jar"
+    if not extras.is_file():
+        carregador = next(Path(c) for c in classpath(profile("26.3"), profile(LOADER)).split(";") if "fabric-loader-" in c)
+        with ZipFile(carregador) as z:
+            extras.write_bytes(z.read(next(n for n in z.namelist() if "mixinextras" in n and n.endswith(".jar"))))
+    compilar(sorted((ROOT / "src").rglob("*.java")), classes, [extras])
     versao = json.loads((recursos / "fabric.mod.json").read_bytes())["version"]
     saida = ROOT / "dist" / f"galaxico-fabric-{versao}+26.3.jar"
     saida.parent.mkdir(exist_ok=True)

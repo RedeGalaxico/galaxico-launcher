@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace Galaxico.Launcher
@@ -56,32 +57,61 @@ namespace Galaxico.Launcher
             return null;
         }
 
+        /// <summary>Só queda de rede ou erro do servidor; o .NET entrega download cortado como arquivo menor, sem exceção. Recusa da rota (cota) e arquivo diferente não são repetidos.</summary>
+        static bool Repetir(Exception ex)
+        {
+            var web = ex as System.Net.WebException;
+            if (web == null) return ex is IOException;
+            var resposta = web.Response as System.Net.HttpWebResponse;
+            return resposta == null || (int)resposta.StatusCode >= 500;
+        }
+
         internal static void Preparar(string jogo, bool offline, Action<string> log, Action<string,double> etapa)
         {
             try
             {
                 string dir = Path.Combine(jogo, "launcher", "packs");
                 Directory.CreateDirectory(dir);
-                int baixadas = 0, copiadas = 0;
-                for (int i=0; i<Pilha.Length; ++i)
+                int baixadas = 0, copiadas = 0, prontas = 0;
+                string falha = null;
+                // Uma parte que falha não derruba as outras. Ela ganha só mais uma tentativa, no fim.
+                var fila = new List<int>();
+                for (int i=0; i<Pilha.Length; ++i) fila.Add(i);
+                for (int volta=0; volta<2 && fila.Count>0; ++volta)
                 {
+                var pendentes = new List<int>();
+                if (volta > 0) System.Threading.Thread.Sleep(1500);
+                foreach (int n in fila)
+                {
+                    int i = n;
                     Parte parte = Pilha[i];
                     string zip = Path.Combine(dir, parte.Id+".zip");
                     string label = "Texturas do Galáxico "+(i+1)+"/"+Pilha.Length;
                     etapa(label, (double)i/Pilha.Length);
-                    if (parte.Ok(zip)) continue;
+                    if (parte.Ok(zip)) { ++prontas; continue; }
+                    long recebidos = -1;
+                    try
+                    {
                     string origem = CopiaLocal(jogo, parte);
                     if (origem == null)
                     {
                         if (offline) throw new IOException("Pilha local incompleta");
                         origem = "https://packs.redegalaxico.com.br/packs/"+parte.Id+".zip";
-                        ++baixadas;
                     }
-                    else ++copiadas;
+                    bool local = !origem.StartsWith("https://", StringComparison.Ordinal);
                     Rede.BaixarUmaVez(origem, zip, parte.Sha,
-                        lidos => etapa(label, (i+(double)lidos/parte.Bytes)/Pilha.Length));
+                        lidos => { recebidos = lidos; etapa(label, (i+(double)lidos/parte.Bytes)/Pilha.Length); });
+                    if (local) ++copiadas; else ++baixadas;
+                    ++prontas;
+                    }
+                    catch (Exception ex) { falha = ex.Message; if (Repetir(ex) || (recebidos >= 0 && recebidos < parte.Bytes)) pendentes.Add(i); }
                 }
-                log("Texturas do Galáxico verificadas. Total "+Pilha.Length+", reaproveitadas do Minecraft "+copiadas+", baixadas "+baixadas+".");
+                fila = pendentes;
+                if (offline) break;
+                }
+                if (prontas < Pilha.Length)
+                    log("Faltam "+(Pilha.Length-prontas)+" de "+Pilha.Length+" texturas do Galáxico. Abra o launcher de novo antes de jogar, senão o servidor vai baixar tudo ao entrar. "+falha);
+                else log("Texturas do Galáxico verificadas. Total "+Pilha.Length+", reaproveitadas do Minecraft "+copiadas+", baixadas "+baixadas+".");
             }
             catch (Exception ex) { log("Pré-carga indisponível. O servidor poderá oferecer os recursos ao entrar. "+ex.Message); }
         }

@@ -22,7 +22,7 @@ import net.minecraft.resources.Identifier;
 public final class GalaxicoCliente implements ClientModInitializer {
     private static boolean apresentado;
     private static boolean confirmouMenu;
-    private static KeyMapping teclaAnimacoes, teclaMaos;
+    private static KeyMapping teclaAnimacoes, teclaMaos, teclaHuds;
 
     /** Avisa o servidor que este cliente desenha as armaduras sozinho. */
     public record Ola() implements CustomPacketPayload {
@@ -45,6 +45,8 @@ public final class GalaxicoCliente implements ClientModInitializer {
     }
     @Override public void onInitializeClient() { br.com.galaxico.cliente.anim.FerrumFX.init();
         Opcoes.carregar();
+        Huds.carregar();
+        Telas.iniciar();
         PayloadTypeRegistry.serverboundPlay().register(Pronto.TYPE,Pronto.CODEC);
         JetpackClient.register();
         Animador.registrarVoo();
@@ -56,6 +58,8 @@ public final class GalaxicoCliente implements ClientModInitializer {
             InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), grupo));
         teclaMaos = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.galaxico.primeira_pessoa",
             InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), grupo));
+        teclaHuds = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.galaxico.huds",
+            InputConstants.Type.KEYBOARD, InputConstants.KEY_RSHIFT, grupo));
         PayloadTypeRegistry.serverboundPlay().register(Ola.TYPE, Ola.CODEC);
         ClientPlayConnectionEvents.DISCONNECT.register((rede, cliente) -> cliente.execute(() -> {
             apresentado = false; verificado=false; br.com.galaxico.cliente.jetpack.FrotaGpu.limpar();
@@ -81,6 +85,7 @@ public final class GalaxicoCliente implements ClientModInitializer {
             apresentado = true;
         }
         if (cliente.player.tickCount % 40 == 0) Animador.varrer();
+        while (teclaHuds.consumeClick()) if (cliente.gui.screen() == null) cliente.gui.setScreen(new EditorHuds(null));
         while (teclaAnimacoes.consumeClick()) avisar(cliente, "animacoes", Opcoes.animacoes = !Opcoes.animacoes);
         while (teclaMaos.consumeClick()) avisar(cliente, "primeira_pessoa", Opcoes.primeiraPessoa = !Opcoes.primeiraPessoa);
     }

@@ -43,34 +43,45 @@ public final class Pilha {
         bases.add(FabricLoader.getInstance().getGameDir());
         var app=System.getenv("APPDATA");
         if(app!=null)bases.add(Path.of(app,".galaxico"));
+        try{
+            var pilha=new ArrayList<Pack>();
+            for(int i=0;i<HASH.size();i++){
+                Path file=achar(bases,HASH.get(i));
+                if(file==null)return;
+                var info=new PackLocationInfo(nome(i),Component.literal("Galáxico "+(i+1)),PackSource.BUILT_IN,Optional.empty());
+                var pack=Pack.readMetaAndCreate(info,new FilePackResources.FileResourcesSupplier(file),
+                    PackType.CLIENT_RESOURCES,new PackSelectionConfig(true,Pack.Position.TOP,true));
+                if(pack==null)return;
+                pilha.add(pack);
+            }
+            // Os pacotes obrigatórios no topo entram em ordem inversa no Minecraft 26.3.
+            TexturasProntas.selecionar(bases).reversed().forEach(destino);
+            pilha.reversed().forEach(destino);
+            System.out.println("[GX_CACHE] Pilha local conferida "+pilha.size());
+        }catch(Exception e){System.err.println("[GX_CACHE] Cache ignorado "+e);}
+    }
+    /** Parte conferida pelo hash: primeiro a do launcher, depois a que o próprio Minecraft já baixou do servidor. */
+    private static Path achar(Set<Path> bases,String hash)throws Exception{
+        var opcoes=new ArrayList<Path>();
+        for(var base:bases)opcoes.add(base.resolve("launcher/packs").resolve(hash+".zip"));
         for(var base:bases){
-            try{
-                var dir=base.resolve("launcher/packs");
-                var pilha=new ArrayList<Pack>();
-                var digest=MessageDigest.getInstance("SHA-1");
-                byte[] buf=new byte[131072];
-                for(int i=0;i<HASH.size();i++){
-                    var file=dir.resolve(HASH.get(i)+".zip");
-                    if(!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))break;
-                    try(var in=Files.newInputStream(file)){
-                        for(int n;(n=in.read(buf))!=-1;)digest.update(buf,0,n);
-                    }
-                    if(!HexFormat.of().formatHex(digest.digest()).equals(HASH.get(i)))break;
-                    var info=new PackLocationInfo(nome(i),Component.literal("Galáxico "+(i+1)),PackSource.BUILT_IN,Optional.empty());
-                    var pack=Pack.readMetaAndCreate(info,new FilePackResources.FileResourcesSupplier(file),
-                        PackType.CLIENT_RESOURCES,new PackSelectionConfig(true,Pack.Position.TOP,true));
-                    if(pack==null)break;
-                    pilha.add(pack);
-                }
-                if(pilha.size()==HASH.size()){
-                    // Os pacotes obrigatórios no topo entram em ordem inversa no Minecraft 26.3.
-                    TexturasProntas.selecionar(bases).reversed().forEach(destino);
-                    pilha.reversed().forEach(destino);
-                    System.out.println("[GX_CACHE] Pilha local conferida "+pilha.size());
-                    return;
-                }
-            }catch(Exception e){System.err.println("[GX_CACHE] Cache ignorado "+e);}
+            var baixados=base.resolve("downloads");
+            if(!Files.isDirectory(baixados,LinkOption.NOFOLLOW_LINKS))continue;
+            try(var pastas=Files.newDirectoryStream(baixados)){for(var pasta:pastas)opcoes.add(pasta.resolve(hash));}
         }
+        for(var file:opcoes){
+            if(!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS))continue;
+            var digest=MessageDigest.getInstance("SHA-1");
+            byte[] buf=new byte[131072];
+            try(var in=Files.newInputStream(file)){for(int n;(n=in.read(buf))!=-1;)digest.update(buf,0,n);}
+            if(HexFormat.of().formatHex(digest.digest()).equals(hash))return file;
+        }
+        System.out.println("[GX_CACHE] Falta a parte "+hash);
+        return null;
+    }
+    /** Parte oficial que já está carregada: não precisa baixar nem recarregar. */
+    public static boolean jaTenho(String url,String hash){
+        return url!=null&&url.startsWith("https://packs.redegalaxico.com.br/")&&HASH.contains(hash)&&ativa(Minecraft.getInstance());
     }
     static boolean ativa(Minecraft mc){
         var ids=mc.getResourceManager().listPacks().map(PackResources::packId).filter(id->id.startsWith(PREFIXO)).toList();

@@ -10,5 +10,14 @@
   "galaxico.opcao.primeira_pessoa.sim": "Mãos animadas ligadas",
   "galaxico.opcao.primeira_pessoa.nao": "Mãos animadas desligadas",
   "key.category.galaxico.naves": "Galáxico · Naves",
-  "key.galaxico.rotas": "Abrir rotas no espaço"
+  "key.galaxico.rotas": "Abrir rotas no espaço",
+  "key.galaxico.huds": "Editar posição e tamanho dos HUDs",
+  "galaxico.huds.titulo": "Editor de HUDs",
+  "galaxico.huds.botao": "Editar HUDs",
+  "galaxico.huds.redefinir": "Redefinir tudo",
+  "galaxico.huds.concluir": "Concluir",
+  "galaxico.huds.ajuda1": "Arraste para mover. Use a rodinha para o tamanho.",
+  "galaxico.huds.ajuda2": "Botão direito volta um HUD ao original.",
+  "galaxico.huds.ajuda3": "Bancadas: use − e + com a bancada aberta.",
+  "galaxico.telas.tamanho": "Tamanho"
 }

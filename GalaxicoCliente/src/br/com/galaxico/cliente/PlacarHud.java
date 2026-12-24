@@ -18,6 +18,19 @@ public final class PlacarHud {
  static DynamicTexture tx;
  static String[] ultimo;
  static boolean falha;
+ static BufferedImage folha;
+ static float escala(int largura,int altura){return Math.min(1f,Math.min(altura/300f,largura/480f));}
+ static String[] valores(){return ultimo;}
+ static Font sinal(){
+  if(sinal==null)try(var fonte=PlacarHud.class.getResourceAsStream("/assets/galaxico/placar/sinal.ttf")){sinal=Font.createFont(Font.TRUETYPE_FONT,fonte);}
+  catch(Exception e){sinal=new Font(Font.MONOSPACED,Font.BOLD,16);}
+  return sinal;
+ }
+ /** Ícones do placar na qualidade em uso, também para o painel do TAB. */
+ static BufferedImage folha()throws Exception{
+  if(folha==null)try(var in=PlacarHud.class.getResourceAsStream("/assets/galaxico/textures/hud/placar.png")){folha=ImageIO.read(in);}
+  return folha;
+ }
  static void texto(Graphics2D g,String t,int x,int y,int max,int tamanho,int cor,boolean direita,boolean pixel){
   Font f=pixel?sinal:new Font("Bahnschrift",Font.BOLD,tamanho);
   do{g.setFont(f.deriveFont((float)tamanho--));}while(g.getFontMetrics().stringWidth(t)>max&&tamanho>8);
@@ -35,7 +48,7 @@ public final class PlacarHud {
    int y=(18+9*i)*n;
    g.drawImage(folha,23,ys[i]-18,59,ys[i]+18,0,y,9*n,y+9*n,null);
   }
-  g.dispose();
+  g.dispose();PlacarHud.folha=folha;TabHud.esquecerIcones();
  }
  static void carregarIcones()throws Exception{
   var recurso=Minecraft.getInstance().getResourceManager().getResource(Identifier.parse("galaxico:textures/hud/placar.png"));
@@ -86,13 +99,16 @@ public final class PlacarHud {
    }
    for(String str:v)if(str==null)return false;
    if(!Arrays.equals(v,ultimo))criar(v);
-   float scale=Math.min(1f,Math.min(g.guiHeight()/300f,g.guiWidth()/480f));
+   float scale=escala(g.guiWidth(),g.guiHeight());
    int w=Math.round(129*scale),h=Math.round(204*scale),x=g.guiWidth()-w-8,y=(g.guiHeight()-h)/2;
+   Huds.PLACAR.abrir(g);
+   try{
    g.blit(RenderPipelines.GUI_TEXTURED,id,x,y,0f,0f,w,h,388,612,388,612);
    int face=Math.round(16*scale),fx=x+Math.round(9*scale),fy=y+Math.round(48*scale);
    g.fill(fx-2,fy-2,fx+face+2,fy+face+2,0xff35474c);
    g.fill(fx-1,fy-1,fx+face+1,fy+face+1,0xff050a0e);
    PlayerFaceExtractor.extractRenderState(g,mc.player.getSkin(),fx,fy,face);
+   }finally{Huds.PLACAR.fechar(g);}
    return true;
   }catch(Exception|LinkageError e){falha=true;e.printStackTrace();return false;}
  }

@@ -10,5 +10,14 @@
   "galaxico.opcao.primeira_pessoa.sim": "Animated hands on",
   "galaxico.opcao.primeira_pessoa.nao": "Animated hands off",
   "key.category.galaxico.naves": "Galáxico · Ships",
-  "key.galaxico.rotas": "Open routes in space"
+  "key.galaxico.rotas": "Open routes in space",
+  "key.galaxico.huds": "Edit HUD position and size",
+  "galaxico.huds.titulo": "HUD editor",
+  "galaxico.huds.botao": "Edit HUDs",
+  "galaxico.huds.redefinir": "Reset all",
+  "galaxico.huds.concluir": "Done",
+  "galaxico.huds.ajuda1": "Drag to move. Scroll to resize.",
+  "galaxico.huds.ajuda2": "Right-click resets a single HUD.",
+  "galaxico.huds.ajuda3": "Benches: use − and + while one is open.",
+  "galaxico.telas.tamanho": "Size"
 }

@@ -89,7 +89,16 @@
     "MarcadorMixin",
     "IconesMixin",
     "CaixaChaoMixin",
-    "CopiasChaoMixin"
+    "CopiasChaoMixin",
+    "TabAccessor",
+    "TabMixin",
+    "HudsMixin",
+    "PausaMixin",
+    "PacoteMixin",
+    "EscalaMixin",
+    "TrocaTelaMixin",
+    "MedidaMixin",
+    "BarrasMixin"
   ],
   "injectors": {
     "defaultRequire": 1
