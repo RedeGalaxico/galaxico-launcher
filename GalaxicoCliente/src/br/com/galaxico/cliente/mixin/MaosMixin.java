@@ -70,7 +70,8 @@ abstract class MaosMixin {
     private void galaxico$maoNoItem(PlayerRenderState jogador, FirstPersonHandsAndItemsRenderState maos, float parcial, float pitch,
                                     InteractionHand mao, float golpe, ItemStack item, float escondido, PoseStack pilha,
                                     SubmitNodeCollector fila, int luz, CallbackInfo ci) {
-        PrimeiraPessoa.maoNoItem(jogador.avatarRenderState, mao == InteractionHand.MAIN_HAND, item, pilha, fila, luz);
+        PrimeiraPessoa.maoNoItem(jogador.avatarRenderState, mao == InteractionHand.MAIN_HAND, item,
+            mao == InteractionHand.MAIN_HAND ? maos.mainHandRenderState : maos.offHandRenderState, pilha, fila, luz);
     }
 
     @Inject(method = "submitArmWithItem", at = @At("RETURN"))

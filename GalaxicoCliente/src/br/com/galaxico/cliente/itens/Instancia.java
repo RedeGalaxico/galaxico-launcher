@@ -303,8 +303,49 @@ final class Instancia {
     }
 
     /** Pose do estado sem transição (GUI, chão, moldura): tempo global. */
+    /** Sem dono: verdadeiro quando a pose parada muda com o tempo a ponto de aparecer no espaço do inventário. */
+    boolean vivo = true;
+    /** Pontos da interface (um espaço tem 16). Com escala 3 na tela equivale a um quarto de pixel. */
+    private static final float VISIVEL = .08f;
+    private static final int AMOSTRAS = 24;
+
+    private boolean mexe(Gxi.Anim a) {
+        if ("vanilla_clock".equals(g.modelo) || g.id.equals("recuperacao") || g.id.equals("bussola")) return true;
+        if (a == null || !a.loop || a.porProgresso || !a.mexe()) return false;
+        var tela = g.display[net.minecraft.world.item.ItemDisplayContext.GUI.ordinal()];
+        float escala = tela == null ? 1 : Math.max(Math.abs(tela.scale().x()), Math.max(Math.abs(tela.scale().y()), Math.abs(tela.scale().z())));
+        var caixas = new float[ossos.length][];
+        for (int i = 0; i < ossos.length; i++) {
+            float[] m = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+            for (var d : new float[][] {g.quads[i], g.quadsLuz[i], g.quadsTransl[i]})
+                for (int q = 0; q < d.length; q += Gxi.QUAD) for (int v = q + 3; v < q + Gxi.QUAD; v += 5)
+                    for (int e = 0; e < 3; e++) { m[e] = Math.min(m[e], d[v + e]); m[e + 3] = Math.max(m[e + 3], d[v + e]); }
+            if (m[0] <= m[3]) caixas[i] = m;
+        }
+        var primeira = new org.joml.Vector3f[ossos.length * 8];
+        var p = new org.joml.Vector3f();
+        for (int s = 0; s < AMOSTRAS; s++) {
+            repouso(fim);
+            amostrar(a, a.comprimento * s / AMOSTRAS, fim);
+            montar();
+            for (int i = 0; i < ossos.length; i++) if (caixas[i] != null) for (int k = 0; k < 8; k++) {
+                var m = caixas[i];
+                ossos[i].transformPosition(p.set(m[(k & 1) * 3], m[(k >> 1 & 1) * 3 + 1], m[(k >> 2) * 3 + 2]));
+                if (s == 0) primeira[i * 8 + k] = new org.joml.Vector3f(p);
+                else if (p.distance(primeira[i * 8 + k]) * escala > VISIVEL) return true;
+            }
+        }
+        return false;
+    }
+
     void estatico(Gxi novo, int qual, float tempo,Contexto c) {
-        if (novo != g) preparar(novo);
+        if (novo != g) {
+            preparar(novo);
+            int n = qual >= 0 ? g.estados[qual].anim : -1;
+            vivo = mexe(n >= 0 ? g.anims[n] : null);
+        }
+        // Quem não se mexe à vista fica sempre na mesma pose, para o ícone guardado não depender da hora em que foi feito.
+        if (!vivo) tempo = qual >= 0 && g.estados[qual].anim >= 0 && !g.anims[g.estados[qual].anim].loop ? Float.MAX_VALUE : 0;
         var es = qual >= 0 ? g.estados[qual] : null;
         repouso(fim);
         Arrays.fill(brilho, 0);

@@ -93,14 +93,31 @@ public final class PrimeiraPessoa {
      * Item comum (sem .gxi) em primeira pessoa: desenha o braço do jogador com a mão no item. O ponto vem da pilha no instante em que
      * o jogo desenha o item, então a mão acompanha golpe, troca de item, uso e o balanço do passo.
      */
-    public static void maoNoItem(AvatarRenderState s, boolean principal, net.minecraft.world.item.ItemStack item, PoseStack pilha,
-                                 SubmitNodeCollector fila, int claridade) {
+    public static void maoNoItem(AvatarRenderState s, boolean principal, net.minecraft.world.item.ItemStack item, net.minecraft.client.renderer.item.ItemStackRenderState desenho,
+                                 PoseStack pilha, SubmitNodeCollector fila, int claridade) {
         if (!comMao(s, item)) return;
         var braco = principal ? s.mainArm : s.mainArm.getOpposite();
         int lado = !principal&&arco?0:braco == HumanoidArm.RIGHT ? 0 : 1;
         float sinal = lado == 0 ? 1 : -1;
-        var a = bloco(item) ? AJUSTE_BLOCO : AJUSTE_ITEM;
-        segurar(lado, pilha.last().pose().transformPosition(new Vector3f(a[0] * sinal, a[1], a[2])), fila, claridade);
+        boolean bloco = bloco(item);
+        var a = bloco ? AJUSTE_BLOCO : AJUSTE_ITEM;
+        var palma = new Vector3f(a[0] * sinal, a[1], a[2]);
+        segurar(lado, pilha.last().pose().transformPosition(new Vector3f(palma)), fila, claridade);
+        if (!bloco) encostar(palma, desenho, pilha);
+    }
+
+    /** Peça pequena ou mais alta que a mão: leva o item, só o necessário, até a palma entrar um pouco na caixa dele. */
+    private static void encostar(Vector3f palma, net.minecraft.client.renderer.item.ItemStackRenderState desenho, PoseStack pilha) {
+        var c = br.com.galaxico.cliente.itens.ItensChao.limites(desenho);
+        if (c == null) return;
+        float x = falta(palma.x, (float) c.minX, (float) c.maxX), y = falta(palma.y, (float) c.minY, (float) c.maxY),
+            z = falta(palma.z, (float) c.minZ, (float) c.maxZ);
+        if (x != 0 || y != 0 || z != 0) pilha.translate(x, y, z);
+    }
+
+    private static float falta(float ponto, float de, float ate) {
+        float dentro = Math.min(.06f, (ate - de) * .25f);
+        return ponto - Math.clamp(ponto, de + dentro, ate - dentro);
     }
 
     // ------------------------------------------------------------------ mãos presas a um item 3D
