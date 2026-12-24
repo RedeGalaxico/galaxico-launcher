@@ -104,6 +104,7 @@ public final class Itens3D {
 
     static void recarregar(ResourceManager rm) {
         POR_MODELO.clear();
+        SabreModelo.esquecer();
         TODOS.clear();
         limpar();
         erros = 0; CacheGxi.acertos=0;
@@ -168,6 +169,7 @@ public final class Itens3D {
                                      Level mundo, ItemOwner dono, int semente) {
         if (!Opcoes.itens3d || POR_MODELO.isEmpty() || pilha == desvio || pilha.isEmpty()) return false;
         var modelo = pilha.get(DataComponents.ITEM_MODEL);
+        if(SabreParado.desenhar(estado,pilha,ctx,modelo))return true;
         var espada = Vanilla3D.espada(modelo);
         boolean naMao = ctx == ItemDisplayContext.FIRST_PERSON_LEFT_HAND || ctx == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND
             || ctx == ItemDisplayContext.THIRD_PERSON_LEFT_HAND || ctx == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;

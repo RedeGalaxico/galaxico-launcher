@@ -7,6 +7,7 @@
     "IrisBlocos",
     "IrisVeios",
     "PlacarMixin",
+    "SabreSomMixin",
     "PilhaMixin",
     "AtlasMixin",
     "ImagemSprite",

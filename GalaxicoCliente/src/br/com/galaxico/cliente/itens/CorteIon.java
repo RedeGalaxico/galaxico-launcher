@@ -76,9 +76,10 @@ final class CorteIon {
     int ultimoSinal,cor,passo;
     private boolean balancou,executando,pendente;
     private String anterior;
+    final SabreNovo sabre=new SabreNovo();
 
     void reiniciar(){
-        anterior=null;
+        anterior=null;sabre.reiniciar();
         balancou=executando=pendente=false;
         gesto=idade=tempo=acesa=progressoAnterior=semGolpe=0;
         passo=ultimoSinal=0;livre.zero();deLivre.zero();disponivel=0;
@@ -162,18 +163,16 @@ final class CorteIon {
             if(t>=1)passo=0;
         }
         float pulso=(float)Math.sin(idade*1.93f)*(1-gesto);
-        float acender=(float)Math.sin(acesa*Math.PI);
         var g=i.g;
         var f=i.fim;
         int o=9*g.ossoFp,b=9*g.ossoBracoD,t=9*g.ossoTp;
         System.arraycopy(atual,0,f,o,6);
-        f[o]+=7*(1-acesa)+8*acender;
-        f[o+2]+=pulso*.68f-7*acender;
-        f[o+4]+=pulso*.102f+.85f*acender;
+        f[o+2]+=pulso*.68f;
+        f[o+4]+=pulso*.102f;
         System.arraycopy(atual,6,f,b,3);
-        f[b]-=6*acender;
         f[g.ossoCorpo*9+1]=atual[9];
         f[t]=atual[10];f[t+2]=atual[11];
+        sabre.avancar(c,alvo,gesto,dt);
     }
 
     /** Faixa curta entre posições sucessivas no espaço da câmera. */
@@ -184,13 +183,16 @@ final class CorteIon {
         Rastro(){for(int i=0;i<pontos.length;i++)pontos[i]=new Vector3f();}
     }
     void desenhar(Quadro q,PoseStack p,SubmitNodeCollector fila,int luz){
-        p.pushPose();
-        p.translate(8,8,8);
-        p.scale(16,16,16);
-        q.modeloIon.submit(p,fila,luz,net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY,0);
-        p.popPose();
+        if(sabre.serve)sabre.desenhar(p,fila,luz,q.primeira,q.registrar,0,false);
+        else{
+            p.pushPose();
+            p.translate(8,8,8);
+            p.scale(16,16,16);
+            q.modeloIon.submit(p,fila,luz,net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY,0);
+            p.popPose();
+        }
         // A lâmina e seu halo já vêm do pacote. O rastro só existe durante o gesto.
-        if(!q.primeira||!q.registrar)return;
+        if(sabre.serve||!q.primeira||!q.registrar)return;
         var trilha=q.rastro;
         if(acesa<.8f||!executando||gesto<.14f||!Itens3D.efeitosLigados()){
             trilha.qtd=0;return;

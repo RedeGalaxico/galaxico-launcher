@@ -39,7 +39,8 @@ def arquivos(pasta, raiz=None):
                     or rel in {"resources/assets/galaxico/qualidade-bettermodel.tsv", "resources/assets/galaxico/diario3d/indice.tsv",
                                "resources/assets/galaxico/pacotes-texturas.tsv", "resources/assets/galaxico/itens-atlas.tsv"}
                     or rel == "resources/assets/galaxico/placar/sinal.ttf"
-                    or rel.startswith("resources/assets/galaxico/diario3d/") and p.suffix == ".mesh"):
+                    or rel.startswith("resources/assets/galaxico/diario3d/") and p.suffix == ".mesh"
+                    or rel.startswith("resources/assets/galaxico_sabres/") and p.suffix in {".gxs", ".ogg"}):
                 resultado[rel] = p
             else:
                 raise SystemExit(f"Arquivo inesperado na cópia pública: {rel}")

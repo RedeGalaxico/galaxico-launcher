@@ -1,0 +1,82 @@
+{
+ "guia_ambar.encaixe": {
+  "sounds": [
+   {
+    "name": "galaxico_sabres:encaixe"
+   }
+  ]
+ },
+ "guia_ambar.retira": {
+  "sounds": [
+   {
+    "name": "galaxico_sabres:retira"
+   }
+  ]
+ },
+ "guia_ambar.liga": {
+  "sounds": [
+   {
+    "name": "galaxico_sabres:liga"
+   }
+  ]
+ },
+ "guia_ambar.desliga": {
+  "sounds": [
+   {
+    "name": "galaxico_sabres:desliga"
+   }
+  ]
+ },
+ "guia_ambar.vivo": {
+  "sounds": [
+   {
+    "name": "galaxico_sabres:vivo"
+   }
+  ]
+ },
+ "guia_ambar.pulso": {
+  "sounds": [
+   {
+    "name": "galaxico_sabres:pulso"
+   }
+  ]
+ },
+ "guia_ambar.golpe": {
+  "sounds": [
+   {
+    "name": "galaxico_sabres:golpe_1"
+   },
+   {
+    "name": "galaxico_sabres:golpe_2"
+   },
+   {
+    "name": "galaxico_sabres:golpe_3"
+   },
+   {
+    "name": "galaxico_sabres:golpe_4"
+   },
+   {
+    "name": "galaxico_sabres:golpe_5"
+   },
+   {
+    "name": "galaxico_sabres:golpe_6"
+   },
+   {
+    "name": "galaxico_sabres:golpe_7"
+   },
+   {
+    "name": "galaxico_sabres:golpe_8"
+   },
+   {
+    "name": "galaxico_sabres:golpe_9"
+   }
+  ]
+ },
+ "guia_ambar.impacto": {
+  "sounds": [
+   {
+    "name": "galaxico_sabres:impacto_1"
+   }
+  ]
+ }
+}
