@@ -15,6 +15,10 @@ public enum Huds {
     public final String nome;
     /** Fração da área livre (0 a 1). Negativo = lugar original. */
     float fx = -1, fy = -1, escala = 1;
+    /** Escolhido no editor para não aparecer. */
+    boolean oculto;
+    /** Alinhamento automático do editor. */
+    static boolean ima = true;
     /** Última área ocupada na tela, em unidades da interface. */
     float x, y, w, h;
     long visto;
@@ -33,8 +37,8 @@ public enum Huds {
 
     Huds(String nome) { this.nome = nome; }
 
-    boolean padrao() { return fx < 0 && fy < 0 && escala == 1; }
-    void redefinir() { fx = fy = -1; escala = 1; }
+    boolean padrao() { return fx < 0 && fy < 0 && escala == 1 && !oculto; }
+    void redefinir() { fx = fy = -1; escala = 1; oculto = false; }
     boolean visivel() { return System.nanoTime() - visto < 250_000_000L; }
 
     private static float fracao(float escolhida, float natural, float tamanho, float tela) {
@@ -96,6 +100,8 @@ public enum Huds {
         colocar(n[0], n[1], n[2], n[3], g.guiWidth(), g.guiHeight());
         g.pose().pushMatrix();
         if (base != null && this != ITENS) g.pose().set(base);
+        // Oculto vai para fora da tela: o que o jogo mede e desenha dentro dele continua funcionando.
+        if (oculto) { g.pose().translate(-30000, 0); return; }
         if (padrao()) return;
         g.pose().translate(x, y);
         g.pose().scale(escala, escala);
@@ -117,10 +123,12 @@ public enum Huds {
             if (!Files.exists(arquivo())) return;
             var json = JsonParser.parseString(Files.readString(arquivo())).getAsJsonObject();
             if (json.get("telas") instanceof JsonObject telas) for (var k : telas.keySet()) Telas.TAMANHOS.put(k, Math.round(numero(telas, k, 1, 1, 20)));
+            if (json.get("ima") instanceof JsonPrimitive v && v.isBoolean()) ima = v.getAsBoolean();
             for (var hud : values()) {
                 if (!(json.get(hud.name().toLowerCase()) instanceof JsonObject o)) continue;
                 hud.fx = numero(o, "x", -1, -1, 1); hud.fy = numero(o, "y", -1, -1, 1);
                 hud.escala = numero(o, "escala", 1, MIN, MAX);
+                hud.oculto = o.get("oculto") instanceof JsonPrimitive v && v.isBoolean() && v.getAsBoolean();
             }
         } catch (Exception erro) { System.err.println("[Galáxico] config/galaxico-huds.json ignorado: " + erro); }
     }
@@ -131,8 +139,10 @@ public enum Huds {
             if (hud.padrao()) continue;
             var o = new JsonObject();
             o.addProperty("x", hud.fx); o.addProperty("y", hud.fy); o.addProperty("escala", hud.escala);
+            if (hud.oculto) o.addProperty("oculto", true);
             json.add(hud.name().toLowerCase(), o);
         }
+        if (!ima) json.addProperty("ima", false);
         var telas = new JsonObject();
         Telas.TAMANHOS.forEach(telas::addProperty);
         if (!Telas.TAMANHOS.isEmpty()) json.add("telas", telas);

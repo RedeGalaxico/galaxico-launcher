@@ -102,6 +102,7 @@ public final class TabHud {
     static boolean desenhar(GuiGraphicsExtractor g, List<PlayerInfo> jogadores, PlayerTabOverlay lista, boolean soMedir) {
         var mc = Minecraft.getInstance();
         if (!ativo(mc)) return false;
+        if (Huds.TAB.oculto && !soMedir) return true;
         try {
             prepararIcones(); Letras.arrumar();
             pintar(g, mc, jogadores.stream().limit(80).map(i -> ler(i, lista.getNameForDisplay(i))).toList(), jogadores.size(), soMedir);

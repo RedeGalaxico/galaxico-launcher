@@ -110,9 +110,9 @@ public final class Telas {
         }
         @Override public boolean mouseClicked(MouseButtonEvent e, boolean duplo) {
             if (!visible || !isMouseOver(e.x(), e.y())) return false;
-            if (e.button() == 1) mudar(chave, 0);
-            else if (e.button() == 0 && e.x() < getX() + 16) mudar(chave, -1);
-            else if (e.button() == 0 && e.x() >= getX() + width - 16) mudar(chave, 1);
+            if (e.button() == EditorHuds.DIREITO) mudar(chave, 0);
+            else if (e.button() == EditorHuds.ESQUERDO && e.x() < getX() + 16) mudar(chave, -1);
+            else if (e.button() == EditorHuds.ESQUERDO && e.x() >= getX() + width - 16) mudar(chave, 1);
             return true;
         }
         // Fora do Tab e das setas: não rouba o teclado das bancadas.
