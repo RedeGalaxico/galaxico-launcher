@@ -39,6 +39,7 @@ def arquivos(pasta, raiz=None):
                     or rel in {"resources/assets/galaxico/qualidade-bettermodel.tsv", "resources/assets/galaxico/diario3d/indice.tsv",
                                "resources/assets/galaxico/pacotes-texturas.tsv", "resources/assets/galaxico/itens-atlas.tsv"}
                     or rel == "resources/assets/galaxico/placar/sinal.ttf"
+                    or rel.startswith("resources/resourcepacks/jei_galaxico/") and p.suffix == ".mcmeta"
                     or rel.startswith("resources/assets/galaxico/diario3d/") and p.suffix == ".mesh"
                     or rel.startswith("resources/assets/galaxico_sabres/") and p.suffix in {".gxs", ".ogg"}):
                 resultado[rel] = p

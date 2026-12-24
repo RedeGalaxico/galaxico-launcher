@@ -217,6 +217,13 @@ final class SabreNovo {
             var olho=new Matrix4f(pose).invert().transformPosition(new Vector3f(0,0,tela?1000:0));
             float t=tempo,pu=pulso,cl=clarao,in=instavel();
             boolean escura=C!=null&&C.d.escura;
+            // Com shaders, a mão sai antes da água e a luz não grava profundidade: a água do fundo cobria a lâmina.
+            // O lado de trás do feixe, opaco, marca o lugar dele. As camadas de luz continuam iguais, à frente.
+            if(!tela&&!Shaders.sombra()&&Shaders.ligado())
+                fila.order(1).submitCustomGeometry(pilha,RenderTypes.entityCutout(BRANCO),(m,saida)->new Feixe(saida,m.pose(),P.d.lamina,cores,comp,t,pu,cl,in).fundo(olho,escura));
+            // O pacote de shaders soma a luz por cima do miolo translúcido; sólido, ele continua negro.
+            if(escura&&!tela&&!Shaders.sombra()&&Shaders.ligado())
+                fila.order(1).submitCustomGeometry(pilha,RenderTypes.entityCutout(BRANCO),(m,saida)->new Feixe(saida,m.pose(),P.d.lamina,cores,comp,t,pu,cl,in).corpo(.86f,P.d.lamina.comp/40,0,1,3.4f,3,-9));
             fila.order(2).submitCustomGeometry(pilha,RenderTypes.eyes(BRANCO),(m,saida)->new Feixe(saida,m.pose(),P.d.lamina,cores,comp,t,pu,cl,in).tudo(olho,escura));
             // A luz só clareia o fundo. O miolo negro do Eclipse precisa cobrir, por isso vai em outra passada.
             if(escura)fila.order(3).submitCustomGeometry(pilha,RenderTypes.entityTranslucentEmissive(BRANCO),(m,saida)->new Feixe(saida,m.pose(),P.d.lamina,cores,comp,t,pu,cl,in).miolo());
@@ -309,6 +316,25 @@ final class SabreNovo {
                 float h=L*(1.7f+pulso*1.5f-r*.25f),al=(1-pulso)*(1-r*.28f);
                 int[] cx={-1,1,1,-1},cz={-1,-1,1,1};
                 for(int i=0;i<4;i++){int j=(i+1)%4;quad(ponto(cx[i]*h,y-.55f,cz[i]*h),ponto(cx[j]*h,y-.55f,cz[j]*h),ponto(cx[j]*h,y+.55f,cz[j]*h),ponto(cx[i]*h,y+.55f,cz[i]*h),cores[r>0?1:0],al);}
+            }
+        }
+        /** Só as faces do contorno que olham para longe da câmera. */
+        void fundo(Vector3f olho,boolean escura){
+            float comp=l.comp*k,L=l.meia*1.2f,passo=l.comp/40;int n=Math.max(2,(int)Math.ceil(comp/passo));
+            float[] cor=escura?NEGRO:new float[]{cores[2][0]*.8f,cores[2][1]*.8f,cores[2][2]*.8f};
+            var A=anel(L*raio(0,comp,l.meia*2.6f),0);
+            for(int j=0;j<n;j++){
+                float y=Math.min(comp,(j+1)*passo);
+                var B=anel(L*raio(y,comp,l.meia*2.6f),y);
+                var eixo=ponto(0,y-passo*.5f,0);
+                for(int i=0;i<8;i++){
+                    int z=(i+1)%8;
+                    var fora=new Vector3f(A[i]).add(A[z]).mul(.5f).sub(eixo);fora.y=0;
+                    if(fora.dot(new Vector3f(olho).sub(A[i]))>0)continue;
+                    // Os dois sentidos: o descarte de faces do jogo escolhe o que olha para a câmera.
+                    quad(A[i],A[z],B[z],B[i],cor,1);quad(B[i],B[z],A[z],A[i],cor,1);
+                }
+                A=B;
             }
         }
         void miolo(){

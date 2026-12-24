@@ -85,6 +85,24 @@ public final class PlacarHud {
   for(int j=0;j<612;j++)for(int i=0;i<388;i++)pix.setPixel(i,j,foto.getRGB(i,j));
   tx.upload();ultimo=v;
  }
+ private static final String[] AMOSTRA={"24/12/2026 20:30","Explorador","Player","12","1.250","3","Náris","8","42","5"};
+ static boolean vivo(){return !falha&&TabHud.ativo(Minecraft.getInstance());}
+ /** Prévia do editor: mesma arte, com valores de exemplo. */
+ static void amostra(GuiGraphicsExtractor g,int x,int y,int w,int h){
+  var mc=Minecraft.getInstance();if(falha)return;
+  try{
+   var v=AMOSTRA.clone();v[1]=mc.player.getGameProfile().name();
+   if(!Arrays.equals(v,ultimo))criar(v);
+   pintar(g,mc,x,y,w,h,w/129f);
+  }catch(Exception|LinkageError e){falha=true;e.printStackTrace();}
+ }
+ private static void pintar(GuiGraphicsExtractor g,Minecraft mc,int x,int y,int w,int h,float scale){
+   g.blit(RenderPipelines.GUI_TEXTURED,id,x,y,0f,0f,w,h,388,612,388,612);
+   int face=Math.round(16*scale),fx=x+Math.round(9*scale),fy=y+Math.round(48*scale);
+   g.fill(fx-2,fy-2,fx+face+2,fy+face+2,0xff35474c);
+   g.fill(fx-1,fy-1,fx+face+1,fy+face+1,0xff050a0e);
+   PlayerFaceExtractor.extractRenderState(g,mc.player.getSkin(),fx,fy,face);
+ }
  public static boolean desenhar(GuiGraphicsExtractor g){
   var mc=Minecraft.getInstance();
   if(falha||mc.player==null||mc.level==null)return false;
@@ -102,12 +120,7 @@ public final class PlacarHud {
    float scale=escala(g.guiWidth(),g.guiHeight());
    int w=Math.round(129*scale),h=Math.round(204*scale),x=g.guiWidth()-w-8,y=(g.guiHeight()-h)/2;
    Huds.PLACAR.abrir(g);
-   try{
-   g.blit(RenderPipelines.GUI_TEXTURED,id,x,y,0f,0f,w,h,388,612,388,612);
-   int face=Math.round(16*scale),fx=x+Math.round(9*scale),fy=y+Math.round(48*scale);
-   g.fill(fx-2,fy-2,fx+face+2,fy+face+2,0xff35474c);
-   g.fill(fx-1,fy-1,fx+face+1,fy+face+1,0xff050a0e);
-   PlayerFaceExtractor.extractRenderState(g,mc.player.getSkin(),fx,fy,face);
+   try{pintar(g,mc,x,y,w,h,scale);
    }finally{Huds.PLACAR.fechar(g);}
    return true;
   }catch(Exception|LinkageError e){falha=true;e.printStackTrace();return false;}

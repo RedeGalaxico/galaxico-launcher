@@ -81,6 +81,7 @@ public final class HudCabine {
         int y=4, faixa=primeira?0:44;
         boolean dois=!aviso.isBlank()&&font.width(coord)+font.width(aviso)+22>largura;
         int h=faixa+26+(dois?10:0);
+        if(!previa)ultima=h;
         g.nextStratum();
         g.fill(x,y,fim,y+h,BASE);
         g.fill(x+2,y,fim-2,y+1,BORDA);g.fill(x+2,y+h-1,fim-2,y+h,BORDA);
@@ -125,6 +126,19 @@ public final class HudCabine {
             texto(g,t,dois?x+6:fim-6-font.width(t),rod+(dois?10:0),tinta(rota[1],TEXTO));
         }
         return y+h+11;
+    }
+    private static boolean previa;
+    private static int ultima=80;
+    /** Altura do último painel desenhado pelo jogo. */
+    public static int desenhada(){return ultima;}
+    /** Altura do painel: com a câmera de fora ele traz também o horizonte. */
+    public static int altura(){return Minecraft.getInstance().options.getCameraType().isFirstPerson()?36:80;}
+    /** Prévia do editor de HUDs, com a rota e o aviso em linhas separadas. */
+    public static void amostra(GuiGraphicsExtractor g){
+        previa=true;
+        try{desenhar(g,new Leitura(148,false,42,.12f,.05f,.98f),new Object[]{"Vagalume","Em voo"},
+            new Object[]{"84,0/120 UF","","96%","","148 km/h",""},
+            new Object[]{"NE · X 1240 / Z -380 / Y 212","F pousa · Sprint turbo · Rota até Náris"});}finally{previa=false;}
     }
     public static Resultado extrair(GuiGraphicsExtractor g,Collection<LerpingBossEvent> barras) {
         var d=local();

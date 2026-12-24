@@ -102,13 +102,30 @@ public final class TabHud {
     static boolean desenhar(GuiGraphicsExtractor g, List<PlayerInfo> jogadores, PlayerTabOverlay lista, boolean soMedir) {
         var mc = Minecraft.getInstance();
         if (!ativo(mc)) return false;
-        if (Huds.TAB.oculto && !soMedir) return true;
+        if (Huds.TAB.some() && !soMedir) return true;
         try {
             prepararIcones(); Letras.arrumar();
             pintar(g, mc, jogadores.stream().limit(80).map(i -> ler(i, lista.getNameForDisplay(i))).toList(), jogadores.size(), soMedir);
             return true;
         } catch (Exception | LinkageError e) { falha = true; e.printStackTrace(); return false; }
     }
+
+    /** Prévia do editor quando o servidor não mandou o placar. */
+    static void amostra(GuiGraphicsExtractor g, boolean soMedir) {
+        var mc = Minecraft.getInstance();
+        if (falha || mc.player == null) return;
+        try {
+            prepararIcones(); Letras.arrumar();
+            if (turma == null) {
+                turma = new ArrayList<>();
+                turma.add(new Linha(new PlayerInfo(mc.player.getGameProfile(), false), mc.player.getGameProfile().name(), "PLAYER", new int[] {0xb9cdd3}, "Náris", 2));
+                for (var p : Amostras.TURMA) turma.add(new Linha(new PlayerInfo(new com.mojang.authlib.GameProfile(UUID.nameUUIDFromBytes(p[0].getBytes()), p[0]), false), p[0], p[1],
+                    new int[] {Integer.parseInt(p[3], 16)}, p[2], p[1].equals("VIP") ? 1 : p[1].equals("PLAYER") ? 2 : 0));
+            }
+            pintar(g, mc, turma, turma.size(), soMedir);
+        } catch (Exception | LinkageError e) { falha = true; e.printStackTrace(); }
+    }
+    private static List<Linha> turma;
 
     private static void pintar(GuiGraphicsExtractor g, Minecraft mc, List<Linha> linhas, int total, boolean soMedir) {
         double gs = mc.getWindow().getGuiScale();

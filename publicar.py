@@ -15,7 +15,7 @@ Opções:
     --notas TEXTO   texto da release, mostrado no registro do launcher após atualizar
     --rev N         republica a mesma versão do mod com outra revisão (ex.: trocou o Sodium)
     --local PASTA   não usa o GitHub: grava manifest.json e arquivos na PASTA (teste)
-    --novidades     só lista versões novas de Fabric API, Sodium e Iris no Modrinth
+    --novidades     só lista versões novas dos mods de pacote.json no Modrinth
     --mod VERSAO    reutiliza o mod versionado e o JAR em dist (ex.: 2.7.2) em vez das fontes em teste
                     (útil para lançar um launcher novo sem levar um mod ainda em teste)
 
@@ -176,7 +176,7 @@ def montar_mrpack(man, id_pacote):
         "game": "minecraft",
         "versionId": id_pacote,
         "name": "Galáxico",
-        "summary": "Mods do servidor Galáxico: Galáxico, Fabric API, Sodium e Iris.",
+        "summary": "Mods do servidor Galáxico: Galáxico, Fabric API, Sodium, Iris, Just Enough Items e MezzConfig.",
         "files": [{
             "path": f"mods/{m['arquivo']}",
             "hashes": {"sha1": m["sha1"], "sha512": m["sha512"]},

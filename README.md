@@ -2,6 +2,12 @@
 
 O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
 
+## Receitas no JEI (2.10.58)
+
+O pacote inclui o Just Enough Items 31.24.0.132 e o MezzConfig 0.7.6, baixados do Modrinth. Com o inventário aberto e o mouse sobre um item, **R** mostra como obter, com a bancada e os ingredientes, e **U** mostra onde ele é usado. As receitas vêm do servidor. As telas usam o visual dos inventários do Galáxico.
+
+No editor de HUD, **Espaço** esconde e mostra o painel. É possível ocultar ou exibir tudo, ocultar no jogo ou só na edição e escolher o tamanho de cada bancada.
+
 ## Brilho dos minérios com Complementary Unbound
 
 Atualize pelo launcher, abra o Minecraft e selecione o ZIP original do Complementary Unbound no Iris. Em **Glowing Ores**, deixe **Enable Glowing Ores** em **Set By Style** ou **ON** e habilite **Glowing Modded Ores** para os veios personalizados. Use **Ore Glow Strength** para ajustar a intensidade.

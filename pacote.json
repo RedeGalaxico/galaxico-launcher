@@ -11,6 +11,8 @@
   "mods": [
     {"id": "fabric-api", "nome": "Fabric API", "versao": "0.166.2+26.3", "modrinth": "Zns5SSRA"},
     {"id": "sodium", "nome": "Sodium", "versao": "mc26.3-0.9.2-fabric", "modrinth": "bAZQdGpg"},
-    {"id": "iris", "nome": "Iris", "versao": "1.11.7+26.3-fabric", "modrinth": "vTN4NRGW"}
+    {"id": "iris", "nome": "Iris", "versao": "1.11.7+26.3-fabric", "modrinth": "vTN4NRGW"},
+    {"id": "jei", "nome": "Just Enough Items", "versao": "31.24.0.132", "modrinth": "s5IfQyC6"},
+    {"id": "mezz_config", "nome": "MezzConfig", "versao": "0.7.6", "modrinth": "MzGKWwYI"}
   ]
 }

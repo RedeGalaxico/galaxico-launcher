@@ -76,9 +76,66 @@ public final class Telas {
         ScreenEvents.AFTER_INIT.register((mc, tela, l, a) -> {
             String k = chave(tela);
             if (k == null || mc.player == null) return;
+            VISTAS.add(k);
             var partes = Screens.getWidgets(tela);
             if (partes.stream().noneMatch(p -> p instanceof Controle)) partes.add(new Controle(k));
         });
+    }
+
+    // ---- Lista do editor de HUDs ----------------------------------------------
+
+    /** Uma tela da lista: chave do tamanho salvo, nome mostrado e medida aproximada em unidades da interface. */
+    record Tela(String chave, String nome, int l, int a) {}
+
+    private static String traduzir(String k) { return Component.translatable(k).getString(); }
+    private static void por(List<Tela> t, String chave, String nome, int l, int a) {
+        if (t.stream().noneMatch(x -> x.chave.equals(chave))) t.add(new Tela(chave, nome, l, a));
+    }
+
+    /** Bancadas do Galáxico, telas comuns do jogo e qualquer outra que já tenha tamanho salvo. */
+    static List<Tela> conhecidas() {
+        var t = new ArrayList<Tela>();
+        // Títulos que o GalaxicoBancadas manda nos diálogos: a chave depende deles.
+        for (String s : new String[] {"Bancada de Montagem", "Bancada de Ferramentas", "Bancada de Armamentos", "Calibrador de Lâminas",
+            "Forja de Trajes", "Oficina de Propulsão", "Ateliê de Acabamentos", "Bancada de Hangar", "Jetpack"}) por(t, "Painel " + s, s, 384, 216);
+        por(t, "Diário", traduzir("galaxico.telas.diario"), 384, 200);
+        por(t, "Shop (/)", traduzir("galaxico.telas.loja"), 176, 222);
+        por(t, "Painel Central de ajuda", "Central de ajuda", 384, 216);
+        por(t, "Painel Rotas orbitais", "Rotas orbitais", 384, 216);
+        por(t, "Painel Manopla Modular de Ferrum", "Manopla Modular de Ferrum", 384, 216);
+        por(t, "Bolsa de Campo", "Bolsa de Campo", 176, 222);
+        por(t, "Saque individual", "Saque individual", 176, 168);
+        por(t, "Provisões compartilhadas", "Provisões compartilhadas", 176, 168);
+        por(t, "InventoryScreen", traduzir("container.inventory"), 176, 166);
+        por(t, "CreativeModeInventoryScreen", traduzir("galaxico.telas.criativo"), 195, 136);
+        // Baús usam o título traduzido pelo próprio jogo.
+        for (String s : new String[] {"chest", "chestDouble", "barrel", "enderchest", "shulkerBox"}) {
+            String nome = traduzir("container." + s);
+            por(t, limpo(nome), nome, 176, s.equals("chestDouble") ? 222 : 168);
+        }
+        String[][] jogo = {{"CraftingScreen", "container.crafting"}, {"FurnaceScreen", "container.furnace"}, {"BlastFurnaceScreen", "container.blast_furnace"},
+            {"SmokerScreen", "container.smoker"}, {"AnvilScreen", "container.repair"}, {"EnchantmentScreen", "container.enchant"}, {"SmithingScreen", "container.upgrade"},
+            {"GrindstoneScreen", "container.grindstone_title"}, {"StonecutterScreen", "container.stonecutter"}, {"BrewingStandScreen", "container.brewing"},
+            {"CartographyTableScreen", "container.cartography_table"}, {"LoomScreen", "container.loom"}, {"HopperScreen", "container.hopper"},
+            {"DispenserScreen", "container.dispenser"}, {"CrafterScreen", "container.crafter"}, {"BeaconScreen", "container.beacon"}, {"MerchantScreen", "entity.minecraft.villager"}};
+        for (var s : jogo) por(t, s[0], traduzir(s[1]), s[0].equals("MerchantScreen") ? 276 : s[0].equals("BeaconScreen") ? 230 : 176, 166);
+        // As já ajustadas em outra tela e as abertas desde que o jogo começou.
+        for (var fontes : List.of(TAMANHOS.keySet(), VISTAS)) for (String k : fontes) {
+            boolean painel = k.startsWith("Painel ");
+            por(t, k, painel ? k.substring(7).isBlank() ? k.strip() : k.substring(7) : k, painel ? 384 : 176, painel ? 216 : 222);
+        }
+        return t;
+    }
+    private static final Set<String> VISTAS = new TreeSet<>();
+
+    /** Escala da interface nas opções do jogo, já limitada à janela. */
+    static int padrao() { var mc = Minecraft.getInstance(); return mc.getWindow().calculateScale(mc.options.guiScale().get(), mc.isEnforceUnicode()); }
+    static int limite() { return Math.max(1, maximo(Minecraft.getInstance())); }
+    static int tamanho(String k) { Integer t = TAMANHOS.get(k); return t == null ? padrao() : Math.clamp(t, 1, limite()); }
+    /** Mudança feita no editor, sem a tela aberta. Passo 0 volta ao padrão. */
+    static void escolher(String k, int passo) {
+        if (passo == 0) TAMANHOS.remove(k); else TAMANHOS.put(k, Math.clamp(tamanho(k) + passo, 1, limite()));
+        Huds.salvar();
     }
 
     private static void mudar(String k, int passo) {
@@ -91,6 +148,7 @@ public final class Telas {
 
     /** Fica no canto da tela aberta: − tamanho +. O botão direito volta ao tamanho das opções. */
     private static final class Controle extends AbstractWidget {
+        private static final boolean COM_JEI = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("jei");
         private final String chave;
         Controle(String chave) {
             super(0, 4, 92, 14, Component.translatable("galaxico.telas.tamanho"));
@@ -98,7 +156,8 @@ public final class Telas {
         }
         @Override protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float dt) {
             var mc = Minecraft.getInstance();
-            setX(g.guiWidth() - width - 4); setY(g.guiHeight() - height - 4);
+            // Com o JEI, o canto direito tem a busca e a engrenagem dele; o esquerdo, dois botões até perto de 48.
+            setX(COM_JEI ? 54 : g.guiWidth() - width - 4); setY(g.guiHeight() - height - 4);
             int x = getX(), y = getY(), zona = isMouseOver(mx, my) ? mx < x + 16 ? -1 : mx >= x + width - 16 ? 1 : 0 : 9;
             int atual = mc.getWindow().getGuiScale();
             g.fill(x, y, x + width, y + height, 0xe614282e);

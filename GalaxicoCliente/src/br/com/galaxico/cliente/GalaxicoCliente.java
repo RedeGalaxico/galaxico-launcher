@@ -53,6 +53,7 @@ public final class GalaxicoCliente implements ClientModInitializer {
         br.com.galaxico.cliente.anim.PoseCompartilhada.registrar();
         br.com.galaxico.cliente.jetpack.AgulhaCliente.register();
         br.com.galaxico.cliente.itens.Itens3D.registrar();
+        br.com.galaxico.cliente.jei.Receitas.registrar();
         var grupo = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("galaxico", "visual"));
         teclaAnimacoes = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.galaxico.animacoes",
             InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), grupo));

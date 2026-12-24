@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "galaxico",
-  "version": "2.10.57",
+  "version": "2.10.58",
   "name": "Galáxico",
   "description": "Melhorias visuais do servidor Galáxico: armaduras 3D dos oito planetas com tecidos em movimento, animações de corpo em primeira e terceira pessoa, 30 jetpacks animados com fogo e partículas próprias, itens 3D (.gxi) com ossos, animações, efeitos e poses de braço, e zoom de Paralaxe. Agulhas modulares com piloto animado, motores independentes e suspensão. Céus e luas planetários com esferas 3D durante a aproximação no Espaço. Opcional: o servidor funciona sem o mod.",
   "authors": [
@@ -15,11 +15,15 @@
     "client": [
       "br.com.galaxico.cliente.GalaxicoCliente",
       "br.com.galaxico.atmosferas.Orbita"
+    ],
+    "jei_mod_plugin": [
+      "br.com.galaxico.cliente.jei.PluginJei"
     ]
   },
   "mixins": [
     "galaxico.mixins.json",
-    "atmosferas.mixins.json"
+    "atmosferas.mixins.json",
+    "jei.galaxico.mixins.json"
   ],
   "depends": {
     "minecraft": "26.3",

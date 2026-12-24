@@ -14,6 +14,11 @@ public final class Vitais {
     private Vitais() {}
 
     static boolean ativos() { return System.nanoTime() - visto < 1_500_000_000L; }
+    /** Placas do servidor: as que estão na tela ou, no criativo, as que voltarão a aparecer. */
+    static boolean cartas() {
+        var modo = Minecraft.getInstance().gameMode;
+        return ativos() || modo != null && !modo.canHurtPlayer() && Amostras.vitais();
+    }
     public static boolean eh(Component c) {
         boolean sim = c != null && c.getContents() instanceof TranslatableContents t && t.getKey().equals(CHAVE)
             && t.getArgs().length > 1 && t.getArgs()[1] instanceof Component && "%2$s".equals(I18nBruto.de(CHAVE));
@@ -29,7 +34,7 @@ public final class Vitais {
 
     /** Devolve false quando nada foi movido ou o formato mudou: o jogo desenha a linha original. */
     public static boolean desenhar(GuiGraphicsExtractor g, Component mensagem) {
-        if (Huds.ARMADURA.padrao() && Huds.VIDA.padrao() && Huds.FOME.padrao() && Huds.AVISOS.padrao()) return false;
+        if (Huds.ARMADURA.intacto() && Huds.VIDA.intacto() && Huds.FOME.intacto() && Huds.AVISOS.intacto()) return false;
         var linha = (Component) ((TranslatableContents) mensagem.getContents()).getArgs()[1];
         var partes = linha.getSiblings();
         int um = -1, dois = -1;

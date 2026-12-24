@@ -21,7 +21,7 @@ abstract class PainelMixin {
 
     @ModifyConstant(method="extractRenderState",constant=@Constant(intValue=12))
     private int galaxico$margem(int valor) {
-        return galaxico$instrumentos==null?valor:galaxico$instrumentos.base();
+        return galaxico$instrumentos==null?br.com.galaxico.cliente.Barras.margem(valor):galaxico$instrumentos.base();
     }
 
     @Redirect(method="extractRenderState",at=@At(value="INVOKE",target="Ljava/util/Map;values()Ljava/util/Collection;"))

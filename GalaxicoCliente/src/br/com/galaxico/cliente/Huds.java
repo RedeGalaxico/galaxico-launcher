@@ -17,6 +17,8 @@ public enum Huds {
     float fx = -1, fy = -1, escala = 1;
     /** Escolhido no editor para não aparecer. */
     boolean oculto;
+    /** Só enquanto o editor está aberto, nunca salvos: escondidos para ver melhor e trocados pela prévia. */
+    static final java.util.EnumSet<Huds> NA_EDICAO = java.util.EnumSet.noneOf(Huds.class), COM_PREVIA = java.util.EnumSet.noneOf(Huds.class);
     /** Alinhamento automático do editor. */
     static boolean ima = true;
     /** Pontos no mundo que levam até o objetivo do diário. */
@@ -40,6 +42,12 @@ public enum Huds {
     Huds(String nome) { this.nome = nome; }
 
     boolean padrao() { return fx < 0 && fy < 0 && escala == 1 && !oculto; }
+    /** Escondido agora, de vez ou só na edição. */
+    boolean some() { return oculto || NA_EDICAO.contains(this); }
+    /** O verdadeiro não aparece: escondido ou trocado pela prévia do editor. */
+    private boolean fora() { return some() || COM_PREVIA.contains(this); }
+    /** Pode ser desenhado direto pelo jogo, sem nenhum ajuste. */
+    boolean intacto() { return padrao() && !fora(); }
     void redefinir() { fx = fy = -1; escala = 1; oculto = false; }
     boolean visivel() { return System.nanoTime() - visto < 250_000_000L; }
 
@@ -66,22 +74,24 @@ public enum Huds {
         return switch (this) {
             case PLACAR -> { float s = PlacarHud.escala(l, a); int w = Math.round(129 * s), h = Math.round(204 * s); yield new float[] {l - w - 8, (a - h) / 2, w, h}; }
             case TAB -> new float[] {(l - 240) / 2f, 10, 240, 130};
-            case NAVE -> barraEm(l, 242, 84);
+            case NAVE -> emY(barraEm(l, 242, br.com.galaxico.cliente.jetpack.HudCabine.altura()), 4);
             case JETPACK -> barraEm(l, 214, 46);
             case AMBIENTE, MISSAO -> barraEm(l, 214, 19 * barras + 1);
             case CHEFES -> barraEm(l, 214, 19 * barras + 4);
-            case ARMADURA -> Vitais.ativos() ? new float[] {l / 2 - 91, a - 65, 58, 23} : new float[] {l / 2 - 91, a - 49, 81, 9};
-            case VIDA -> Vitais.ativos() ? new float[] {l / 2 - 29, a - 65, 58, 23} : new float[] {l / 2 - 91, a - 39, 81, 9};
-            case FOME -> Vitais.ativos() ? new float[] {l / 2 + 33, a - 65, 58, 23} : new float[] {l / 2 + 10, a - 39, 81, 9};
+            case ARMADURA -> Vitais.cartas() ? new float[] {l / 2 - 91, a - 65, 58, 23} : new float[] {l / 2 - 91, a - 49, 81, 9};
+            case VIDA -> Vitais.cartas() ? new float[] {l / 2 - 29, a - 65, 58, 23} : new float[] {l / 2 - 91, a - 39, 81, 9};
+            case FOME -> Vitais.cartas() ? new float[] {l / 2 + 33, a - 65, 58, 23} : new float[] {l / 2 + 10, a - 39, 81, 9};
             case EFEITOS -> new float[] {l - 102, 0, 102, 52};
-            case ITENS -> new float[] {l / 2f - 91, a - 40, 182, 40};
+            case ITENS -> new float[] {l / 2f - 91, a - 36, 182, 36};
             case AVISOS -> new float[] {l / 2f - 100, a - 78, 200, 13};
-            case TITULO -> new float[] {l / 2f - 100, a / 2f - 45, 200, 70};
-            case CHAT -> new float[] {0, a - 130, Math.min(330, l), 88};
+            case TITULO -> new float[] {l / 2f - 100, a / 2f - 45, 200, 74};
+            case CHAT -> new float[] {0, a - 130, Math.min(330, l), 90};
         };
     }
 
     private static float[] barraEm(int l, float w, float h) { w = Math.min(w, l - 4); return new float[] {(l - w) / 2f, 1, w, h}; }
+
+    private static float[] emY(float[] n, float y) { n[1] = y; return n; }
 
     /** Onde o editor mostra o HUD ainda no lugar original. As barras ausentes ficam lado a lado para não se cobrirem. */
     float[] lugar(int l, int a) {
@@ -89,9 +99,18 @@ public enum Huds {
         if (!barra()) return n;
         if (visivel() && topo >= 0) n[1] = topo;
         else {
-            float meio = l / 2f;
-            n[0] = Math.clamp(switch (this) { case JETPACK, MISSAO -> meio - 127 - n[2]; case AMBIENTE, CHEFES -> meio + 127; default -> n[0]; }, 0, Math.max(0, l - n[2]));
-            n[1] = switch (this) { case MISSAO -> 60; case CHEFES -> 34; default -> 1; };
+            if (this == NAVE) return n;
+            float meio = l / 2f; boolean esquerda = this == JETPACK || this == MISSAO, segundo = this == MISSAO || this == CHEFES;
+            if (l >= 690) { // cabe dos dois lados da nave
+                n[0] = esquerda ? meio - 127 - n[2] : meio + 127;
+                n[1] = !segundo ? 1 : esquerda ? 50 : 42;
+                return n;
+            }
+            // Tela estreita: embaixo da nave e das barras de verdade que estiverem no centro.
+            float y = 6 + br.com.galaxico.cliente.jetpack.HudCabine.altura();
+            for (var h : values()) if (h.barra() && h.visivel() && h.padrao() && h.topo >= 0) y = Math.max(y, h.topo + h.natural(l, a)[3] + 2);
+            if (l >= 432) { n[0] = esquerda ? meio - 2 - n[2] : meio + 2; n[1] = y + (!segundo ? 0 : esquerda ? 49 : 41); }
+            else n[1] = y + switch (this) { case JETPACK -> 0; case MISSAO -> 48; case AMBIENTE -> 69; default -> 109; };
         }
         return n;
     }
@@ -103,7 +122,7 @@ public enum Huds {
         g.pose().pushMatrix();
         if (base != null && this != ITENS) g.pose().set(base);
         // Oculto vai para fora da tela: o que o jogo mede e desenha dentro dele continua funcionando.
-        if (oculto) { g.pose().translate(-30000, 0); return; }
+        if (fora()) { g.pose().translate(-30000, 0); return; }
         if (padrao()) return;
         g.pose().translate(x, y);
         g.pose().scale(escala, escala);

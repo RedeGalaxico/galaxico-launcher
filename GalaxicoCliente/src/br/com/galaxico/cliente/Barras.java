@@ -1,5 +1,6 @@
 package br.com.galaxico.cliente;
 
+import br.com.galaxico.cliente.jetpack.HudCabine;
 import java.util.*;
 import net.minecraft.client.gui.components.LerpingBossEvent;
 import net.minecraft.network.chat.*;
@@ -39,12 +40,12 @@ public final class Barras {
         var passadas = new ArrayList<Huds>(); passadas.add(null);
         var conta = new EnumMap<Huds, Integer>(Huds.class);
         for (var b : barras) conta.merge(dono(b.getName()), 1, Integer::sum);
-        float y = conta.containsKey(Huds.NAVE) && Huds.NAVE.padrao() ? 84 : 1;
+        float y = conta.containsKey(Huds.NAVE) && Huds.NAVE.intacto() ? 4 + HudCabine.desenhada() : previaDaNave() ? 4 + HudCabine.altura() : 1;
         for (var b : barras) {
             var h = dono(b.getName());
             if (!h.visivel()) h.topo = -1;
             h.barras = conta.get(h);
-            if (h.padrao()) {
+            if (h.intacto()) {
                 if (h != Huds.NAVE) { if (!Huds.novo(h)) h.topo = y; y += 19; } else h.topo = 2;
             } else if (MOVIDOS.add(h)) passadas.add(h);
             Huds.marcar(h);
@@ -52,6 +53,9 @@ public final class Barras {
         Huds.fimDaMedida();
         return passadas;
     }
+    /** A prévia da nave ocupa o topo: as outras barras descem, como em um voo de verdade. */
+    private static boolean previaDaNave() { return Huds.COM_PREVIA.contains(Huds.NAVE) && Huds.NAVE.padrao() && !Huds.NAVE.some(); }
+    public static int margem(int original) { return filtrando && atual == null && previaDaNave() ? original + HudCabine.altura() + 3 : original; }
     public static void atual(Huds h) { atual = h; filtrando = true; }
     public static void fim() { filtrando = false; atual = null; }
     public static Collection<LerpingBossEvent> filtrar(Collection<LerpingBossEvent> barras) {
