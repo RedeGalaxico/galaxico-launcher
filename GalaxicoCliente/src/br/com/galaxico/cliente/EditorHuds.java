@@ -40,7 +40,7 @@ public final class EditorHuds extends Screen {
     // ---- Caixa de ferramentas -------------------------------------------------
 
     private int caixaL() { return Math.min(LARGO, width - 4); }
-    private int caixaA() { return 53 + (lista ? 6 + (Huds.values().length + 2) / 3 * LINHA : 0); }
+    private int caixaA() { return 70 + (lista ? 6 + (Huds.values().length + 2) / 3 * LINHA : 0); }
     private int esquerda() { return Math.round(caixaX * Math.max(0, width - caixaL())); }
     private int topo() { return Math.round(caixaY * Math.max(0, height - caixaA())); }
     private boolean naCaixa(double mx, double my) { return mx >= esquerda() && mx < esquerda() + caixaL() && my >= topo() && my < topo() + caixaA(); }
@@ -63,15 +63,16 @@ public final class EditorHuds extends Screen {
             x = botao(x, y + 18, t(h.oculto ? "mostrar" : "ocultar"), h.oculto ? MENTA : MARFIM, () -> h.oculto ^= true);
             botao(x, y + 18, t("voltar"), MARFIM, h::redefinir);
         }
-        x = botao(x0, y + 35, t("lista").copy().append(lista ? " −" : " +"), lista ? MENTA : MARFIM, () -> lista ^= true);
-        x = botao(x, y + 35, t(Huds.ima ? "ima.sim" : "ima.nao"), Huds.ima ? MENTA : NEVOA, () -> Huds.ima ^= true);
-        botao(x, y + 35, t("redefinir"), MARFIM, () -> { for (var h : Huds.values()) h.redefinir(); Telas.TAMANHOS.clear(); });
+        botao(x0, y + 35, t(Huds.caminho ? "caminho.sim" : "caminho.nao"), Huds.caminho ? MENTA : NEVOA, () -> Huds.caminho ^= true);
+        x = botao(x0, y + 52, t("lista").copy().append(lista ? " −" : " +"), lista ? MENTA : MARFIM, () -> lista ^= true);
+        x = botao(x, y + 52, t(Huds.ima ? "ima.sim" : "ima.nao"), Huds.ima ? MENTA : NEVOA, () -> Huds.ima ^= true);
+        botao(x, y + 52, t("redefinir"), MARFIM, () -> { for (var h : Huds.values()) h.redefinir(); Telas.TAMANHOS.clear(); Huds.caminho = true; });
         int w = font.width(t("concluir")) + 10;
-        botoes.add(new Botao(esquerda() + caixaL() - 6 - w, y + 35, w, t("concluir"), OURO, this::onClose));
+        botoes.add(new Botao(esquerda() + caixaL() - 6 - w, y + 52, w, t("concluir"), OURO, this::onClose));
     }
 
     private Huds naLista(double mx, double my) {
-        int x = esquerda() + 5, y = topo() + 54;
+        int x = esquerda() + 5, y = topo() + 71;
         if (!lista || mx < x || my < y || mx >= x + COLUNA * 3) return null;
         int i = (int) ((my - y) / LINHA) * 3 + (int) ((mx - x) / COLUNA);
         return i < Huds.values().length ? Huds.values()[i] : null;
@@ -96,7 +97,7 @@ public final class EditorHuds extends Screen {
         if (!lista) return;
         var em = naLista(mx, my);
         for (var h : Huds.values()) {
-            int cx = x + 5 + h.ordinal() % 3 * COLUNA, cy = y + 54 + h.ordinal() / 3 * LINHA;
+            int cx = x + 5 + h.ordinal() % 3 * COLUNA, cy = y + 71 + h.ordinal() / 3 * LINHA;
             if (h == em || h == escolhido) g.fill(cx, cy, cx + COLUNA - 2, cy + LINHA - 1, h == em ? 0x4048dbf1 : 0x2048dbf1);
             g.outline(cx + 2, cy + 2, 8, 8, h.oculto ? APAGADO : MENTA);
             if (!h.oculto) g.fill(cx + 4, cy + 4, cx + 8, cy + 8, MENTA);

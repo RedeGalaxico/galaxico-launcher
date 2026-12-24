@@ -25,6 +25,8 @@
   "galaxico.huds.oculto": "hidden",
   "galaxico.huds.voltar": "Reset",
   "galaxico.huds.lista": "Show / hide",
+  "galaxico.huds.caminho.sim": "Path to objective: shown",
+  "galaxico.huds.caminho.nao": "Path to objective: hidden",
   "galaxico.huds.ima.sim": "Snap: on",
   "galaxico.huds.ima.nao": "Snap: off",
   "galaxico.huds.nome.placar": "Scoreboard",

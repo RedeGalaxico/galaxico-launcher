@@ -25,6 +25,15 @@ public final class Marcador {
         vivo=s.equals("\uead4");
         return true;
     }
+    /** Pontos do caminho do diário. Pilotando, os mesmos pontos são a rota da nave e continuam visíveis. */
+    public static boolean caminhoOculto(Entity e){
+        if(br.com.galaxico.cliente.Huds.caminho || !(e instanceof Display.TextDisplay))return false;
+        var eu=Minecraft.getInstance().player;
+        if(eu==null||eu.isPassenger())return false;
+        var texto=((Texto)e).galaxico$texto();
+        String s=texto.getString();
+        return s.equals("●") || s.startsWith("\ue000") && texto.toString().contains("galaxico_rotas:trilha");
+    }
     static Display.TextDisplay atual(Minecraft mc){
         if(mc.level==null||System.nanoTime()-visto>150_000_000L)return null;
         var e=mc.level.getEntity(identificador);

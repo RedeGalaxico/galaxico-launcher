@@ -22,6 +22,6 @@ abstract class TextoMarcadorMixin implements Marcador.Texto {
 abstract class MarcadorMixin {
     @Inject(method="shouldRender",at=@At("HEAD"),cancellable=true)
     private void galaxico$marcador(Entity e,Frustum frustum,double x,double y,double z,float parcial,CallbackInfoReturnable<Boolean> ci){
-        if(e instanceof Display.TextDisplay && Marcador.receber(e))ci.setReturnValue(false);
+        if(e instanceof Display.TextDisplay && (Marcador.receber(e) || Marcador.caminhoOculto(e)))ci.setReturnValue(false);
     }
 }

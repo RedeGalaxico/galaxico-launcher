@@ -25,6 +25,8 @@
   "galaxico.huds.oculto": "oculto",
   "galaxico.huds.voltar": "Voltar",
   "galaxico.huds.lista": "Mostrar / ocultar",
+  "galaxico.huds.caminho.sim": "Caminho até o objetivo: visível",
+  "galaxico.huds.caminho.nao": "Caminho até o objetivo: oculto",
   "galaxico.huds.ima.sim": "Ímã: sim",
   "galaxico.huds.ima.nao": "Ímã: não",
   "galaxico.huds.nome.placar": "Placar",

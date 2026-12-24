@@ -19,6 +19,8 @@ public enum Huds {
     boolean oculto;
     /** Alinhamento automático do editor. */
     static boolean ima = true;
+    /** Pontos no mundo que levam até o objetivo do diário. */
+    public static boolean caminho = true;
     /** Última área ocupada na tela, em unidades da interface. */
     float x, y, w, h;
     long visto;
@@ -124,6 +126,7 @@ public enum Huds {
             var json = JsonParser.parseString(Files.readString(arquivo())).getAsJsonObject();
             if (json.get("telas") instanceof JsonObject telas) for (var k : telas.keySet()) Telas.TAMANHOS.put(k, Math.round(numero(telas, k, 1, 1, 20)));
             if (json.get("ima") instanceof JsonPrimitive v && v.isBoolean()) ima = v.getAsBoolean();
+            if (json.get("caminho") instanceof JsonPrimitive v && v.isBoolean()) caminho = v.getAsBoolean();
             for (var hud : values()) {
                 if (!(json.get(hud.name().toLowerCase()) instanceof JsonObject o)) continue;
                 hud.fx = numero(o, "x", -1, -1, 1); hud.fy = numero(o, "y", -1, -1, 1);
@@ -143,6 +146,7 @@ public enum Huds {
             json.add(hud.name().toLowerCase(), o);
         }
         if (!ima) json.addProperty("ima", false);
+        if (!caminho) json.addProperty("caminho", false);
         var telas = new JsonObject();
         Telas.TAMANHOS.forEach(telas::addProperty);
         if (!Telas.TAMANHOS.isEmpty()) json.add("telas", telas);
