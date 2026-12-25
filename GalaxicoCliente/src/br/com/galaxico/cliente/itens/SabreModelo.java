@@ -51,6 +51,7 @@ final class SabreModelo {
     /** Peças pelo modelo do item. Nulo quando o item não é do conjunto. */
     static SabreModelo punho(Identifier modelo){return modelo==null||!modelo.getNamespace().equals("ecoitems")?null:peca(catalogo().punhos.get(nome(modelo)));}
     static SabreModelo cristal(Identifier modelo){return modelo==null||!modelo.getNamespace().equals("ecoitems")?null:peca(catalogo().cristais.get(nome(modelo)));}
+    static SabreModelo cristal(String cor){return peca(catalogo().cristais.get("cristal_ionico_"+cor));}
     static SabreModelo cristal(int cor){return peca(catalogo().cores.get(Integer.toString(cor&0xffffff)));}
     static void esquecer(){PECAS.clear();catalogo=null;SabreParado.esquecer();}
 

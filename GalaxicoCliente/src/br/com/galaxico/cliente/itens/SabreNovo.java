@@ -234,6 +234,26 @@ final class SabreNovo {
     }
 
     /** O cristal fora do punho, no centro do quadro (17 unidades viram 16 px). */
+    /** Peça parada para a vitrine das bancadas. punho nulo: só o cristal. */
+    static SabreNovo exposto(SabreModelo punho,SabreModelo cristal,boolean aceso){
+        var s=new SabreNovo();s.P=punho;s.C=cristal;s.cristal=cristal!=null;s.enc=s.cristal?1:0;
+        if(aceso&&s.cristal){s.ligado=true;s.lig=s.forca=1;}
+        return s;
+    }
+    /** Caixa da peça como desenhar() e cristalSolto() a põem, já com a vista. Conta a lâmina acesa. */
+    void medir(Matrix4f vista,Vector3f a,Vector3f b){
+        var m=P!=null?P:C;var c=m.d.centro;float k=P!=null?P.d.escala:.9f;
+        var pose=new Matrix4f(vista).translate(8,P!=null?BOCA:8,8).scale(-k,-k,k);
+        if(P==null)pose.translate(-c[0],-c[1],-c[2]);
+        var v=new Vector3f();
+        if(P!=null&&lig>.5f)for(int i=0;i<2;i++){pose.transformPosition(v.set(P.d.lamina.p[0],P.d.lamina.p[1]-i*P.d.lamina.comp,P.d.lamina.p[2]));a.min(v);b.max(v);}
+        var ossos=ossos(m,new Matrix4f());
+        for(int i=0;i<ossos.length;i++){
+            var o=pose.mul(ossos[i],new Matrix4f());var f=m.faces[i];
+            for(int q=0;q<f.length;q+=SabreModelo.QUAD)for(int e=q+4;e<q+SabreModelo.QUAD;e+=5){o.transformPosition(v.set(f[e],f[e+1],f[e+2]));a.min(v);b.max(v);}
+        }
+    }
+
     void cristalSolto(PoseStack pilha,SubmitNodeCollector fila,int luz){
         float k=.9f;var c=C.d.centro;
         pilha.pushPose();

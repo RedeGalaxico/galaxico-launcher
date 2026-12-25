@@ -139,5 +139,19 @@
   "galaxico.bancada.extrair.2": "Dano com a lâmina acesa",
   "galaxico.bancada.dano.0": "Dano",
   "galaxico.bancada.dano.1": "Velocidade",
-  "galaxico.bancada.escolha": "Escolha um item na coluna da esquerda."
+  "galaxico.bancada.escolha": "Escolha um item na coluna da esquerda.",
+  "galaxico.terreno.titulo": "Marcos de Colônia",
+  "galaxico.terreno.total": "Chunks protegidos: %s de %s",
+  "galaxico.terreno.marco": "Marco %s",
+  "galaxico.terreno.abrange": "Abrange %s x %s chunks",
+  "galaxico.terreno.abrange1": "Abrange 1 chunk",
+  "galaxico.terreno.amigos": "QUEM PODE CONSTRUIR",
+  "galaxico.terreno.ninguem": "Só você",
+  "galaxico.terreno.nome": "Nome do jogador",
+  "galaxico.terreno.mostrar": "Mostrar área",
+  "galaxico.terreno.esconder": "Esconder área",
+  "galaxico.terreno.soltar": "Soltar marco",
+  "galaxico.terreno.confirmar": "Confirmar: soltar",
+  "galaxico.terreno.custo1": "Próximo: 1 item",
+  "galaxico.terreno.custo": "Próximo: %s itens"
 }

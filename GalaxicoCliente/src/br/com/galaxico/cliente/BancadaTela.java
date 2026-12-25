@@ -151,8 +151,9 @@ public final class BancadaTela extends Screen {
     private ItemStack icone(int slot) {
         String m = slot >= 0 && slot < icones.size() ? icones.get(slot) : "";
         if (m.isEmpty()) return ItemStack.EMPTY;
-        return ITENS.computeIfAbsent(m, k -> { var s = new ItemStack(Items.PAPER); var i = Identifier.tryParse(k.startsWith("eco:") ? "galaxicoequipamentos:materiais/" + k.substring(4) : k); // "eco:x" é rótulo; a arte fica nos equipamentos
-             if (i != null) s.set(DataComponents.ITEM_MODEL, i); return s; });
+        return ITENS.computeIfAbsent(m, k -> { var s = new ItemStack(Items.PAPER); 
+            // "eco:x" é só um rótulo da tela antiga; a arte desses materiais fica no pacote dos equipamentos.
+            var i = Identifier.tryParse(k.startsWith("eco:") ? "galaxicoequipamentos:materiais/" + k.substring(4) : k); if (i != null) s.set(DataComponents.ITEM_MODEL, i); return s; });
     }
     /** Onde começam os ícones dos materiais em cada bancada. */
     private int baseMateriais() {
@@ -578,7 +579,17 @@ public final class BancadaTela extends Screen {
     /** O modelo do visor nasce deslocado para o octógono da tela antiga; aqui ele volta para o centro. */
     private void produto(GuiGraphicsExtractor g, float cx, float cy, float lado) {
         var m = visor.get(DataComponents.ITEM_MODEL);
-        if (visor.isEmpty() || m != null && m.getPath().contains("vazio")) return;
+        if (visor.isEmpty() || m != null && m.getPath().contains("vazio")) {
+            // Produto sem peça de visor (os Marcos de Colônia, por exemplo): gira o próprio modelo do item escolhido.
+            for (var t : serie("b/")) if (!t.vivo()) {
+                var i = icone(63 + indice(t)).get(DataComponents.ITEM_MODEL);
+                if (i == null) return;
+                var s = ITENS.computeIfAbsent("vitrine " + i, k -> { var q = new ItemStack(Items.PAPER); q.set(DataComponents.ITEM_MODEL, br.com.galaxico.cliente.itens.Vitrine.modelo(i)); return q; });
+                float e = lado / 58;
+                g.pose().pushMatrix(); g.pose().translate(cx, cy); g.pose().scale(e, e); g.item(s, -8, -8); g.pose().popMatrix(); return;
+            }
+            return;
+        }
         boolean deslocado = m != null && m.getNamespace().equals("galaxico_visor_66");
         float e = lado / (deslocado ? 58 : 16);
         g.pose().pushMatrix(); g.pose().translate(cx, cy); g.pose().scale(e, e);

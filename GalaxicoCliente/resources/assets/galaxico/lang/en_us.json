@@ -139,5 +139,19 @@
   "galaxico.bancada.extrair.2": "Ignited damage",
   "galaxico.bancada.dano.0": "Damage",
   "galaxico.bancada.dano.1": "Speed",
-  "galaxico.bancada.escolha": "Pick an item in the left column."
+  "galaxico.bancada.escolha": "Pick an item in the left column.",
+  "galaxico.terreno.titulo": "Colony Markers",
+  "galaxico.terreno.total": "Protected chunks: %s of %s",
+  "galaxico.terreno.marco": "Marker %s",
+  "galaxico.terreno.abrange": "Covers %s x %s chunks",
+  "galaxico.terreno.abrange1": "Covers 1 chunk",
+  "galaxico.terreno.amigos": "WHO CAN BUILD",
+  "galaxico.terreno.ninguem": "Only you",
+  "galaxico.terreno.nome": "Player name",
+  "galaxico.terreno.mostrar": "Show area",
+  "galaxico.terreno.esconder": "Hide area",
+  "galaxico.terreno.soltar": "Release marker",
+  "galaxico.terreno.confirmar": "Confirm release",
+  "galaxico.terreno.custo1": "Next: 1 item",
+  "galaxico.terreno.custo": "Next: %s items"
 }

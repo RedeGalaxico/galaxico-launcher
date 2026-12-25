@@ -32,12 +32,19 @@ import java.util.regex.Pattern;
 
 /**
  * Visor das bancadas. O pacote só consegue mostrar uma imagem ou uma versão da peça feita de retângulos. Com o mod, armaduras e
- * jetpacks aparecem ali com a mesma malha que vai no corpo, girando devagar e com o motor no estado escolhido na Oficina.
+ * jetpacks aparecem ali com a mesma malha que vai no corpo, girando devagar e com o motor no estado escolhido na Oficina. Sabres,
+ * empunhaduras e cristais usam a malha da mão. Item sem peça pronta para o visor pede {@link #modelo}: gira o próprio modelo dele,
+ * então item novo ou refeito aparece certo sem nenhum arquivo a mais.
  */
 public final class Vitrine implements SpecialModelRenderer<Vitrine.Peca> {
     private static final Vitrine INSTANCIA = new Vitrine();
     private static final Pattern CAMINHO = Pattern.compile(
         "(?:visor|estado/([a-z0-9_]+))/galaxicoequipamentos/(?:jetpack/(ignea|umbra|aster)(?:_v(\\d+))?|([a-z]+)(?:/v(\\d+))?/(helmet|chestplate|leggings|boots))");
+    /** galaxico:vitrine/<namespace>/<caminho>: o item sem peça de visor, no modelo em uso. */
+    private static final String AO_VIVO = "vitrine/";
+    private static final Pattern LAMINA = Pattern.compile("(?:visor|estado/(acesa|apagada)_([a-z]+))/ecoitems/((?:[a-z0-9_]+/)*[a-z0-9_]+)");
+    /** Largura e altura da área do visor, em blocos: as mesmas 58 unidades das peças do pacote. */
+    private static final float AREA = 58 / 16f;
     private static final List<String> PECAS = List.of("helmet", "chestplate", "leggings", "boots");
     private static final Map<Identifier, Peca> PRONTAS = new HashMap<>();
     /** Uma volta a cada seis segundos. */
@@ -52,9 +59,11 @@ public final class Vitrine implements SpecialModelRenderer<Vitrine.Peca> {
         Modelo armadura;
         int lugar;
         JatoVitrine jato;
+        SabreNovo sabre;
+        ItemStackRenderState item;
         final Vector3f centro = new Vector3f();
         final Vector3f[] meios = new Vector3f[ANGULOS];
-        float lado, escala;
+        float lado, escala, largura;
         Vector3fc[] pontos;
     }
 
@@ -66,7 +75,9 @@ public final class Vitrine implements SpecialModelRenderer<Vitrine.Peca> {
                                  Level mundo, ItemOwner dono, int semente) {
         if (ctx != ItemDisplayContext.GUI || pilha == desvio || pilha.isEmpty()) return false;
         var id = pilha.get(DataComponents.ITEM_MODEL);
-        if (id == null || !id.getNamespace().startsWith("galaxico_") || !id.getPath().contains("/galaxicoequipamentos/")) return false;
+        if (id == null || !id.getNamespace().startsWith("galaxico")) return false;
+        if (id.getNamespace().equals("galaxico") && id.getPath().startsWith(AO_VIVO)) return aoVivo(resolvedor, estado, pilha, id, mundo, dono, semente);
+        if (!id.getPath().contains("/galaxicoequipamentos/") && !id.getPath().contains("/ecoitems/")) return false;
         var peca = PRONTAS.containsKey(id) ? PRONTAS.get(id) : criar(id);
         if (peca == null || peca.armadura != null && !Opcoes.armaduras3d) return false;
         var acesso = (ItemStateAccessor) estado;
@@ -92,8 +103,60 @@ public final class Vitrine implements SpecialModelRenderer<Vitrine.Peca> {
         return true;
     }
 
+    /** O modelo que a tela pede para um item sem peça de visor. */
+    public static Identifier modelo(Identifier item) { return Identifier.fromNamespaceAndPath("galaxico", AO_VIVO + item.getNamespace() + "/" + item.getPath()); }
+
+    private static boolean aoVivo(ItemModelResolver resolvedor, ItemStackRenderState estado, ItemStack pilha, Identifier id, Level mundo, ItemOwner dono, int semente) {
+        var peca = PRONTAS.get(id);
+        if (peca == null) {
+            var partes = id.getPath().substring(AO_VIVO.length()).split("/", 2);
+            var item = pilha.copy();
+            item.set(DataComponents.ITEM_MODEL, Identifier.fromNamespaceAndPath(partes[0], partes[1]));
+            peca = new Peca();
+            peca.item = new ItemStackRenderState();
+            resolvedor.appendItemLayers(peca.item, item, ItemDisplayContext.FIXED, mundo, dono, semente);
+            var camadas = (ItemEstadoAccessor) peca.item;
+            for (int i = 0; i < camadas.gx$usadas(); i++) camadas.gx$camadas()[i].setItemTransform(ItemTransform.NO_TRANSFORM);
+            peca.escala = 1 / enquadrar(peca, 1.12f, 1);
+            peca.centro.set(.5f);
+            peca.lado = .9f * AREA;
+            peca.pontos = new Vector3fc[]{new Vector3f(.5f - AREA / 2), new Vector3f(.5f + AREA / 2)};
+            PRONTAS.put(id, peca);
+        }
+        var ultima = peca;
+        var camada = estado.newLayer();
+        camada.clear();
+        camada.setUsesBlockLight(true);
+        camada.setItemTransform(ItemTransform.NO_TRANSFORM);
+        camada.setExtents(() -> ultima.pontos);
+        camada.setupSpecialModel(INSTANCIA, ultima);
+        estado.appendModelIdentityElement(ultima);
+        estado.setAnimated();
+        estado.setOversizedInGui(true);
+        return true;
+    }
+
+    /** Lado do quadro que contém a peça em toda a volta. */
+    private static float enquadrar(Peca p, float folgaAltura, float folgaLargura) {
+        float altura = medirVolta(p);
+        return Math.max(1e-3f, Math.max(altura * folgaAltura, p.largura * folgaLargura));
+    }
+
     private static Peca criar(Identifier id) {
         Peca p = null;
+        var s = LAMINA.matcher(id.getPath());
+        if (s.matches()) {
+            var item = Identifier.fromNamespaceAndPath("ecoitems", s.group(3));
+            var solto = SabreModelo.cristal(item);
+            var punho = SabreModelo.punho(item);
+            if (solto != null || punho != null) {
+                p = new Peca();
+                p.sabre = SabreNovo.exposto(punho, solto != null ? solto : s.group(2) == null ? null : SabreModelo.cristal(s.group(2)), "acesa".equals(s.group(1)));
+                p.escala = 1 / enquadrar(p, 1, .92f);
+            }
+            PRONTAS.put(id, p);
+            return p;
+        }
         var m = CAMINHO.matcher(id.getPath());
         if (m.matches()) try {
             var nova = new Peca();
@@ -126,18 +189,23 @@ public final class Vitrine implements SpecialModelRenderer<Vitrine.Peca> {
     /** Uma peça assimétrica anda de lado quando gira em torno do meio da caixa. O centro da silhueta de cada ângulo corrige isso. Devolve a maior altura vista na volta. */
     private static float medirVolta(Peca p) {
         float altura = 0;
+        p.largura = 0;
         for (int i = 0; i < ANGULOS; i++) {
             var a = new Vector3f(Float.MAX_VALUE);
             var b = new Vector3f(-Float.MAX_VALUE);
             var vista = vista(p, i / (double) ANGULOS);
             if (p.jato != null) p.jato.medir(vista, a, b);
+            else if (p.sabre != null) p.sabre.medir(vista.scale(1 / 16f, new Matrix4f()), a, b);
+            else if (p.item != null) medirItem(p.item, vista, a, b);
             else {
                 var ossos = ossos(p);
                 var vistos = new Matrix4f[ossos.length];
                 for (int o = 0; o < ossos.length; o++) if (ossos[o] != null) vistos[o] = vista.mul(ossos[o], new Matrix4f());
                 p.armadura.medir(p.lugar, vistos, a, b);
             }
+            if (a.x > b.x) { a.set(0); b.set(1); }
             altura = Math.max(altura, b.y - a.y);
+            p.largura = Math.max(p.largura, b.x - a.x);
             p.meios[i] = a.add(b).mul(.5f);
         }
         return altura;
@@ -145,6 +213,10 @@ public final class Vitrine implements SpecialModelRenderer<Vitrine.Peca> {
 
     /** Os eixos do boneco têm Y para baixo e a frente em -Z. A armadura começa de frente e o jetpack mostra o motor. */
     private static Matrix4f vista(Peca p, double fase) {
+        float volta = (float) (fase * Math.PI * 2);
+        // Sabre deitado na diagonal, girando em torno do próprio eixo; cristal e demais itens de pé, vistos um pouco de cima.
+        if (p.sabre != null && p.sabre.P != null) return new Matrix4f().rotateX(.15f).rotateZ((float) -Math.PI / 4).rotateY(volta);
+        if (p.sabre != null || p.item != null) return new Matrix4f().rotateX(p.item != null ? .42f : .2f).rotateY(volta + .5f);
         return new Matrix4f().rotateX(.2f).rotateY((float) (fase * Math.PI * 2 + (p.jato == null ? Math.PI : 0) + .5)).rotateZ((float) Math.PI);
     }
 
@@ -157,6 +229,18 @@ public final class Vitrine implements SpecialModelRenderer<Vitrine.Peca> {
         p.lado = .64f * Math.min(visor[1].x - visor[0].x, visor[1].y - visor[0].y);
         p.pontos = new Vector3fc[]{visor[0], visor[1]};
         return p.lado > 0;
+    }
+
+    /** As camadas desenham meio bloco para trás, como em qualquer item. */
+    private static void medirItem(ItemStackRenderState item, Matrix4f vista, Vector3f a, Vector3f b) {
+        var e = (ItemEstadoAccessor) item;
+        var v = new Vector3f();
+        for (int i = 0; i < e.gx$usadas(); i++) {
+            var c = (CamadaItemAccessor) e.gx$camadas()[i];
+            var ajuste = new Matrix4f(vista).translate(-.5f, -.5f, -.5f).mul(c.gx$ajuste());
+            for (var q : c.gx$faces().all()) for (int k = 0; k < 4; k++) { ajuste.transformPosition(q.position(k), v); a.min(v); b.max(v); }
+            if (c.gx$especial() != null) for (var q : c.gx$cantos().get()) { ajuste.transformPosition(q, v); a.min(v); b.max(v); }
+        }
     }
 
     private static Vector3f[] caixa(ItemEstadoAccessor estado, int de, int ate) {
@@ -196,6 +280,13 @@ public final class Vitrine implements SpecialModelRenderer<Vitrine.Peca> {
         var meio = p.meios[i].lerp(p.meios[(i + 1) % ANGULOS], (float) (fase * ANGULOS - i), new Vector3f());
         pilha.mulPose(new Matrix4f().scale(p.lado * p.escala).translate(meio.negate()).mul(vista(p, fase)));
         if (p.jato != null) p.jato.desenhar(pilha, fila, luz, camada);
+        else if (p.item != null) p.item.submit(pilha, fila, luz, camada, contorno);
+        else if (p.sabre != null) {
+            p.sabre.tempo = System.nanoTime() % 1_000_000_000_000L / 1e9f;
+            pilha.scale(1 / 16f, 1 / 16f, 1 / 16f);
+            if (p.sabre.P == null) p.sabre.cristalSolto(pilha, fila, luz);
+            else p.sabre.desenhar(pilha, fila, luz, false, false, 0, true);
+        }
         else Desenho.enviar(p.armadura, p.lugar, ossos(p), pilha, fila, luz, camada, encanto);
         pilha.popPose();
     }
