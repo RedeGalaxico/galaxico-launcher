@@ -42,6 +42,7 @@ public final class PluginJei implements IModPlugin {
         for (int i = 0; i < VAGAS; i++) TIPOS.add(IRecipeType.create("galaxico", "receitas_" + i, Linha.class));
     }
     private static IJeiRuntime runtime;
+    static IJeiRuntime runtime() { return runtime; }
     private static Receitas.Catalogo aplicado;
     private static List<List<Linha>> linhas = List.of();
 

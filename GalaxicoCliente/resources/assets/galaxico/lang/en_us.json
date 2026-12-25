@@ -153,5 +153,9 @@
   "galaxico.terreno.soltar": "Release marker",
   "galaxico.terreno.confirmar": "Confirm release",
   "galaxico.terreno.custo1": "Next: 1 item",
-  "galaxico.terreno.custo": "Next: %s items"
+  "galaxico.terreno.custo": "Next: %s items",
+  "galaxico.bancada.tecla_receita": "%s: recipe",
+  "galaxico.bancada.tecla_usos": "%s: uses",
+  "galaxico.bancada.sem_receita": "JEI has no recipe for %s.",
+  "galaxico.bancada.sem_usos": "JEI has no uses for %s."
 }

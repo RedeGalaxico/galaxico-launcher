@@ -2,6 +2,7 @@ package br.com.galaxico.cliente;
 
 import static br.com.galaxico.cliente.MapaMissoes.*;
 
+import br.com.galaxico.cliente.jei.Atalhos;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -12,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -58,6 +60,11 @@ public final class BancadaTela extends Screen {
     static void registrar() {
         PayloadTypeRegistry.clientboundPlay().register(Dados.TIPO, Dados.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(Dados.TIPO, (d, c) -> receber(d.bruto));
+        // Quem sai do JEI sem voltar para a bancada (desconectou, outra tela abriu) também encerra a sessão dela.
+        ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            var b = atras; if (b == null || mc.gui.screen() == b || Atalhos.doJei(mc.gui.screen())) return;
+            atras = null; b.encerrar();
+        });
         // A recusa da campanha ("conclua a missão tal") vai para o chat, que fica atrás da tela: repete no rodapé.
         ClientReceiveMessageEvents.GAME.register((texto, sobreposto) -> {
             if (!sobreposto && Minecraft.getInstance().gui.screen() instanceof BancadaTela b && System.currentTimeMillis() < b.clicado + 4000) {
@@ -70,7 +77,7 @@ public final class BancadaTela extends Screen {
         try (var z = new GZIPInputStream(new ByteArrayInputStream(bruto))) {
             var j = JsonParser.parseString(new String(z.readNBytes(1 << 22), StandardCharsets.UTF_8)).getAsJsonObject();
             var mc = Minecraft.getInstance();
-            var tela = mc.gui.screen() instanceof BancadaTela b ? b : null;
+            var tela = mc.gui.screen() instanceof BancadaTela b ? b : atras;
             switch (j.get("t").getAsString()) {
                 case "cena" -> {
                     if (tela == null) { tela = new BancadaTela(); tela.ler(j); mc.gui.setScreen(tela); }
@@ -78,7 +85,7 @@ public final class BancadaTela extends Screen {
                     tela.quadro(j);
                 }
                 case "quadro" -> { if (tela != null) tela.quadro(j); }
-                case "fecha" -> { if (tela != null) { tela.avisado = true; mc.gui.setScreen(null); } }
+                case "fecha" -> { if (tela != null) { tela.avisado = true; if (mc.gui.screen() == tela) mc.gui.setScreen(null); } }
                 default -> { }
             }
         } catch (Exception e) {
@@ -93,7 +100,7 @@ public final class BancadaTela extends Screen {
         String linha() { int i = dica.indexOf('\n'); return i < 0 ? dica : dica.substring(0, i); }
     }
     /** Área clicável do quadro atual. */
-    private record Zona(int x, int y, int w, int h, String chave, String dica) {
+    private record Zona(int x, int y, int w, int h, String chave, String dica, ItemStack item) {
         boolean sob(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
     }
     private interface Desenho { void em(GuiGraphicsExtractor g, int x, int y, int w); }
@@ -190,7 +197,31 @@ public final class BancadaTela extends Screen {
         if (rede != null && id != null) rede.send(new ServerboundCustomClickActionPacket(id, Optional.empty()));
     }
     @Override public void onClose() { super.onClose(); }
-    @Override public void removed() { if (!avisado) { avisado = true; if (!sair.isEmpty()) mandar(sair); } }
+    private void encerrar() { if (!avisado) { avisado = true; if (!sair.isEmpty()) mandar(sair); } }
+    @Override public void removed() { if (atras != this) encerrar(); }
+    @Override public void added() { super.added(); if (atras == this) atras = null; }
+    /** A bancada fechou no servidor enquanto o JEI estava na frente. */
+    @Override public void tick() { super.tick(); if (avisado) minecraft.gui.setScreen(null); }
+
+    // ---- JEI -----------------------------------------------------------------
+
+    /** A bancada que espera atrás do JEI. Ela continua aberta no servidor. */
+    private static BancadaTela atras;
+    private ItemStack real(int slot, String nome, boolean exato) { return Atalhos.achar(slot >= 0 && slot < icones.size() ? icones.get(slot) : "", nome, exato); }
+    private Zona naMira(double x, double y) { for (int i = zonas.size() - 1; i >= 0; i--) if (zonas.get(i).sob(x, y)) return zonas.get(i); return null; }
+    private boolean consultar(ItemStack s, boolean usos) {
+        if (s.isEmpty()) return false;
+        atras = this;
+        Atalhos.abrir(s, usos);
+        if (minecraft.gui.screen() == this) {
+            atras = null; recado = I18n.get(usos ? "galaxico.bancada.sem_usos" : "galaxico.bancada.sem_receita", s.getHoverName().getString()); recadoAte = System.currentTimeMillis() + 5000;
+        }
+        return true;
+    }
+    private static String atalhos() {
+        String r = Atalhos.teclaReceita(), u = Atalhos.teclaUsos();
+        return (r.isEmpty() ? "" : I18n.get("galaxico.bancada.tecla_receita", r)) + (r.isEmpty() || u.isEmpty() ? "" : " · ") + (u.isEmpty() ? "" : I18n.get("galaxico.bancada.tecla_usos", u));
+    }
     @Override public boolean isPauseScreen() { return false; }
     @Override public void extractBackground(GuiGraphicsExtractor g, int x, int y, float dt) { }
 
@@ -210,6 +241,8 @@ public final class BancadaTela extends Screen {
         return null;
     }
     @Override public boolean keyPressed(KeyEvent e) {
+        int jei = Atalhos.tecla(InputConstants.getKey(e));
+        if (jei > 0) { var z = naMira(mx, my); if (z != null && consultar(z.item, jei == 2)) return true; }
         if (minecraft.options.keyInventory.matches(e)) { onClose(); return true; }
         return super.keyPressed(e);
     }
@@ -221,9 +254,10 @@ public final class BancadaTela extends Screen {
     private int chao() { return height - BARRA; }
     private int tom(float claro) { return 0xff000000 | misturar(0x0a121b, cor, claro); }
 
-    private void zona(int x, int y, int w, int h, String chave, String dica) {
+    private void zona(int x, int y, int w, int h, String chave, String dica) { zona(x, y, w, h, chave, dica, ItemStack.EMPTY); }
+    private void zona(int x, int y, int w, int h, String chave, String dica, ItemStack item) {
         if (corteTopo >= 0) { int a = Math.max(y, corteTopo), b = Math.min(y + h, corteBase); if (b <= a) return; y = a; h = b - a; }
-        zonas.add(new Zona(x, y, w, h, chave, dica));
+        zonas.add(new Zona(x, y, w, h, chave, dica, item));
     }
     private void zona(int x, int y, int w, int h, Toque t) { usados.add(t.ref); zona(x, y, w, h, t.chave, t.dica); }
     private boolean sob(int x, int y, int w, int h) { return mx >= x && mx < x + w && my >= y && my < y + h && (corteTopo < 0 || my >= corteTopo && my < corteBase); }
@@ -240,7 +274,12 @@ public final class BancadaTela extends Screen {
         ficha(g);
         rodape(g);
         centro(g);
-        for (int i = zonas.size() - 1; i >= 0; i--) { var z = zonas.get(i); if (z.sob(mx, my)) { if (!z.dica.isBlank()) { g.nextStratum(); dica(g, z.dica); } break; } }
+        var z = naMira(mx, my);
+        if (z != null) {
+            String d = z.dica;
+            if (!z.item.isEmpty()) d = (d.isBlank() ? z.item.getHoverName().getString() : d) + "\n" + atalhos();
+            if (!d.isBlank()) { g.nextStratum(); dica(g, d); }
+        }
     }
 
     private void fundo(GuiGraphicsExtractor g) {
@@ -317,7 +356,7 @@ public final class BancadaTela extends Screen {
                     if (k > 0) { escrever(g, d.substring(0, k), cx + 24, cy + 4, nw, sel ? MARFIM : s ? -1 : NEVOA); escrever(g, d.substring(k + 3), cx + 24, cy + 13, nw, peca ? misturado(porc) : APAGADO); }
                     else escrever(g, d, cx + 24, cy + 9, nw, sel ? MARFIM : s ? -1 : NEVOA);
                 }
-                zona(cx, cy, cw - 1, ch, c);
+                usados.add(c.ref); zona(cx, cy, cw - 1, ch, c.chave, c.dica, real(trilho ? 1 + indice(c) : 60 + indice(c), c.linha(), true));
             }
             y += lista ? cats.size() * 26 + 3 : cats.isEmpty() ? 0 : 26;
         }
@@ -359,7 +398,7 @@ public final class BancadaTela extends Screen {
         g.item(icone(slot), x + (c - 16) / 2, y + (c - 16) / 2);
         if (ponto != 0) { g.fill(x + c - 6, y + 2, x + c - 2, y + 6, 0xff04090c); g.fill(x + c - 5, y + 3, x + c - 3, y + 5, ponto); }
         if (!qtd.isEmpty()) { g.nextStratum(); g.text(font, qtd, x + c - 2 - font.width(qtd), y + c - 9, qtd.equals("0") ? APAGADO : MENTA, true); }
-        zona(x, y, c, c, t);
+        usados.add(t.ref); zona(x, y, c, c, t.chave, t.dica, real(slot, t.linha(), false));
     }
 
     // ---- Coluna da direita: a ficha ----
@@ -506,7 +545,7 @@ public final class BancadaTela extends Screen {
                     else escrever(g, nm, x + 26, y + (origem.isEmpty() ? 6 : 3), l - 32 - qw, ok ? MARFIM : NEVOA);
                     if (!origem.isEmpty()) escrever(g, origem, x + 26, y + 13, l - 32 - qw, APAGADO);
                     g.text(font, q, x + l - 4 - qw, y + al / 2 - 3, ok ? MENTA : CORAL, false);
-                    zona(x, y, l, al, "", font.width(nm) > l - 32 - qw && (!duas || nl.size() > 2) ? nm : "");
+                    zona(x, y, l, al, "", font.width(nm) > l - 32 - qw && (!duas || nl.size() > 2) ? nm : "", real(slot, nm, false));
                 }));
             }
             r.add(new Bloco(4, (g, x, y, q) -> { }));
@@ -564,6 +603,7 @@ public final class BancadaTela extends Screen {
             for (int i = 0; i < n; i++) { double an = i * Math.PI * 2 / n - Math.PI / 2; ponto(g, cx + (float) Math.cos(an) * raio, cy + (float) Math.sin(an) * raio, 1.2f, i < n * parte ? alfa(brilho > 0 ? 0x78f5b1 : cor, brilho > 0 ? brilho : 1) : 0x40ffffff); }
         }
         g.nextStratum();
+        for (var p : serie("b/")) if (!p.vivo() && toques.containsKey("b/0")) { int palco = Math.round(r * 1.1f); zona(Math.round(cx) - palco / 2, Math.round(cy) - palco / 2, palco, palco, "", "", real(63 + indice(p), p.linha(), false)); break; }
         produto(g, cx, cy - r * .06f + (float) Math.sin(t * 1.6) * 1.5f, r * 1.25f);
     }
     private static void ponto(GuiGraphicsExtractor g, float x, float y, float r, int c) { g.pose().pushMatrix(); g.pose().translate(x, y); g.pose().scale(r, r); g.fill(-1, -1, 1, 1, c); g.pose().popMatrix(); }

@@ -153,5 +153,9 @@
   "galaxico.terreno.soltar": "Soltar marco",
   "galaxico.terreno.confirmar": "Confirmar: soltar",
   "galaxico.terreno.custo1": "Próximo: 1 item",
-  "galaxico.terreno.custo": "Próximo: %s itens"
+  "galaxico.terreno.custo": "Próximo: %s itens",
+  "galaxico.bancada.tecla_receita": "%s: ver receita",
+  "galaxico.bancada.tecla_usos": "%s: ver usos",
+  "galaxico.bancada.sem_receita": "O JEI não tem receita para %s.",
+  "galaxico.bancada.sem_usos": "O JEI não tem usos para %s."
 }
