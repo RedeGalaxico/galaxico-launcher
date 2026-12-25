@@ -1,0 +1,657 @@
+package br.com.galaxico.cliente;
+
+import static br.com.galaxico.cliente.MapaMissoes.*;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.serialization.JsonOps;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.regex.Pattern;
+import java.util.zip.GZIPInputStream;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import org.slf4j.LoggerFactory;
+
+/**
+ * As bancadas na mesma moldura do mapa de missões. O servidor manda a cena anotada (textos, toques, ícones e o produto)
+ * e cada clique volta com a chave do toque; quem confere materiais, travas e resultado continua sendo a bancada.
+ */
+public final class BancadaTela extends Screen {
+    private static final int CORAL = 0xffff7d6b, BARRA = 38;
+    private static final Pattern QTD = Pattern.compile("(.*)(?: · |: )(\\d+)(?:/(\\d+)| no inventário, (\\d+) necessária\\(s\\))(?: · (.*))?", Pattern.DOTALL);
+    private static final Pattern MATERIAL = Pattern.compile("ficha/(?:.*/)?material/(?:[a-z0-9]+/)?(\\d+)");
+    private static final List<String> FORA = List.of("/material/", "/emp/", "/cristal/", "/look/", "/medidor/", "/comp/", "/valor/", "prontos", "/secao", "/opcao/",
+        "/grande", "/pontos", "/legenda", "/escopo/", "/dep/", "kicker", "/nome", "/tag", "/tipo", "/conjunto", "/reparar/dur");
+
+    // ---- Rede ----------------------------------------------------------------
+
+    record Dados(byte[] bruto) implements CustomPacketPayload {
+        static final Type<Dados> TIPO = new Type<>(Identifier.fromNamespaceAndPath("galaxico", "bancada"));
+        static final StreamCodec<FriendlyByteBuf, Dados> CODEC = new StreamCodec<>() {
+            @Override public Dados decode(FriendlyByteBuf b) { var v = new byte[b.readableBytes()]; b.readBytes(v); return new Dados(v); }
+            @Override public void encode(FriendlyByteBuf b, Dados d) { b.writeBytes(d.bruto); }
+        };
+        @Override public Type<Dados> type() { return TIPO; }
+    }
+
+    static void registrar() {
+        PayloadTypeRegistry.clientboundPlay().register(Dados.TIPO, Dados.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(Dados.TIPO, (d, c) -> receber(d.bruto));
+        // A recusa da campanha ("conclua a missão tal") vai para o chat, que fica atrás da tela: repete no rodapé.
+        ClientReceiveMessageEvents.GAME.register((texto, sobreposto) -> {
+            if (!sobreposto && Minecraft.getInstance().gui.screen() instanceof BancadaTela b && System.currentTimeMillis() < b.clicado + 4000) {
+                b.recado = texto.getString().replaceAll("§.", ""); b.recadoAte = System.currentTimeMillis() + 8000;
+            }
+        });
+    }
+
+    private static void receber(byte[] bruto) {
+        try (var z = new GZIPInputStream(new ByteArrayInputStream(bruto))) {
+            var j = JsonParser.parseString(new String(z.readNBytes(1 << 22), StandardCharsets.UTF_8)).getAsJsonObject();
+            var mc = Minecraft.getInstance();
+            var tela = mc.gui.screen() instanceof BancadaTela b ? b : null;
+            switch (j.get("t").getAsString()) {
+                case "cena" -> {
+                    if (tela == null) { tela = new BancadaTela(); tela.ler(j); mc.gui.setScreen(tela); }
+                    else tela.ler(j);
+                    tela.quadro(j);
+                }
+                case "quadro" -> { if (tela != null) tela.quadro(j); }
+                case "fecha" -> { if (tela != null) { tela.avisado = true; mc.gui.setScreen(null); } }
+                default -> { }
+            }
+        } catch (Exception e) {
+            LoggerFactory.getLogger("Galaxico").warn("A tela da bancada não pôde ser lida", e);
+        }
+    }
+
+    // ---- Cena ----------------------------------------------------------------
+
+    private record Toque(String ref, String dica, String chave) {
+        boolean vivo() { return !chave.isEmpty(); }
+        String linha() { int i = dica.indexOf('\n'); return i < 0 ? dica : dica.substring(0, i); }
+    }
+    /** Área clicável do quadro atual. */
+    private record Zona(int x, int y, int w, int h, String chave, String dica) {
+        boolean sob(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
+    }
+    private interface Desenho { void em(GuiGraphicsExtractor g, int x, int y, int w); }
+    private record Bloco(int altura, Desenho desenho) { }
+
+    private final Map<String, Toque> toques = new LinkedHashMap<>();
+    private final Map<String, String> textos = new LinkedHashMap<>();
+    private final Map<String, Integer> cores = new HashMap<>(), artes = new LinkedHashMap<>();
+    private final List<String> icones = new ArrayList<>();
+    private final Set<String> usados = new HashSet<>();
+    private final List<Zona> zonas = new ArrayList<>();
+    private static final Map<String, ItemStack> ITENS = new HashMap<>();
+    private ItemStack visor = ItemStack.EMPTY;
+    private String nome = "", sair = "", bancada = "", rolando = "";
+    private int cor = 0xff48dbf1, mx, my, corteTopo = -1, corteBase;
+    private float carga, cargaVista, rola, rolaMax;
+    private boolean mexendo, avisado;
+    private long selo, espera, aberta = System.currentTimeMillis();
+
+    private BancadaTela() { super(Component.translatable("galaxico.bancada.titulo")); }
+
+    private void ler(JsonObject j) {
+        toques.clear(); textos.clear(); cores.clear(); artes.clear(); icones.clear();
+        nome = j.get("n").getAsString(); sair = j.has("s") ? j.get("s").getAsString() : "";
+        bancada = sair.contains(":") ? sair.substring(0, sair.indexOf(':')) : "";
+        for (var e : j.getAsJsonArray("x")) { var a = e.getAsJsonArray(); String r = a.get(0).getAsString(); textos.merge(r, a.get(1).getAsString(), (v, n) -> r.contains("/comp/") ? v + " → " + n : v + n); cores.put(r, 0xff000000 | a.get(2).getAsInt()); }
+        for (var e : j.getAsJsonArray("h")) { var a = e.getAsJsonArray(); String r = a.get(0).getAsString(); toques.put(r, new Toque(r, a.get(1).getAsString(), a.get(2).getAsString())); }
+        for (var e : j.has("a") ? j.getAsJsonArray("a") : new JsonArray()) { var a = e.getAsJsonArray(); artes.put(a.get(0).getAsString(), 0xff000000 | a.get(1).getAsInt()); }
+        for (var e : j.getAsJsonArray("i")) icones.add(e.getAsString());
+        cor = cores.getOrDefault("l/nome", cores.getOrDefault("b/nome", CIANO));
+        visor = ItemStack.EMPTY;
+        if (j.has("v") && minecraft().level != null)
+            visor = ItemStack.CODEC.parse(minecraft().level.registryAccess().createSerializationContext(JsonOps.INSTANCE), j.get("v")).result().orElse(ItemStack.EMPTY);
+        String agora = ativa("aba/") + "|" + texto("ficha/nome", "ficha/planeta/nome", "ficha/grupo/nome");
+        if (!agora.equals(rolando)) { rola = 0; rolando = agora; }
+    }
+
+    private static Minecraft minecraft() { return Minecraft.getInstance(); }
+
+    private void quadro(JsonObject j) {
+        espera = 0;
+        String c = j.get("c").getAsString();
+        mexendo = !j.get("m").getAsString().isEmpty() && !j.get("m").getAsString().endsWith("aberto") || !c.isEmpty();
+        carga = c.isEmpty() ? 0 : numero(c.substring(c.lastIndexOf('/') + 1)) / 100f;
+        if (!j.get("k").getAsString().isEmpty()) selo = System.currentTimeMillis();
+    }
+
+    private static int numero(String s) { try { return Integer.parseInt(s); } catch (NumberFormatException e) { return 0; } }
+    private String texto(String... refs) { for (var r : refs) if (textos.containsKey(r)) return textos.get(r); return ""; }
+    private String ativa(String inicio) { for (var t : toques.values()) if (t.ref.startsWith(inicio) && !t.vivo()) return t.ref; return ""; }
+    private List<Toque> serie(String inicio) { return toques.values().stream().filter(t -> t.ref.startsWith(inicio) && t.ref.substring(inicio.length()).matches("\\d+")).toList(); }
+    private static int indice(Toque t) { return numero(t.ref.substring(t.ref.lastIndexOf('/') + 1)); }
+    private boolean arte(String inicio, String fim) { for (var a : artes.keySet()) if (a.startsWith(inicio) && a.endsWith(fim)) return true; return false; }
+
+    private ItemStack icone(int slot) {
+        String m = slot >= 0 && slot < icones.size() ? icones.get(slot) : "";
+        if (m.isEmpty()) return ItemStack.EMPTY;
+        return ITENS.computeIfAbsent(m, k -> { var s = new ItemStack(Items.PAPER); var i = Identifier.tryParse(k); if (i != null) s.set(DataComponents.ITEM_MODEL, i); return s; });
+    }
+    /** Onde começam os ícones dos materiais em cada bancada. */
+    private int baseMateriais() {
+        String modo = icones.isEmpty() ? "" : icones.getFirst();
+        return switch (bancada) {
+            case "galaxico_laminas_66" -> modo.startsWith("montar") ? 11 : 7;
+            case "galaxico_forja_66" -> modo.equals("forjar-planeta") ? 5 : modo.startsWith("forjar") ? 4 : 9;
+            case "galaxico_ferramentas_66" -> modo.startsWith("fabricar") ? 26 : 12;
+            case "galaxico_armamentos_66" -> modo.startsWith("fabricar") ? 13 : 10;
+            case "galaxico_oficina_66" -> 6;
+            case "galaxico_acabamentos_66" -> 7;
+            default -> 1;
+        };
+    }
+
+    // ---- Cliques -------------------------------------------------------------
+
+    /** Usado também pelo teste automático. */
+    static boolean tocar(String ref) {
+        if (!(minecraft().gui.screen() instanceof BancadaTela b)) return false;
+        var t = b.toques.get(ref);
+        if (t == null || !t.vivo()) return false;
+        b.clicar(t.chave); return true;
+    }
+    private String recado = ""; private long recadoAte, clicado;
+    private void clicar(String chave) {
+        // As chaves mudam a cada cena: um segundo clique antes da resposta poderia cair em outra ação.
+        if (System.currentTimeMillis() < espera || chave.isEmpty()) return;
+        clicado = System.currentTimeMillis(); espera = clicado + 500; recadoAte = 0;
+        mandar(chave);
+    }
+    private static void mandar(String chave) {
+        var rede = minecraft().getConnection(); var id = Identifier.tryParse(chave);
+        if (rede != null && id != null) rede.send(new ServerboundCustomClickActionPacket(id, Optional.empty()));
+    }
+    @Override public void onClose() { super.onClose(); }
+    @Override public void removed() { if (!avisado) { avisado = true; if (!sair.isEmpty()) mandar(sair); } }
+    @Override public boolean isPauseScreen() { return false; }
+    @Override public void extractBackground(GuiGraphicsExtractor g, int x, int y, float dt) { }
+
+    @Override public boolean mouseClicked(MouseButtonEvent e, boolean duplo) {
+        if (e.button() != InputConstants.MOUSE_BUTTON_LEFT) return false;
+        for (int i = zonas.size() - 1; i >= 0; i--) { var z = zonas.get(i); if (!z.chave.isEmpty() && z.sob(e.x(), e.y())) { clicar(z.chave); return true; } }
+        return true;
+    }
+    @Override public boolean mouseScrolled(double x, double y, double sx, double sy) {
+        if (sy == 0) return false;
+        if (x >= width - direita()) { rola = Math.clamp(rola - (float) sy * 20, 0, rolaMax); return true; }
+        if (x < esquerda()) { var t = passo("b/", sy < 0); if (t == null) t = passo("base/pager/", sy < 0); if (t != null) clicar(t.chave); }
+        return true;
+    }
+    private Toque passo(String inicio, boolean frente) {
+        for (var t : toques.values()) if (t.ref.startsWith(inicio) && t.ref.endsWith(frente ? "/proxima" : "/anterior") && t.vivo()) return t;
+        return null;
+    }
+    @Override public boolean keyPressed(KeyEvent e) {
+        if (minecraft.options.keyInventory.matches(e)) { onClose(); return true; }
+        return super.keyPressed(e);
+    }
+
+    // ---- Desenho -------------------------------------------------------------
+
+    private int esquerda() { return Math.clamp(width * 28 / 100, 134, 224); }
+    private int direita() { return Math.clamp(width * 36 / 100, 172, 262); }
+    private int chao() { return height - BARRA; }
+    private int tom(float claro) { return 0xff000000 | misturar(0x0a121b, cor, claro); }
+
+    private void zona(int x, int y, int w, int h, String chave, String dica) {
+        if (corteTopo >= 0) { int a = Math.max(y, corteTopo), b = Math.min(y + h, corteBase); if (b <= a) return; y = a; h = b - a; }
+        zonas.add(new Zona(x, y, w, h, chave, dica));
+    }
+    private void zona(int x, int y, int w, int h, Toque t) { usados.add(t.ref); zona(x, y, w, h, t.chave, t.dica); }
+    private boolean sob(int x, int y, int w, int h) { return mx >= x && mx < x + w && my >= y && my < y + h && (corteTopo < 0 || my >= corteTopo && my < corteBase); }
+    private String cabe(String t, int w) { return font.width(t) <= w ? t : font.plainSubstrByWidth(t, Math.max(0, w - 6)) + "…"; }
+    private void escrever(GuiGraphicsExtractor g, String t, int x, int y, int w, int c) { g.text(font, cabe(t, w), x, y, c, false); }
+    private void meio(GuiGraphicsExtractor g, String t, int cx, int y, int w, int c) { t = cabe(t, w); g.text(font, t, cx - font.width(t) / 2, y, c, false); }
+
+    @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float dt) {
+        this.mx = mx; this.my = my; zonas.clear(); usados.clear();
+        cargaVista += (carga - cargaVista) * Math.min(1, dt * .35f);
+        fundo(g);
+        topo(g);
+        lateral(g);
+        ficha(g);
+        rodape(g);
+        centro(g);
+        for (int i = zonas.size() - 1; i >= 0; i--) { var z = zonas.get(i); if (z.sob(mx, my)) { if (!z.dica.isBlank()) { g.nextStratum(); dica(g, z.dica); } break; } }
+    }
+
+    private void fundo(GuiGraphicsExtractor g) {
+        float t = (System.currentTimeMillis() - aberta) / 1000f; int ox = Math.floorMod(Math.round(-t * 3), 512);
+        for (int x = ox - 512; x < width; x += 512) for (int y = 0; y < height; y += 256) g.blit(RenderPipelines.GUI_TEXTURED, CEU, x, y, 0f, 0f, 512, 256, 512, 256, 512, 256, -1);
+        var sorte = new Random(66);
+        for (int i = 0; i < 60; i++) {
+            int x = Math.floorMod(Math.round(sorte.nextInt(3000) - t * (2 + i % 5)), width), y = sorte.nextInt(3000) % height;
+            float a = .3f + .4f * (float) Math.sin(t * 1.4 + i * 1.7);
+            if (a > .05f) g.fill(x, y, x + 1, y + 1, alfa(i % 3 == 0 ? cor : 0xfff0d6, a));
+        }
+    }
+
+    private void topo(GuiGraphicsExtractor g) {
+        moldura(g, "painel", -3, -5, width + 6, TOPO + 3, 16);
+        var f = toques.get("fechar"); int dir = width - 8;
+        if (f != null) { dir -= 17; botao(g, dir, 6, 17, 17, "", f, false, false); sprite(g, MapaMissoes.arte("fechar"), 8, dir + 8.5f, 14.5f, 4, NEVOA); dir -= 6; }
+        var abas = toques.values().stream().filter(t -> t.ref.startsWith("aba/")).toList();
+        int soma = 0; for (var a : abas) soma += font.width(a.dica) + 16;
+        int minimo = Math.min(font.width(nome) + 30, 150), livre = dir - 14 - minimo;
+        float aperto = soma > livre ? livre / (float) soma : 1;
+        int x = dir - Math.min(soma, livre);
+        escrever(g, nome, 24, 10, x - 30, MARFIM);
+        sprite(g, BRILHO, 14, 14, 12, alfa(cor, .8f)); sprite(g, MapaMissoes.arte("cheio_principal"), 32, 14, 14, 6, cor);
+        for (var a : abas) { int w = Math.round((font.width(a.dica) + 16) * aperto); botao(g, x, 6, w - 2, 17, a.dica, a, false, !a.vivo()); x += w; }
+    }
+
+    /** Botão da moldura; o texto cortado aparece inteiro na dica. */
+    private void botao(GuiGraphicsExtractor g, int x, int y, int w, int h, String t, Toque toque, boolean cheio, boolean sel) {
+        boolean s = sob(x, y, w, h) && toque.vivo();
+        moldura(g, cheio ? s ? "botao_cheio_sob" : "botao_cheio" : sel ? "botao_sel" : s ? "botao_sob" : "botao", x, y, w, h, 5);
+        meio(g, t, x + w / 2, y + (h - 8) / 2, w - 6, cheio ? 0xff06251d : sel ? MARFIM : toque.vivo() ? s ? -1 : cor : APAGADO);
+        usados.add(toque.ref);
+        zona(x, y, w, h, toque.chave, toque.dica.equals(t) && font.width(t) <= w - 6 ? "" : toque.dica);
+    }
+    private void seta(GuiGraphicsExtractor g, int x, int y, String arte, Toque t) {
+        if (t == null) return;
+        boolean s = sob(x, y, 14, 13) && t.vivo();
+        moldura(g, s ? "botao_sob" : "botao", x, y, 14, 13, 5); sprite(g, MapaMissoes.arte(arte), 8, x + 7, y + 6.5f, 4, t.vivo() ? s ? -1 : cor : 0xff33454f);
+        zona(x, y, 14, 13, t.vivo() ? t : new Toque(t.ref, "", ""));
+    }
+
+    // ---- Coluna da esquerda: categorias e itens ----
+
+    private void lateral(GuiGraphicsExtractor g) {
+        int l = esquerda(), y0 = TOPO + 3, h = chao() - y0 - 2;
+        moldura(g, "painel", 3, y0, l - 3, h, 16);
+        int x = 11, w = l - 19, y = y0 + 9;
+        boolean trilho = !toques.containsKey("l/anterior");
+        var cats = serie(trilho ? "trilho/cat/" : "l/");
+        var itens = serie("b/"); int base = 63, colunas = 6;
+        if (itens.isEmpty()) { itens = serie("base/slot/"); base = 8; }
+        boolean grade = !itens.isEmpty() || toques.containsKey("b/anterior"), conjunto = !grade && !serie("ficha/emp/").isEmpty();
+        int cel = Math.min(32, w / colunas), precisa = grade ? 18 + Math.max(3, Math.ceilDiv(itens.size(), colunas)) * cel : conjunto ? 40 + 3 * cel : 0;
+        if (!cats.isEmpty() || toques.containsKey("l/anterior")) {
+            String t = trilho ? I18n.get("galaxico.bancada.categorias") : maiuscula(textos.getOrDefault("l/nome", "")), p = textos.getOrDefault("l/pag", "");
+            cabeca(g, x, y, w, t, p, toques.get(trilho ? "pagina/projetos/anterior" : "l/anterior"), toques.get(trilho ? "pagina/projetos/proxima" : "l/proxima"));
+            y += 17;
+            boolean lista = chao() - 10 - y - precisa >= cats.size() * 26;
+            if (cats.isEmpty()) { escrever(g, I18n.get("galaxico.bancada.vazio"), x + 3, y + 6, w, APAGADO); y += 24; }
+            int n = 0;
+            for (var c : cats) {
+                int cw = lista ? w : w / 3, cx = lista ? x : x + n * cw, cy = lista ? y + n * 26 : y; n++; int ch = lista ? 25 : 22;
+                boolean sel = !c.vivo(), s = sob(cx, cy, cw - 1, ch);
+                moldura(g, sel ? "botao_sel" : s ? "botao_sob" : "botao", cx, cy, cw - 1, ch, 5);
+                g.item(icone(trilho ? 1 + indice(c) : 60 + indice(c)), lista ? cx + 4 : cx + cw / 2 - 8, cy + (ch - 16) / 2);
+                if (lista) {
+                    String d = c.linha(), porc = textos.getOrDefault(c.ref, ""); boolean peca = porc.endsWith("%");
+                    // Numa peça, o nome inteiro fica em cima; o lugar dela e o estado ficam embaixo.
+                    d = d.replaceFirst(" · (Clique|clique).*", "");
+                    if (peca) d = d.replaceFirst(" · " + porc + "$", "").replaceFirst(" · (\\p{Lu}[\\p{Lu} ]+)$", "");
+                    int k = peca ? d.length() : d.indexOf(" · "); if (peca) d += " · " + porc;
+                    int nw = cw - 28;
+                    if (k > 0) { escrever(g, d.substring(0, k), cx + 24, cy + 4, nw, sel ? MARFIM : s ? -1 : NEVOA); escrever(g, d.substring(k + 3), cx + 24, cy + 13, nw, peca ? misturado(porc) : APAGADO); }
+                    else escrever(g, d, cx + 24, cy + 9, nw, sel ? MARFIM : s ? -1 : NEVOA);
+                }
+                zona(cx, cy, cw - 1, ch, c);
+            }
+            y += lista ? cats.size() * 26 + 3 : cats.isEmpty() ? 0 : 26;
+        }
+        if (grade) {
+            var ant = toques.get("b/anterior"); var pro = toques.get("b/proxima");
+            for (var t : toques.values()) if (t.ref.startsWith("base/pager/")) { if (t.ref.endsWith("anterior")) ant = t; else pro = t; }
+            String t = maiuscula(textos.getOrDefault("b/nome", ""));
+            if (t.isEmpty()) for (var c : cats) if (!c.vivo()) t = c.linha().split(" · ")[0];
+            cabeca(g, x, y, w, t.isEmpty() ? I18n.get("galaxico.bancada.itens") : t, textos.getOrDefault("b/pag", ""), ant, pro); y += 17;
+            int linhas = Math.max(3, Math.ceilDiv(itens.size(), colunas)); x += (w - cel * colunas) / 2;
+            for (int i = 0; i < linhas * colunas; i++) celula(g, x + i % colunas * cel, y + i / colunas * cel, cel, null, 0, "", 0);
+            for (var t2 : itens) {
+                int i = indice(t2); if (i >= linhas * colunas) continue;
+                Integer marca = artes.get("b/" + i + "/marca");
+                boolean pronto = marca != null ? marca == cor : base == 8 && !artes.containsKey("base/marca/" + i + "/falta") && arte("base/marca/" + i + "/", "");
+                celula(g, x + i % colunas * cel, y + i / colunas * cel, cel, t2, base + i, "", pronto ? MENTA : 0);
+            }
+        } else if (conjunto) {
+            var emp = serie("ficha/emp/"); var cri = serie("ficha/cristal/"); x += (w - cel * colunas) / 2;
+            g.text(font, I18n.get("galaxico.bancada.empunhaduras"), x, y + 2, cor, false); y += 14;
+            for (var t : emp) celula(g, x + indice(t) * cel, y, cel, t, 1 + indice(t), textos.getOrDefault(t.ref + "/tem", ""), 0);
+            y += cel + 4; g.text(font, I18n.get("galaxico.bancada.cristais"), x, y + 2, cor, false); y += 14;
+            for (var t : cri) celula(g, x + indice(t) % colunas * cel, y + indice(t) / colunas * cel, cel, t, 4 + indice(t), textos.getOrDefault(t.ref + "/qtd", ""), 0);
+        }
+    }
+    private static String maiuscula(String s) { return s.isEmpty() ? s : s.charAt(0) + s.substring(1).toLowerCase(Locale.ROOT); }
+    private static int misturado(String porc) { int v = numero(porc.replace("%", "")); return v > 60 ? MENTA : v > 25 ? OURO : CORAL; }
+    private void cabeca(GuiGraphicsExtractor g, int x, int y, int w, String t, String pag, Toque ant, Toque pro) {
+        boolean setas = ant != null && ant.vivo() || pro != null && pro.vivo();
+        int fim = x + w;
+        if (setas) { seta(g, fim - 14, y, "direita", pro); fim -= 15; if (!pag.isEmpty()) { int pw = font.width(pag); g.text(font, pag, fim - pw - 3, y + 3, NEVOA, false); fim -= pw + 6; } seta(g, fim - 14, y, "esquerda", ant); fim -= 16; }
+        else { if (ant != null) usados.add(ant.ref); if (pro != null) usados.add(pro.ref); }
+        escrever(g, t, x + 2, y + 3, fim - x - 4, cor);
+    }
+    private void celula(GuiGraphicsExtractor g, int x, int y, int c, Toque t, int slot, String qtd, int ponto) {
+        if (t == null) { g.fill(x + 1, y + 1, x + c - 1, y + c - 1, 0x60070d13); g.outline(x + 1, y + 1, c - 2, c - 2, 0x60233a44); return; }
+        boolean sel = artes.containsKey(t.ref + "/ativo") || artes.containsKey(t.ref + "/ativa") || !t.vivo(), s = sob(x, y, c, c);
+        moldura(g, sel ? "botao_sel" : s ? "botao_sob" : "botao", x, y, c, c, 5);
+        g.item(icone(slot), x + (c - 16) / 2, y + (c - 16) / 2);
+        if (ponto != 0) { g.fill(x + c - 6, y + 2, x + c - 2, y + 6, 0xff04090c); g.fill(x + c - 5, y + 3, x + c - 3, y + 5, ponto); }
+        if (!qtd.isEmpty()) { g.nextStratum(); g.text(font, qtd, x + c - 2 - font.width(qtd), y + c - 9, qtd.equals("0") ? APAGADO : MENTA, true); }
+        zona(x, y, c, c, t);
+    }
+
+    // ---- Coluna da direita: a ficha ----
+
+    private void ficha(GuiGraphicsExtractor g) {
+        int l = direita(), x = width - l, y0 = TOPO + 3, base = chao() - 2;
+        moldura(g, "painel", x, y0, l - 3, base - y0, 16);
+        int w = l - 30, tx = x + 12, y = y0 + 11;
+        String titulo = texto("ficha/nome", "ficha/planeta/nome", "ficha/grupo/nome"), k = "";
+        for (var e : textos.entrySet()) if (e.getKey().startsWith("ficha/") && (e.getKey().contains("kicker") || e.getKey().endsWith("/tag") || e.getKey().endsWith("/tipo")) && !k.equals(e.getValue())) k += (k.isEmpty() ? "" : " · ") + e.getValue();
+        if (!k.isEmpty()) { escrever(g, k, tx, y, w, cor); y += 11; }
+        for (var r : font.split(Component.literal(titulo), w)) { g.text(font, r, tx, y, MARFIM, true); y += 10; }
+        if (!titulo.isEmpty()) g.fill(x + 10, y + 2, x + l - 13, y + 3, tom(.45f)); y += 7;
+        var bs = blocos(w);
+        if (titulo.isEmpty() && bs.isEmpty()) { int ly = (y0 + base) / 2 - 10; for (var r : font.split(Component.translatable("galaxico.bancada.escolha"), w - 20)) { g.text(font, r, tx + (w - font.width(r)) / 2, ly, APAGADO, false); ly += 10; } return; }
+        int total = 0; for (var b : bs) total += b.altura;
+        int visivel = base - 9 - y; rolaMax = Math.max(0, total - visivel); rola = Math.clamp(rola, 0, rolaMax);
+        g.enableScissor(x + 4, y, x + l - 6, base - 9); corteTopo = y; corteBase = base - 9;
+        float yy = y - rola;
+        for (var b : bs) { if (yy + b.altura > y && yy < base) b.desenho.em(g, tx, Math.round(yy), w); yy += b.altura; }
+        corteTopo = -1; g.disableScissor();
+        if (rolaMax > 0) { int h = Math.max(14, visivel * visivel / total), by = y + Math.round((visivel - h) * rola / rolaMax); g.fill(x + l - 13, y, x + l - 11, y + visivel, 0x30ffffff); g.fill(x + l - 13, by, x + l - 11, by + h, cor); }
+    }
+
+    private void paragrafo(List<Bloco> r, String t, int c, int w) {
+        for (var s : font.split(Component.literal(t), w)) r.add(new Bloco(10, (g, x, y, q) -> g.text(font, s, x, y, c, false)));
+        r.add(new Bloco(4, (g, x, y, q) -> { }));
+    }
+    private void secao(List<Bloco> r, String t, String lado, int corLado) {
+        r.add(new Bloco(15, (g, x, y, w) -> {
+            int lw = font.width(lado); g.text(font, t, x, y + 3, cor, false);
+            if (!lado.isEmpty()) g.text(font, lado, x + w - lw, y + 3, corLado, false);
+            int a = x + font.width(t) + 5, b = x + w - lw - (lw > 0 ? 5 : 0); if (b > a) g.fill(a, y + 7, b, y + 8, tom(.30f));
+        }));
+    }
+    private void medida(List<Bloco> r, String t, String v, float parte, int c) {
+        r.add(new Bloco(parte >= 0 ? 17 : 12, (g, x, y, w) -> {
+            escrever(g, t, x, y + 1, w - font.width(v) - 6, NEVOA); g.text(font, v, x + w - font.width(v), y + 1, c, false);
+            if (parte >= 0) { g.fill(x, y + 11, x + w, y + 14, 0xff0b1c22); g.fill(x, y + 11, x + Math.round(w * Math.clamp(parte, 0f, 1f)), y + 14, c); }
+        }));
+    }
+    private String rotulo(String chave) { return I18n.get("galaxico.bancada." + chave); }
+
+    private List<Bloco> blocos(int w) {
+        var r = new ArrayList<Bloco>(); var resto = new LinkedHashMap<String, String>(); var conjunto = new StringBuilder(); int corConjunto = NEVOA;
+        for (var e : textos.entrySet()) {
+            String ref = e.getKey();
+            if (!ref.startsWith("ficha/")) continue;
+            if (ref.contains("/conjunto")) { conjunto.append(conjunto.isEmpty() ? "" : " ").append(e.getValue()); continue; }
+            if (FORA.stream().anyMatch(ref::contains)) continue;
+            resto.merge(ref.replaceAll("/\\d+$", ""), e.getValue(), (a, b) -> a + " " + b);
+        }
+        if (!conjunto.isEmpty()) paragrafo(r, conjunto.toString(), corConjunto, w);
+        // Melhorias
+        var us = serie("u/"); if (us.isEmpty()) us = serie("ficha/mel/opcao/");
+        if (!us.isEmpty()) {
+            secao(r, rotulo("melhorias"), "", 0);
+            for (var u : us) {
+                boolean sel = u.ref.startsWith("u/") ? !artes.containsKey(u.ref + "/miolo") : artes.containsKey(u.ref + "/ativa");
+                int n = 0, feitos = 0; while (textos.containsKey(u.ref + "/" + n)) { if ((cores.get(u.ref + "/" + n) & 0xffffff) == 0x090e14) feitos++; n++; }
+                int niveis = n, tem = feitos;
+                r.add(new Bloco(20, (g, x, y, q) -> {
+                    boolean s = sob(x, y, q, 18) && u.vivo();
+                    moldura(g, sel ? "botao_sel" : s ? "botao_sob" : "botao", x, y, q, 18, 5);
+                    int fim = x + q - 7;
+                    for (int i = niveis - 1; i >= 0; i--) { fim -= 7; g.fill(fim, y + 6, fim + 5, y + 12, i < tem ? cor : 0xff31505c); }
+                    escrever(g, u.linha(), x + 7, y + 5, fim - x - 10, sel ? MARFIM : u.vivo() ? s ? -1 : NEVOA : APAGADO);
+                    zona(x, y, q, 18, u);
+                }));
+            }
+            for (var u : us) if (u.ref.startsWith("u/") ? !artes.containsKey(u.ref + "/miolo") : artes.containsKey(u.ref + "/ativa")) {
+                int i = u.dica.indexOf('\n'); if (i > 0) { r.add(new Bloco(3, (g, x, y, q) -> { })); paragrafo(r, u.dica.substring(i + 1).replaceAll("\nNível.*", "").replace(" · Disponível", "").strip(), MARFIM, w); }
+            }
+        }
+        // Aparências
+        var looks = serie("ficha/apa/look/"); int baseLook = 9;
+        if (looks.isEmpty()) { looks = serie("ficha/aparencia/look/"); baseLook = 6; }
+        if (!looks.isEmpty()) {
+            secao(r, rotulo("aparencias"), "", 0);
+            for (var t : looks) {
+                int slot = baseLook + indice(t); boolean sel = artes.containsKey(t.ref + "/ativo");
+                String nm = juntar(t.ref + "/nome"), vs = juntar(t.ref + "/versao");
+                r.add(new Bloco(27, (g, x, y, q) -> {
+                    boolean s = sob(x, y, q, 25) && t.vivo();
+                    moldura(g, sel ? "botao_sel" : s ? "botao_sob" : "botao", x, y, q, 25, 5); g.item(icone(slot), x + 5, y + 4);
+                    escrever(g, nm, x + 26, y + 4, q - 32, sel ? MARFIM : s ? -1 : NEVOA);
+                    escrever(g, vs, x + 26, y + 13, q - 32, vs.contains("BLOQUEAD") ? APAGADO : cor);
+                    zona(x, y, q, 25, t);
+                }));
+            }
+            var a = toques.get("ficha/apa/pagina/anterior"); var p = toques.get("ficha/apa/pagina/proxima");
+            if (a != null || p != null) r.add(new Bloco(17, (g, x, y, q) -> { seta(g, x + q / 2 - 16, y + 1, "esquerda", a); seta(g, x + q / 2 + 2, y + 1, "direita", p); }));
+            for (var t : serie("ficha/apa/escopo/")) {
+                boolean sel = artes.containsKey(t.ref + "/ativo");
+                r.add(new Bloco(19, (g, x, y, q) -> botao(g, x, y, q, 17, t.linha(), t, false, sel)));
+            }
+        }
+        // Integridade
+        String grande = texto("ficha/man/grande", "ficha/reparar/grande");
+        if (!grande.isEmpty()) {
+            secao(r, rotulo("integridade"), "", 0);
+            int v = numero(grande.replace("%", "")), c = misturado(grande);
+            medida(r, texto("ficha/man/pontos").isEmpty() ? juntar("ficha/reparar/dur") : texto("ficha/man/pontos"), grande, v / 100f, c);
+            String lg = texto("ficha/man/legenda", "ficha/reparar/legenda"); if (!lg.isEmpty()) paragrafo(r, lg, c, w);
+        }
+        for (var a : artes.keySet()) if (a.startsWith("ficha/tr/cargas/")) { int n = numero(a.substring(16)); medida(r, rotulo("cargas"), n + " / 4", n / 4f, cor); }
+        // Números
+        String modulo = ""; for (var a : artes.keySet()) if (a.startsWith("ficha/calibrar/comparacao/")) modulo = a.substring(26);
+        boolean abriu = false;
+        for (var e : List.copyOf(textos.entrySet())) {
+            String ref = e.getKey(), id;
+            if (ref.startsWith("ficha/planeta/medidor/")) id = "traje." + indiceDe(ref);
+            else if (ref.startsWith("ficha/fabricar/medidor/")) id = "jato." + indiceDe(ref);
+            else if (ref.matches("ficha/calibrar/comp/\\d")) id = "comp." + modulo + "." + indiceDe(ref);
+            else if (ref.startsWith("ficha/extrair/valor/")) id = "extrair." + indiceDe(ref);
+            else if (ref.matches("base/dano(/bloqueada)?/valor/\\d")) id = "dano." + indiceDe(ref);
+            else continue;
+            if (!abriu) { secao(r, rotulo("numeros"), "", 0); abriu = true; }
+            float parte = -1; String b = "ficha/fabricar/barra/" + indiceDe(ref) + "/";
+            for (var a : artes.keySet()) if (ref.startsWith("ficha/fabricar/medidor/") && a.startsWith(b)) parte = numero(a.substring(b.length())) / 20f;
+            String v = e.getValue();
+            medida(r, rotulo(id), v, parte, cores.getOrDefault(ref, MARFIM));
+        }
+        if (abriu) r.add(new Bloco(3, (g, x, y, q) -> { }));
+        // Materiais
+        var mats = toques.values().stream().filter(t -> MATERIAL.matcher(t.ref).matches()).toList();
+        if (!mats.isEmpty()) {
+            String prontos = ""; int cp = CORAL;
+            for (var e : textos.entrySet()) if (e.getKey().endsWith("prontos")) { var m = Pattern.compile("(\\d+) de (\\d+).*").matcher(e.getValue()); prontos = m.matches() ? m.group(1) + " / " + m.group(2) : e.getValue(); cp = cores.get(e.getKey()); }
+            secao(r, rotulo(bancada.contains("laminas") && !icones.isEmpty() && icones.getFirst().startsWith("extrair") ? "devolve" : "materiais"), prontos, cp);
+            int b = baseMateriais();
+            for (var t : mats) {
+                var m = QTD.matcher(t.dica); boolean tem = m.matches();
+                String nm = tem ? m.group(1) : t.dica.replace(" · volta ao inventário", ""), origem = tem && m.group(5) != null ? m.group(5) : "";
+                int ha = tem ? numero(m.group(2)) : 0, quer = tem ? numero(m.group(3) != null ? m.group(3) : m.group(4)) : 0; boolean ok = !tem || ha >= quer;
+                String q = tem ? Math.min(ha, 999) + " / " + quer : ""; int slot = b + indice(t);
+                var nl = font.split(Component.literal(nm), w - 32 - font.width(q)); boolean duas = origem.isEmpty() && nl.size() > 1;
+                int al = origem.isEmpty() && !duas ? 19 : 23;
+                r.add(new Bloco(al + 1, (g, x, y, l) -> {
+                    boolean s = sob(x, y, l, al);
+                    g.fill(x, y, x + l, y + al, s ? 0xc0142832 : 0x90081318); g.fill(x, y, x + 2, y + al, ok ? MENTA : CORAL);
+                    g.item(icone(slot), x + 5, y + al / 2 - 8);
+                    int qw = font.width(q); if (duas) for (int i = 0; i < 2; i++) g.text(font, nl.get(i), x + 26, y + 3 + i * 10, ok ? MARFIM : NEVOA, false);
+                    else escrever(g, nm, x + 26, y + (origem.isEmpty() ? 6 : 3), l - 32 - qw, ok ? MARFIM : NEVOA);
+                    if (!origem.isEmpty()) escrever(g, origem, x + 26, y + 13, l - 32 - qw, APAGADO);
+                    g.text(font, q, x + l - 4 - qw, y + al / 2 - 3, ok ? MENTA : CORAL, false);
+                    zona(x, y, l, al, "", font.width(nm) > l - 32 - qw && (!duas || nl.size() > 2) ? nm : "");
+                }));
+            }
+            r.add(new Bloco(4, (g, x, y, q) -> { }));
+        }
+        for (int i = 0; i < 2; i++) { String t = juntar("ficha/rota/dep/" + i); if (!t.isBlank()) { secao(r, rotulo("rota." + i), "", 0); paragrafo(r, t, MARFIM, w); } }
+        if (!resto.isEmpty() && !mats.isEmpty()) secao(r, rotulo("sobre"), "", 0);
+        for (var e : resto.values()) paragrafo(r, e, NEVOA, w);
+        return r;
+    }
+    private static int indiceDe(String ref) { return numero(ref.substring(ref.lastIndexOf('/') + 1)); }
+    /** Junta um texto que a cena dividiu em linhas. */
+    private String juntar(String ref) {
+        var s = new StringBuilder();
+        for (var e : textos.entrySet()) if (e.getKey().equals(ref) || e.getKey().startsWith(ref + "/")) s.append(s.isEmpty() ? "" : " ").append(e.getValue());
+        return s.toString();
+    }
+
+    // ---- Centro: o produto ----
+
+    private void centro(GuiGraphicsExtractor g) {
+        int a = esquerda(), b = width - direita(), w = b - a, topo = TOPO + 6, base = chao() - 4; float cx = (a + b) / 2f;
+        var rota = toques.values().stream().filter(t -> t.ref.startsWith("ficha/rota/no/")).toList();
+        String cima = texto("leitura/se"), lado = texto("leitura/sd"), baixo = texto("leitura/ie");
+        int y = topo + 4;
+        meio(g, cima.isEmpty() || lado.isEmpty() ? cima + lado : cima + " · " + lado, Math.round(cx), y, w - 8, NEVOA);
+        if (!rota.isEmpty()) { rota(g, rota, a + 6, topo + 18, w - 12, base - topo - 20); return; }
+        var extras = new ArrayList<Toque>();
+        for (var t : toques.values()) if (t.ref.startsWith("base/") && !usados.contains(t.ref) && !t.ref.startsWith("base/slot/") && !t.ref.startsWith("base/pager/") && (t.vivo() || !t.ref.startsWith("base/origem/"))) extras.add(t);
+        // Nada que o servidor ofereça pode ficar sem botão, mesmo o que esta tela ainda não conhece.
+        for (var t : toques.values()) if (t.vivo() && !usados.contains(t.ref) && !extras.contains(t) && !t.ref.startsWith("ficha/") && !t.ref.startsWith("u/")) extras.add(t);
+        if (!extras.isEmpty()) {
+            int porLinha = Math.max(1, Math.min(extras.size(), w / 50)), linhas = Math.ceilDiv(extras.size(), porLinha), bw = Math.min(110, (w - 10) / porLinha), ey = base - linhas * 19;
+            for (int i = 0; i < extras.size(); i++) {
+                var t = extras.get(i); int nl = Math.min(porLinha, extras.size() - i / porLinha * porLinha);
+                botao(g, Math.round(cx - nl * bw / 2f) + i % porLinha * bw, ey + i / porLinha * 19, bw - 2, 17, curto(t), t, false, !t.vivo());
+            }
+            base = ey - 2;
+        }
+        if (!baixo.isEmpty()) { base -= 12; meio(g, baixo, Math.round(cx), base, w - 8, cor); }
+        float cy = (topo + 14 + base) / 2f, r = Math.min(w / 2f - 10, (base - topo - 18) / 2f), t = (System.currentTimeMillis() - aberta) / 1000f;
+        if (r < 14) return;
+        float brilho = System.currentTimeMillis() - selo < 900 ? 1 - (System.currentTimeMillis() - selo) / 900f : 0, forca = mexendo ? 1 : 0;
+        sprite(g, BRILHO, cx, cy, r * 1.5f, alfa(cor, .28f + .12f * (float) Math.sin(t * 1.8) + .3f * brilho + .1f * forca));
+        // Palco: três elipses com luzes em volta do produto.
+        for (int k = 0; k < 3; k++) {
+            float rx = r * (1.02f - k * .20f), ry = rx * .26f, py = cy + r * .60f; int n = 40 - k * 8;
+            for (int i = 0; i < n; i++) {
+                double an = i * Math.PI * 2 / n + t * (k % 2 == 0 ? .12 : -.18) * (1 + forca * 9);
+                float px = cx + (float) Math.cos(an) * rx, pz = py + (float) Math.sin(an) * ry;
+                boolean luz = i % (n / 4) == 0; ponto(g, px, pz, luz ? 1.5f : .75f, alfa(luz ? misturar(cor, 0xffffff, .4f) : cor, (Math.sin(an) > 0 ? .85f : .35f) * (luz ? 1 : .7f)));
+            }
+        }
+        if (cargaVista > .01f || brilho > 0) {
+            int n = 72; float parte = brilho > 0 ? 1 : cargaVista, raio = r * (.98f + brilho * .12f);
+            for (int i = 0; i < n; i++) { double an = i * Math.PI * 2 / n - Math.PI / 2; ponto(g, cx + (float) Math.cos(an) * raio, cy + (float) Math.sin(an) * raio, 1.2f, i < n * parte ? alfa(brilho > 0 ? 0x78f5b1 : cor, brilho > 0 ? brilho : 1) : 0x40ffffff); }
+        }
+        g.nextStratum();
+        produto(g, cx, cy - r * .06f + (float) Math.sin(t * 1.6) * 1.5f, r * 1.25f);
+    }
+    private static void ponto(GuiGraphicsExtractor g, float x, float y, float r, int c) { g.pose().pushMatrix(); g.pose().translate(x, y); g.pose().scale(r, r); g.fill(-1, -1, 1, 1, c); g.pose().popMatrix(); }
+    private static String curto(Toque t) {
+        String d = t.linha();
+        if (t.ref.startsWith("base/frente/")) return d.substring(d.lastIndexOf(' ') + 1);
+        if (t.ref.startsWith("base/marcha/")) return d.substring(d.lastIndexOf(" · ") + 3);
+        if (t.ref.equals("base/acesa")) return I18n.get("galaxico.bancada.acender");
+        if (t.ref.equals("base/apagada")) return I18n.get("galaxico.bancada.apagar");
+        return d;
+    }
+
+    /** O modelo do visor nasce deslocado para o octógono da tela antiga; aqui ele volta para o centro. */
+    private void produto(GuiGraphicsExtractor g, float cx, float cy, float lado) {
+        var m = visor.get(DataComponents.ITEM_MODEL);
+        if (visor.isEmpty() || m != null && m.getPath().contains("vazio")) return;
+        boolean deslocado = m != null && m.getNamespace().equals("galaxico_visor_66");
+        float e = lado / (deslocado ? 58 : 16);
+        g.pose().pushMatrix(); g.pose().translate(cx, cy); g.pose().scale(e, e);
+        g.pose().translate(deslocado ? VISOR_X : -8, deslocado ? VISOR_Y : -8);
+        g.item(visor, 0, 0); g.pose().popMatrix();
+    }
+    private static final float VISOR_X = 74.5f, VISOR_Y = 122f;
+
+    /** Rota de montagem no desenho do mapa: mesa comum, Montagem e as sete estações. */
+    private void rota(GuiGraphicsExtractor g, List<Toque> nos, int x, int y, int w, int h) {
+        var fim = new ArrayList<Toque>(); Toque mesa = null, montagem = null;
+        for (var t : nos) { if (t.ref.endsWith("/mesa")) mesa = t; else if (t.ref.endsWith("/montagem")) montagem = t; else fim.add(t); }
+        float cy = y + h / 2f, x1 = x + 12, x2 = x + Math.max(44, w * .30f), x3 = x + Math.max(80, w * .52f), passo = h / (float) Math.max(1, fim.size());
+        linha(g, x1, cy, x2, cy, true);
+        for (int i = 0; i < fim.size(); i++) { float ny = y + passo * (i + .5f); linha(g, x2, cy, x3, ny, !estadoNo(fim.get(i)).equals("bloqueada")); }
+        g.nextStratum();
+        if (mesa != null) no(g, mesa, x1, cy, 8, 0, "");
+        if (montagem != null) no(g, montagem, x2, cy, 11, 0, "");
+        for (int i = 0; i < fim.size(); i++) no(g, fim.get(i), x3, y + passo * (i + .5f), 8, Math.round(x + w - x3 - 12), fim.get(i).dica.replaceFirst("^(Bancada|Forja|Oficina|Ateliê) d[eo] ", ""));
+    }
+    private String estadoNo(Toque t) { for (var a : artes.keySet()) if (a.startsWith(t.ref + "/")) return a.substring(t.ref.length() + 1).split("/")[0]; return "montada"; }
+    private void linha(GuiGraphicsExtractor g, float a, float b, float c, float d, boolean viva) {
+        int n = Math.max(2, Math.round((float) Math.hypot(c - a, d - b) / 5)); float luz = System.currentTimeMillis() % 1800 / 1800f * n;
+        for (int i = 0; i <= n; i++) ponto(g, a + (c - a) * i / n, b + (d - b) * i / n, viva && Math.abs(i - luz) < 1 ? 1.5f : .8f, viva ? Math.abs(i - luz) < 1 ? -1 : cor : 0xff33454f);
+    }
+    private void no(GuiGraphicsExtractor g, Toque t, float x, float y, float r, int lw, String t2) {
+        String e = estadoNo(t); boolean sel = !t.vivo() && !t.ref.endsWith("/mesa"), s = sob(Math.round(x - r - 2), Math.round(y - r - 2), Math.round(r * 2 + 4) + lw, Math.round(r * 2 + 4));
+        int c = e.equals("montada") ? MENTA : e.equals("pronta") ? OURO : e.equals("bloqueada") ? APAGADO : cor;
+        String forma = t.ref.endsWith("/montagem") ? "principal" : "ponte"; if (s) r *= 1.15f;
+        sprite(g, BRILHO, x, y, r * 2.2f, alfa(c, .4f)); sprite(g, MapaMissoes.arte("corpo_" + forma), 32, x, y, r + 1, 0xff04090c);
+        sprite(g, MapaMissoes.arte((e.equals("montada") ? "cheio_" : "traco_") + forma), 32, x, y, r, c);
+        if (sel) sprite(g, ANEL, x, y, r * 1.5f, MARFIM);
+        if (!t2.isEmpty()) escrever(g, t2, Math.round(x + r + 6), Math.round(y) - 4, lw, sel ? MARFIM : s ? -1 : c);
+        zona(Math.round(x - r - 2), Math.round(y - r - 2), Math.round(r * 2 + 4) + lw, Math.round(r * 2 + 4), t);
+    }
+
+    // ---- Barra de baixo ----
+
+    private void rodape(GuiGraphicsExtractor g) {
+        int y = chao(), h = BARRA - 3;
+        moldura(g, "painel", 3, y, width - 6, h, 14);
+        int fim = width - 12; Toque p = null, dev = null;
+        for (var t : toques.values()) {
+            if (t.ref.startsWith("acoes/") && t.ref.contains("primario")) p = t;
+            else if (t.ref.startsWith("acoes/") && t.ref.contains("secundario") || t.ref.equals("acoes/estado") || t.ref.equals("estado")) dev = t;
+        }
+        if (dev != null) usados.add(dev.ref);
+        if (p != null) {
+            boolean livre = false; for (var a : artes.keySet()) if (a.startsWith("acoes/") && a.endsWith("/livre") && !a.contains("devolver")) livre = true;
+            int bw = Math.clamp(font.width(p.dica) + 30, 110, Math.max(110, width * 34 / 100)), bh = 21, by = y + (h - bh) / 2; fim -= bw;
+            if (livre) botao(g, fim, by, bw, bh, p.dica, p, true, false);
+            else {
+                boolean s = sob(fim, by, bw, bh); moldura(g, s ? "botao_sob" : "botao", fim, by, bw, bh, 5);
+                sprite(g, MapaMissoes.arte("cadeado"), 8, fim + 11, by + bh / 2f, 4, APAGADO); meio(g, p.dica, fim + bw / 2 + 6, by + 7, bw - 26, APAGADO);
+                usados.add(p.ref); zona(fim, by, bw, bh, p.chave, "");
+            }
+            if (cargaVista > .01f) { int cw = Math.round((bw - 8) * cargaVista); g.fill(fim + 4, by + bh - 5, fim + bw - 4, by + bh - 3, 0xff04090c); g.fill(fim + 4, by + bh - 5, fim + 4 + cw, by + bh - 3, OURO); }
+            fim -= 5;
+        }
+        if (dev != null && dev.vivo()) { int bw = Math.min(font.width(dev.dica) + 14, 120); fim -= bw; botao(g, fim, y + (h - 21) / 2, bw, 21, dev.dica, dev, false, false); fim -= 5; }
+        var s = new StringBuilder(); int c = NEVOA;
+        for (var e : textos.entrySet()) if (e.getKey().contains("estado/")) { if (s.isEmpty()) c = cores.get(e.getKey()); s.append(s.isEmpty() ? "" : " ").append(e.getValue()); }
+        if (System.currentTimeMillis() < recadoAte) { s = new StringBuilder(recado); c = OURO; }
+        int w = fim - 28; var ls = font.split(Component.literal(s.toString()), w); int n = Math.min(ls.size(), 2), ty = y + (h - n * 10) / 2 + 1;
+        g.fill(11, y + 9, 13, y + h - 9, c);
+        for (int i = 0; i < n; i++) g.text(font, ls.get(i), 18, ty + i * 10, c, false);
+        if (ls.size() > 2) g.text(font, "…", 18 + font.width(ls.get(1)) + 1, ty + 10, c, false);
+        if (ls.size() > 2) zona(11, y + 4, w, h - 8, "", s.toString());
+    }
+
+    private void dica(GuiGraphicsExtractor g, String t) {
+        var ls = font.split(Component.literal(t), 190); int w = 0; for (var l : ls) w = Math.max(w, font.width(l));
+        int h = ls.size() * 10 + 13, x = Math.clamp(mx + 10, 2, Math.max(2, width - w - 18)), y = my + 14 + h > height ? Math.max(2, my - h - 6) : my + 14;
+        moldura(g, "caixa", x, y, w + 16, h, 6);
+        for (int i = 0; i < ls.size(); i++) g.text(font, ls.get(i), x + 8, y + 7 + i * 10, i == 0 ? MARFIM : NEVOA, false);
+    }
+}
