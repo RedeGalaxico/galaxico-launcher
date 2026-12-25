@@ -151,7 +151,8 @@ public final class BancadaTela extends Screen {
     private ItemStack icone(int slot) {
         String m = slot >= 0 && slot < icones.size() ? icones.get(slot) : "";
         if (m.isEmpty()) return ItemStack.EMPTY;
-        return ITENS.computeIfAbsent(m, k -> { var s = new ItemStack(Items.PAPER); var i = Identifier.tryParse(k); if (i != null) s.set(DataComponents.ITEM_MODEL, i); return s; });
+        return ITENS.computeIfAbsent(m, k -> { var s = new ItemStack(Items.PAPER); var i = Identifier.tryParse(k.startsWith("eco:") ? "galaxicoequipamentos:materiais/" + k.substring(4) : k); // "eco:x" é rótulo; a arte fica nos equipamentos
+             if (i != null) s.set(DataComponents.ITEM_MODEL, i); return s; });
     }
     /** Onde começam os ícones dos materiais em cada bancada. */
     private int baseMateriais() {
