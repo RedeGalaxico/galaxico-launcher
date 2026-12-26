@@ -99,7 +99,9 @@
     "EscalaMixin",
     "TrocaTelaMixin",
     "MedidaMixin",
-    "BarrasMixin"
+    "BarrasMixin",
+    "GolpeEstadoMixin",
+    "GolpeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

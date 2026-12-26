@@ -11,7 +11,6 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.culling.Frustum;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.item.*;
 import net.minecraft.client.resources.model.geometry.*;
 import net.minecraft.core.component.DataComponents;
@@ -213,7 +212,7 @@ public final class PecaExibida {
     }
 
     /** Mesmo pedido de desenho do jogo, sem refazer a conta de posição que nunca muda. */
-    public static boolean desenhar(ItemStackRenderState estado, PoseStack pilha, SubmitNodeCollector fila, int luz, int contorno) {
+    public static boolean desenhar(ItemStackRenderState estado, PoseStack pilha, SubmitNodeCollector fila, int luz, int camada, int contorno) {
         if (!(estado instanceof Pronto p)) return false;
         pilha.pushPose();
         var pose = pilha.last();
@@ -221,7 +220,7 @@ public final class PecaExibida {
         pose.normal().mul(p.normal);
         if (!p.normaisCertas) ((PoseAccessor) (Object) pose).gx$certas(false);
         for (int g = 0; g < p.faces.length; g++)
-            if (!p.faces[g].isEmpty()) fila.submitItem(pilha, p.contexto, luz, OverlayTexture.NO_OVERLAY, contorno, p.cores[g], p.faces[g], p.brilho);
+            if (!p.faces[g].isEmpty()) fila.submitItem(pilha, p.contexto, luz, camada, contorno, p.cores[g], p.faces[g], p.brilho);
         pilha.popPose();
         return true;
     }

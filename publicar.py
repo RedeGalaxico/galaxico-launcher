@@ -176,7 +176,7 @@ def montar_mrpack(man, id_pacote):
         "game": "minecraft",
         "versionId": id_pacote,
         "name": "Galáxico",
-        "summary": "Mods do servidor Galáxico: Galáxico, Fabric API, Sodium, Iris, Just Enough Items e MezzConfig.",
+        "summary": "Mods do servidor Galáxico: Galáxico, Fabric API, Sodium, Iris, Just Enough Items, MezzConfig, Xaero's Minimap e Jade.",
         "files": [{
             "path": f"mods/{m['arquivo']}",
             "hashes": {"sha1": m["sha1"], "sha512": m["sha512"]},

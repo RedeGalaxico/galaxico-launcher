@@ -1,5 +1,6 @@
 package br.com.galaxico.cliente.mixin;
 
+import br.com.galaxico.cliente.itens.Golpe;
 import br.com.galaxico.cliente.itens.PecaExibida;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -25,6 +26,6 @@ abstract class PecaModeloMixin {
 
     @Inject(method = "submitInner(Lnet/minecraft/client/renderer/entity/state/ItemDisplayEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;IF)V", at = @At("HEAD"), cancellable = true)
     private void gxPronto(ItemDisplayEntityRenderState estado, PoseStack pilha, SubmitNodeCollector fila, int luz, float parcial, CallbackInfo ci) {
-        if (PecaExibida.desenhar(estado.item, pilha, fila, luz, estado.outlineColor)) ci.cancel();
+        if (PecaExibida.desenhar(estado.item, pilha, fila, luz, Golpe.camada(estado), estado.outlineColor)) ci.cancel();
     }
 }

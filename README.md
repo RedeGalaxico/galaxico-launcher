@@ -2,6 +2,10 @@
 
 O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
 
+## Minimapa e Jade (2.10.62)
+
+O pacote inclui o Xaero's Minimap 26.6.3 e o Jade 26.3.5, baixados do Modrinth. O Jade reconhece os veios, as bancadas e os marcos do servidor e mostra o nome e a vida dos mobs e chefes. O servidor desliga o radar de mobs e jogadores do minimapa; o mapa e os pontos marcados continuam. Os mobs do Galáxico ficam vermelhos ao levar dano, também com shaders.
+
 ## Receitas no JEI (2.10.58)
 
 O pacote inclui o Just Enough Items 31.24.0.132 e o MezzConfig 0.7.6, baixados do Modrinth. Com o inventário aberto e o mouse sobre um item, **R** mostra como obter, com a bancada e os ingredientes, e **U** mostra onde ele é usado. As receitas vêm do servidor. As telas usam o visual dos inventários do Galáxico.

@@ -13,6 +13,8 @@
     {"id": "sodium", "nome": "Sodium", "versao": "mc26.3-0.9.2-fabric", "modrinth": "bAZQdGpg"},
     {"id": "iris", "nome": "Iris", "versao": "1.11.7+26.3-fabric", "modrinth": "vTN4NRGW"},
     {"id": "jei", "nome": "Just Enough Items", "versao": "31.24.0.132", "modrinth": "s5IfQyC6"},
-    {"id": "mezz_config", "nome": "MezzConfig", "versao": "0.7.6", "modrinth": "MzGKWwYI"}
+    {"id": "mezz_config", "nome": "MezzConfig", "versao": "0.7.6", "modrinth": "MzGKWwYI"},
+    {"id": "xaerominimap", "nome": "Xaero's Minimap", "versao": "fabric-26.3-26.6.3", "modrinth": "nlWMQvIZ"},
+    {"id": "jade", "nome": "Jade", "versao": "26.3.5+fabric", "modrinth": "71CTWqdE"}
   ]
 }

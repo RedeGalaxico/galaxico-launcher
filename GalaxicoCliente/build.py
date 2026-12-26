@@ -88,7 +88,8 @@ def main():
         carregador = next(Path(c) for c in classpath(profile("26.3"), profile(LOADER)).split(";") if "fabric-loader-" in c)
         with ZipFile(carregador) as z:
             extras.write_bytes(z.read(next(n for n in z.namelist() if "mixinextras" in n and n.endswith(".jar"))))
-    jei = [next((ROOT.parent / "jei").glob("jei-*.jar")), next((ROOT.parent / "jei").glob("mezz_config-*.jar"))]
+    jei = [next((ROOT.parent / "jei").glob("jei-*.jar")), next((ROOT.parent / "jei").glob("mezz_config-*.jar")),
+           next((ROOT.parent / "mods-62/baixados").glob("Jade-*.jar"))]
     compilar(sorted((ROOT / "src").rglob("*.java")), classes, [extras, *jei])
     versao = json.loads((recursos / "fabric.mod.json").read_bytes())["version"]
     saida = ROOT / "dist" / f"galaxico-fabric-{versao}+26.3.jar"
