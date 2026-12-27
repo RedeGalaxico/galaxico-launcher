@@ -1,0 +1,293 @@
+{
+ "foco": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:foco1"
+   },
+   {
+    "name": "galaxico_sons:foco2"
+   },
+   {
+    "name": "galaxico_sons:foco3"
+   }
+  ]
+ },
+ "toque": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:toque1"
+   },
+   {
+    "name": "galaxico_sons:toque2"
+   },
+   {
+    "name": "galaxico_sons:toque3"
+   }
+  ]
+ },
+ "aba": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:aba"
+   }
+  ]
+ },
+ "negado": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:negado"
+   }
+  ]
+ },
+ "diario_abre": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:diario_abre"
+   }
+  ]
+ },
+ "diario_fecha": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:diario_fecha"
+   }
+  ]
+ },
+ "diario_no": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:diario_no1"
+   },
+   {
+    "name": "galaxico_sons:diario_no2"
+   },
+   {
+    "name": "galaxico_sons:diario_no3"
+   }
+  ]
+ },
+ "diario_trancado": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:diario_trancado"
+   }
+  ]
+ },
+ "diario_planeta": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:diario_planeta"
+   }
+  ]
+ },
+ "diario_pagina": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:diario_pagina"
+   }
+  ]
+ },
+ "diario_seguir": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:diario_seguir"
+   }
+  ]
+ },
+ "diario_escolha": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:diario_escolha"
+   }
+  ]
+ },
+ "diario_objetivo": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:diario_objetivo"
+   }
+  ]
+ },
+ "diario_conclui": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:diario_conclui"
+   }
+  ]
+ },
+ "morador": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:morador"
+   }
+  ]
+ },
+ "laminas_abre": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:laminas_abre"
+   }
+  ]
+ },
+ "laminas_trabalho": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:laminas_trabalho"
+   }
+  ]
+ },
+ "laminas_pronto": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:laminas_pronto"
+   }
+  ]
+ },
+ "ferramentas_abre": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:ferramentas_abre"
+   }
+  ]
+ },
+ "ferramentas_trabalho": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:ferramentas_trabalho"
+   }
+  ]
+ },
+ "ferramentas_pronto": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:ferramentas_pronto"
+   }
+  ]
+ },
+ "armamentos_abre": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:armamentos_abre"
+   }
+  ]
+ },
+ "armamentos_trabalho": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:armamentos_trabalho"
+   }
+  ]
+ },
+ "armamentos_pronto": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:armamentos_pronto"
+   }
+  ]
+ },
+ "forja_abre": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:forja_abre"
+   }
+  ]
+ },
+ "forja_trabalho": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:forja_trabalho"
+   }
+  ]
+ },
+ "forja_pronto": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:forja_pronto"
+   }
+  ]
+ },
+ "oficina_abre": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:oficina_abre"
+   }
+  ]
+ },
+ "oficina_trabalho": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:oficina_trabalho"
+   }
+  ]
+ },
+ "oficina_pronto": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:oficina_pronto"
+   }
+  ]
+ },
+ "acabamentos_abre": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:acabamentos_abre"
+   }
+  ]
+ },
+ "acabamentos_trabalho": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:acabamentos_trabalho"
+   }
+  ]
+ },
+ "acabamentos_pronto": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:acabamentos_pronto"
+   }
+  ]
+ },
+ "montagem_abre": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:montagem_abre"
+   }
+  ]
+ },
+ "montagem_trabalho": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:montagem_trabalho"
+   }
+  ]
+ },
+ "montagem_pronto": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:montagem_pronto"
+   }
+  ]
+ },
+ "hangar_abre": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:hangar_abre"
+   }
+  ]
+ },
+ "hangar_trabalho": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:hangar_trabalho"
+   }
+  ]
+ },
+ "hangar_pronto": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:hangar_pronto"
+   }
+  ]
+ }
+}

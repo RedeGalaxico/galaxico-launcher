@@ -63,7 +63,19 @@ public final class MapaMissoes extends Screen {
         @Override public Type<Dados> type() { return TIPO; }
     }
 
+    /** Vazio: só avisa ao servidor que esta versão sabe mostrar os moradores em 3D. */
+    record Sinal() implements CustomPacketPayload {
+        static final Type<Sinal> TIPO = new Type<>(Identifier.fromNamespaceAndPath("galaxico", "moradores"));
+        static final StreamCodec<FriendlyByteBuf, Sinal> CODEC = new StreamCodec<>() {
+            @Override public Sinal decode(FriendlyByteBuf b) { b.skipBytes(b.readableBytes()); return new Sinal(); }
+            @Override public void encode(FriendlyByteBuf b, Sinal s) { }
+        };
+        @Override public Type<Sinal> type() { return TIPO; }
+    }
+
     static void registrar() {
+        PayloadTypeRegistry.clientboundPlay().register(Sinal.TIPO, Sinal.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(Sinal.TIPO, (d, c) -> { });
         PayloadTypeRegistry.clientboundPlay().register(Dados.TIPO, Dados.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(Dados.TIPO, (d, c) -> receber(d.bruto));
         ClientReceiveMessageEvents.GAME.register((texto, sobreposto) -> {
@@ -79,13 +91,24 @@ public final class MapaMissoes extends Screen {
             var atual = mc.gui.screen() instanceof MapaMissoes m ? m : null;
             switch (texto(j, "t")) {
                 case "mapa" -> {
-                    if (atual == null) { atual = new MapaMissoes(); mc.gui.setScreen(atual); }
-                    atual.mapa(j);
+                    boolean nova = atual == null;
+                    if (nova) { atual = new MapaMissoes(); mc.gui.setScreen(atual); }
+                    boolean terminou = atual.mapa(j);
+                    if (terminou) Sons.tocar("diario_conclui"); else if (nova) Sons.tocar("diario_abre");
                 }
                 case "no" -> { if (atual != null) atual.detalhe(j); }
                 case "tela" -> {
+                    if (atual == null) { atual = new MapaMissoes(); mc.gui.setScreen(atual); Sons.tocar("diario_abre"); }
+                    atual.pagina = j; atual.povo = null; atual.rolaPagina = 0;
+                }
+                case "moradores" -> {
                     if (atual == null) { atual = new MapaMissoes(); mc.gui.setScreen(atual); }
-                    atual.pagina = j; atual.rolaPagina = 0;
+                    atual.moradores(j);
+                }
+                // A missão avançou com o mapa fechado.
+                case "som" -> {
+                    CONCLUIDAS.add(texto(j, "i"));
+                    if (System.currentTimeMillis() - festejou > 1500) { festejou = System.currentTimeMillis(); Sons.tocar(texto(j, "n")); }
                 }
                 default -> { }
             }
@@ -111,7 +134,9 @@ public final class MapaMissoes extends Screen {
         Botao(int x, int y, int w, int h, String nome, String dica, int cor, boolean cheio, Runnable acao) { this(x, y, w, h, nome, dica, cor, cheio, acao, null, false, false); }
         boolean sob(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
     }
-    private record Linha(FormattedCharSequence texto, int cor, int recuo, ItemStack item, int altura) { }
+    private record Linha(FormattedCharSequence texto, int cor, int recuo, ItemStack item, int altura, String dica) {
+        Linha(FormattedCharSequence texto, int cor, int recuo, ItemStack item, int altura) { this(texto, cor, recuo, item, altura, ""); }
+    }
     private record Selo(String mundo, int x, int y, int feitas, int total) { }
 
     private final Map<String, No> nos = new LinkedHashMap<>();
@@ -131,8 +156,14 @@ public final class MapaMissoes extends Screen {
 
     private MapaMissoes() { super(Component.translatable("galaxico.mapa.titulo")); }
 
-    private void mapa(JsonObject j) {
-        nos.clear(); selos.clear(); pagina = null;
+    /** Missões já concluídas na última vez que o mapa chegou, para festejar as novas. */
+    private static final Set<String> CONCLUIDAS = new HashSet<>();
+    private static boolean conhecidas; private static long festejou;
+    private int mouseX, mouseY; private String dicaItem = "", focado = "", som = "";
+
+    /** true quando há missão concluída desde a última abertura. */
+    private boolean mapa(JsonObject j) {
+        nos.clear(); selos.clear(); pagina = null; povo = null;
         foco = texto(j, "foco"); mundo = texto(j, "mundo");
         for (var e : j.getAsJsonArray("nos")) {
             var o = e.getAsJsonObject(); var n = new No();
@@ -142,6 +173,11 @@ public final class MapaMissoes extends Screen {
             for (var p : o.getAsJsonArray("p")) n.pais.add(p.getAsString());
             nos.put(n.id, n);
         }
+        boolean nova = false; int antes = CONCLUIDAS.size();
+        for (var n : nos.values()) if (n.estado == FEITA) nova |= CONCLUIDAS.add(n.id);
+        // Outro personagem ou servidor: a lista antiga não vale.
+        if (CONCLUIDAS.removeIf(i -> nos.get(i) == null || nos.get(i).estado != FEITA)) nova = false;
+        nova &= conhecidas && CONCLUIDAS.size() - antes <= 3; conhecidas = true;
         for (var w : ORDEM) {
             int soma = 0, qtd = 0, topo = Integer.MAX_VALUE, base = Integer.MIN_VALUE, f = 0, t = 0;
             for (var n : nos.values()) if (n.mundo.equals(w)) {
@@ -151,11 +187,12 @@ public final class MapaMissoes extends Screen {
             }
             if (qtd > 0) selos.add(new Selo(w, soma / qtd, w.equals("aurea") || w.equals("umbra") ? base + 62 : topo - 62, f, t));
         }
+        return nova;
     }
 
     private void detalhe(JsonObject j) {
         boolean novo = !texto(j, "i").equals(escolhido);
-        detalhe = j; escolhido = texto(j, "i"); pagina = null; lateralFechada = false;
+        detalhe = j; escolhido = texto(j, "i"); pagina = null; povo = null; lateralFechada = false;
         if (novo) rolaDetalhe = 0;
         if (novo || !iniciado) centrar(nos.get(escolhido), !iniciado);
         iniciado = true;
@@ -176,7 +213,7 @@ public final class MapaMissoes extends Screen {
     }
 
     @Override public boolean isPauseScreen() { return false; }
-    @Override public void removed() { zoomSalvo = alvoZoom; }
+    @Override public void removed() { zoomSalvo = alvoZoom; figuras.soltar(); Sons.tocar("diario_fecha"); }
     @Override public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float dt) { }
 
     private void comando(String c) { if (minecraft.player != null) minecraft.player.connection.sendCommand(c); }
@@ -230,8 +267,8 @@ public final class MapaMissoes extends Screen {
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float dt) {
-        botoes.clear();
-        boolean mapa = !nos.isEmpty();
+        botoes.clear(); mouseX = mx; mouseY = my; dicaItem = "";
+        boolean mapa = !nos.isEmpty(), livre = pagina == null && povo == null;
         if (!mapa) g.fill(0, 0, width, height, 0xa005080f);
         else {
             if (segurando != null) segurando.run();
@@ -243,7 +280,7 @@ public final class MapaMissoes extends Screen {
             }
             zoom += (alvoZoom - zoom) * passo;
             ceu(g);
-            var sob = pagina == null && !naMoldura(mx, my) ? perto(mx, my) : null;
+            var sob = livre && !naMoldura(mx, my) ? perto(mx, my) : null;
             arvore(g, sob);
             g.nextStratum();
             topo(g);
@@ -251,11 +288,15 @@ public final class MapaMissoes extends Screen {
             navegacao(g);
             if (painelL() > 0) lateral(g);
             g.nextStratum();
-            for (var b : botoes) botao(g, b, pagina == null && b.sob(mx, my));
+            for (var b : botoes) botao(g, b, livre && b.sob(mx, my));
+            focar(sob != null ? sob.id : null);
             if (sob != null && !arrastando) { g.nextStratum(); balao(g, sob, mx, my); }
         }
-        if (pagina != null) { g.nextStratum(); botoes.clear(); pagina(g); g.nextStratum(); for (var b : botoes) botao(g, b, b.sob(mx, my)); }
+        if (!livre) dicaItem = "";
+        if (povo != null) { g.nextStratum(); botoes.clear(); povo(g); g.nextStratum(); for (var b : botoes) botao(g, b, b.sob(mx, my)); }
+        else if (pagina != null) { g.nextStratum(); botoes.clear(); pagina(g); g.nextStratum(); for (var b : botoes) botao(g, b, b.sob(mx, my)); }
         for (var b : botoes) if (b.sob(mx, my) && !b.dica.isBlank() && !b.dica.equals(b.nome)) { g.nextStratum(); dica(g, b.dica, mx, my); }
+        if (!dicaItem.isEmpty()) { g.nextStratum(); dica(g, dicaItem, mx, my); }
         if (aviso != null && System.currentTimeMillis() < avisoAte) {
             g.nextStratum();
             var ls = font.split(aviso, Math.min(300, width - 30));
@@ -264,6 +305,13 @@ public final class MapaMissoes extends Screen {
             moldura(g, "caixa", x - 9, y - 8, w + 18, ls.size() * 10 + 15, 6);
             for (int i = 0; i < ls.size(); i++) g.text(font, ls.get(i), x, y + i * 10, -1, false);
         }
+    }
+
+    /** Um toque baixo quando o mouse entra em um ponto ou botão. */
+    private void focar(String ponto) {
+        String f = ponto == null ? "" : ponto;
+        if (f.isEmpty()) for (var b : botoes) if (b.sob(mouseX, mouseY)) f = b.nome + b.x + "," + b.y;
+        if (!f.equals(focado)) { focado = f; if (!f.isEmpty() && !arrastando) Sons.foco(); }
     }
 
     private void ceu(GuiGraphicsExtractor g) {
@@ -411,7 +459,7 @@ public final class MapaMissoes extends Screen {
             int w = font.width(nome) + 14;
             if (dir - w < x) break;
             dir -= w;
-            botoes.add(new Botao(dir, 6, w - 2, 17, nome, "", CIANO, false, () -> comando("diario aba " + aba)));
+            botoes.add(new Botao(dir, 6, w - 2, 17, nome, "", CIANO, false, () -> { som = "diario_pagina"; comando("diario aba " + aba); }));
         }
         int feitas = 0, total = 0;
         for (var n : nos.values()) if (n.cat.equals("principal")) { total++; if (n.estado == FEITA) feitas++; }
@@ -440,6 +488,7 @@ public final class MapaMissoes extends Screen {
     }
     private float centroY(String m) { return m.equals("viridia") || m.equals("ignea") ? -330 : m.equals("aurea") || m.equals("umbra") ? 330 : 0; }
     private void irPlaneta(String m) {
+        som = "diario_planeta";
         for (var s : selos) if (s.mundo.equals(m)) { alvoX = s.x; alvoY = centroY(m); alvoZoom = Math.clamp((dir() - esq()) / 820f, .5f, 1.1f); deslizando = true; }
     }
 
@@ -524,6 +573,7 @@ public final class MapaMissoes extends Screen {
 
     private void botao(GuiGraphicsExtractor g, Botao b, boolean sob) {
         int cor = 0xff000000 | b.cor;
+        if (b.nome.equals(" ")) return; // só a área de clique: quem chamou já desenhou
         if (CORES.containsKey(b.nome)) { linhaPlaneta(g, b, sob); return; }
         moldura(g, b.cheio ? sob ? "botao_cheio_sob" : "botao_cheio" : b.sel ? "botao_sel" : sob ? "botao_sob" : "botao", b.x, b.y, b.w, b.h, 5);
         if (b.icone != null) { sprite(g, b.icone, 8, b.x + b.w / 2f, b.y + b.h / 2f, 4, sob ? -1 : cor); return; }
@@ -616,13 +666,23 @@ public final class MapaMissoes extends Screen {
         var itens = detalhe.has("itens") ? detalhe.getAsJsonArray("itens") : new JsonArray();
         if (!itens.isEmpty()) {
             secao(r, estado == FEITA ? "liberou" : "desbloqueia");
-            for (var e : itens) {
-                var o = e.getAsJsonObject();
-                r.add(new Linha(Component.literal(font.plainSubstrByWidth(texto(o, "n"), w - 24)).getVisualOrderText(), estado == FEITA ? MARFIM : NEVOA, 22, icone(o), 18));
-            }
+            itens(r, itens, estado == FEITA ? MARFIM : NEVOA, w);
         }
+        var achar = detalhe.has("achar") ? detalhe.getAsJsonArray("achar") : new JsonArray();
+        if (!achar.isEmpty()) { secao(r, "achar"); itens(r, achar, MARFIM, w); }
         maxDetalhe = rolar(g, r, x + 12, y, w, base - 4, rolaDetalhe);
         rolaDetalhe = Math.clamp(rolaDetalhe, 0, maxDetalhe);
+    }
+
+    /** Cada item com o ícone. A forma de conseguir aparece com o mouse em cima. */
+    private void itens(List<Linha> r, JsonArray itens, int cor, int w) {
+        boolean ensina = false; for (var e : itens) ensina |= e.getAsJsonObject().has("d");
+        if (ensina) juntar(r, I18n.get("galaxico.mapa.mouse"), APAGADO, 0, w);
+        for (var e : itens) {
+            var o = e.getAsJsonObject(); String n = traduzir(texto(o, "n"));
+            String corte = font.width(n) > w - 24 ? font.plainSubstrByWidth(n, w - 30) + "…" : n;
+            r.add(new Linha(Component.literal(corte).getVisualOrderText(), cor, 22, icone(o), 18, n + (o.has("d") ? "\n" + traduzir(texto(o, "d")) : "")));
+        }
     }
 
     private void lista(List<Linha> r, String chave, String titulo, int w) {
@@ -642,6 +702,7 @@ public final class MapaMissoes extends Screen {
         for (var l : r) {
             if (yy > y - 20 && yy < base) {
                 int ly = Math.round(yy);
+                if (!l.dica.isEmpty() && mouseX >= x - 2 && mouseX < x + w && mouseY >= Math.max(y, ly) && mouseY < Math.min(base, ly + l.altura)) { dicaItem = l.dica; g.fill(x - 2, ly - 1, x + w, ly + l.altura - 1, 0x30ffffff); }
                 if (l.item != null) g.item(l.item, x, ly);
                 if (l.texto != null) g.text(font, l.texto, x + l.recuo, ly + (l.item != null ? 4 : 0), l.cor, false);
             }
@@ -684,9 +745,10 @@ public final class MapaMissoes extends Screen {
 
     private Botao opcao(JsonObject o, int serie, int i, int x, int y, int w, int h, boolean cheio) {
         String cmd = texto(o, "cmd"); boolean fecha = o.get("f").getAsBoolean();
-        String nome = texto(o, "n"), dica = texto(o, "d");
+        String nome = traduzir(texto(o, "n")), dica = traduzir(texto(o, "d"));
         if (font.width(nome) > w - 6) dica = nome + (dica.isBlank() || dica.equals(nome) ? "" : "\n" + dica);
         return new Botao(x, y, w, h, nome, dica, tom(o.get("c").getAsInt()), cheio, () -> {
+            som = cmd.matches("diario (seguir|guiar) .*") ? "diario_seguir" : cmd.matches("diario (escolher|concluir|assinar|entregar|mundo)\\b.*") ? "diario_escolha" : cmd.isEmpty() || cmd.startsWith("diario ") ? "diario_pagina" : "toque";
             if (fecha) minecraft.gui.setScreen(null);
             comando(cmd.isEmpty() ? "diario tela " + serie + " " + i : cmd);
         });
@@ -729,7 +791,106 @@ public final class MapaMissoes extends Screen {
         }
     }
 
-    private void voltarMapa() { if (nos.isEmpty()) onClose(); else pagina = null; }
+    private void voltarMapa() { if (nos.isEmpty()) onClose(); else { pagina = null; povo = null; som = "diario_pagina"; } }
+
+    // ---- Moradores -----------------------------------------------------------
+
+    private static final List<String> LUGARES = List.of("naris", "ferrum", "viridia", "aurea", "pelagia", "ignea", "umbra", "aster", "espaco");
+    private final Morador3D figuras = new Morador3D();
+    private JsonObject povo;
+    private String planeta = "", morador = "";
+    private boolean girando; private int figX, figY, figL, figA;
+
+    private void moradores(JsonObject j) {
+        povo = j; pagina = null; rolaPagina = 0;
+        String m = texto(j, "mundo"), sel = texto(j, "sel");
+        if (!sel.isEmpty()) for (var o : gente("")) if (texto(o, "i").equals(sel)) m = texto(o, "w");
+        planeta = LUGARES.contains(m) ? m : "naris"; morador = sel; primeiro();
+        Sons.tocar("morador");
+    }
+    private List<JsonObject> gente(String w) {
+        var r = new ArrayList<JsonObject>();
+        for (var e : povo.getAsJsonArray("l")) { var o = e.getAsJsonObject(); if (w.isEmpty() || texto(o, "w").equals(w)) r.add(o); }
+        return r;
+    }
+    private static boolean sim(JsonObject o, String k) { return o.has(k) && o.get(k).getAsBoolean(); }
+    private void primeiro() {
+        var l = gente(planeta);
+        if (l.stream().anyMatch(o -> texto(o, "i").equals(morador))) return;
+        morador = l.isEmpty() ? "" : texto(l.stream().filter(o -> sim(o, "c")).findFirst().orElse(l.getFirst()), "i");
+    }
+
+    private void povo(GuiGraphicsExtractor g) {
+        g.fill(0, 0, width, height, nos.isEmpty() ? 0x60000000 : 0xc005080f);
+        int w = Math.min(470, width - 10), h = Math.min(330, height - 10), x = (width - w) / 2, y = (height - h) / 2;
+        moldura(g, "painel", x, y, w, h, 16);
+        int todos = 0, vistos = 0; for (var o : gente("")) { todos++; if (sim(o, "c")) vistos++; }
+        g.text(font, I18n.get("galaxico.mapa.aba.moradores"), x + 15, y + 11, MARFIM, true);
+        String conta = I18n.get("galaxico.mapa.povo.conta", vistos, todos);
+        g.text(font, conta, x + w - 34 - font.width(conta), y + 11, CIANO, false);
+        botoes.add(new Botao(x + w - 27, y + 8, 14, 14, "", I18n.get("galaxico.mapa.fechar"), NEVOA, false, this::voltarMapa, arte("fechar"), false, false));
+        // Planetas: ícone, nome e quantos moradores já são conhecidos.
+        int aw = (w - 22) / LUGARES.size(), ay = y + 25, ah = 32;
+        for (int i = 0; i < LUGARES.size(); i++) {
+            String p = LUGARES.get(i); int ax = x + 11 + i * aw, cor = 0xff000000 | CORES.get(p); boolean sel = p.equals(planeta), s = mouseX >= ax && mouseX < ax + aw - 1 && mouseY >= ay && mouseY < ay + ah;
+            var l = gente(p); long q = l.stream().filter(o -> sim(o, "c")).count();
+            moldura(g, sel ? "botao_sel" : s ? "botao_sob" : "botao", ax, ay, aw - 1, ah, 5);
+            if (p.equals("espaco")) { sprite(g, BRILHO, ax + aw / 2f, ay + 10, 9, cor); sprite(g, DISCO, ax + aw / 2f, ay + 10, 2, -1); }
+            else sprite(g, arte(p), 96, ax + aw / 2f, ay + 11, 9, q > 0 || p.equals(mundo) ? -1 : 0xff8a979d);
+            rotulo(g, q + "/" + l.size(), ax + aw / 2f, ay + 21, 1, q == l.size() ? MENTA : sel ? MARFIM : cor);
+            botoes.add(new Botao(ax, ay, aw - 1, ah, " ", PLANETAS.get(p), 0, false, () -> { som = "diario_planeta"; planeta = p; primeiro(); rolaPagina = 0; }));
+        }
+        int topo = ay + ah + 5, base = y + h - 11, ex = x + 11, el = Math.clamp(w * 36 / 100, 112, 170), cor = 0xff000000 | CORES.get(planeta);
+        // Lista do planeta escolhido.
+        var lista = gente(planeta); int alt = Math.clamp((base - topo) / Math.max(1, lista.size()), 26, 40), cabe = Math.max(1, (base - topo) / alt);
+        maxPagina = Math.max(0, lista.size() - cabe) * 18; rolaPagina = Math.clamp(rolaPagina, 0, maxPagina); int pula = Math.round(rolaPagina / 18);
+        for (int i = pula; i < Math.min(lista.size(), pula + cabe); i++) {
+            var o = lista.get(i); String id = texto(o, "i"); int cy = topo + (i - pula) * alt; boolean c = sim(o, "c"), sel = id.equals(morador), s = mouseX >= ex && mouseX < ex + el && mouseY >= cy && mouseY < cy + alt - 1;
+            moldura(g, sel ? "botao_sel" : s ? "botao_sob" : "botao", ex, cy, el, alt - 1, 5);
+            int lado = alt - 5; g.enableScissor(ex + 3, cy + 2, ex + 3 + lado, cy + alt - 3);
+            sprite(g, BRILHO, ex + 3 + lado / 2f, cy + 2 + lado / 2f, lado * .7f, alfa(cor, c ? .55f : .2f));
+            figuras.rosto(g, id, ex + 3, cy + 2, lado, c ? -1 : 0xff0d181e);
+            g.disableScissor();
+            String n = c ? texto(o, "n") : "???"; int tx = ex + lado + 8, tl = el - lado - 13;
+            g.text(font, font.width(n) > tl ? font.plainSubstrByWidth(n, tl - 6) + "…" : n, tx, cy + (alt >= 32 ? alt / 2 - 10 : alt / 2 - 5), c ? sel ? -1 : MARFIM : APAGADO, false);
+            if (alt >= 32) {
+                String q = !c ? I18n.get("galaxico.mapa.povo.novo") : o.get("q").getAsInt() == 0 ? "" : I18n.get("galaxico.mapa.povo.pedidos", o.get("p").getAsInt(), o.get("q").getAsInt());
+                g.text(font, font.plainSubstrByWidth(q, tl), tx, cy + alt / 2 + 1, c ? cor : APAGADO, false);
+            }
+            if (sim(o, "s")) g.fill(ex + el - 7, cy + 5, ex + el - 4, cy + 8, OURO);
+            botoes.add(new Botao(ex, cy, el, alt - 1, " ", "", 0, false, () -> { if (!id.equals(morador)) som = c ? "morador" : "diario_trancado"; morador = id; }));
+        }
+        // Quem está escolhido: modelo em tempo real e o que se sabe dele.
+        var o = lista.stream().filter(q -> texto(q, "i").equals(morador)).findFirst().orElse(null);
+        if (o == null) return;
+        boolean c = sim(o, "c"), aqui = sim(o, "a"); int dx = ex + el + 6, dl = x + w - 11 - dx;
+        moldura(g, "caixa", dx, topo, dl, base - topo, 8);
+        var r = new ArrayList<Linha>();
+        if (c) {
+            juntar(r, texto(o, "d"), MARFIM, 0, dl - 24);
+            if (o.has("l")) juntar(r, texto(o, "l") + (planeta.equals("espaco") ? "" : ", " + PLANETAS.get(planeta)), NEVOA, 0, dl - 24);
+        } else juntar(r, o.has("m") ? I18n.get("galaxico.mapa.povo.missao", texto(o, "m")) : I18n.get("galaxico.mapa.povo.converse"), NEVOA, 0, dl - 24);
+        int th = 0; for (var l : r) th += l.altura;
+        int rodape = aqui ? 20 : 0, ty = base - 6 - rodape - th;
+        figX = dx + 4; figY = topo + 4; figL = dl - 8; figA = ty - 16 - figY;
+        g.enableScissor(figX, figY, figX + figL, figY + figA);
+        float cx = figX + figL / 2f, pe = figY + figA - 7;
+        sprite(g, BRILHO, cx, figY + figA * .5f, figA * .75f, alfa(cor, c ? .34f : .15f));
+        for (int k = 0; k < 2; k++) for (int i = 0; i < 40; i++) {
+            double a = i * Math.PI / 20 + System.currentTimeMillis() / (k == 0 ? 5200d : -3800d); float raio = figA * (.30f - k * .07f);
+            int px = Math.round(cx + (float) Math.cos(a) * raio), py = Math.round(pe + (float) Math.sin(a) * raio * .2f); g.fill(px, py, px + 1, py + 1, alfa(cor, i % 10 == 0 ? 1 : .5f));
+        }
+        if (!figuras.corpo(g, morador, figX, figY, figL, figA, c ? -1 : 0xff0d181e)) rotulo(g, "···", cx, figY + figA / 2f, 2, cor);
+        g.disableScissor();
+        rotulo(g, c ? texto(o, "n") : "???", cx, ty - 14, 1.25f, c ? cor : APAGADO);
+        rolar(g, r, dx + 12, ty, dl - 24, ty + th + 1, 0);
+        if (aqui) {
+            int bw = (dl - 19) / 2; String id = morador;
+            botoes.add(new Botao(dx + 8, base - 23, bw, 16, I18n.get("galaxico.mapa.povo.caminho"), "", CIANO, false, () -> { som = "diario_seguir"; minecraft.gui.setScreen(null); comando("diario guiar " + id); }));
+            botoes.add(new Botao(dx + 11 + bw, base - 23, bw, 16, I18n.get("galaxico.mapa.povo.conversar"), "", MENTA, true, () -> { som = "morador"; minecraft.gui.setScreen(null); comando("diario conversar " + id); }));
+        }
+    }
+    private boolean naFigura(double mx, double my) { return povo != null && mx >= figX && mx < figX + figL && my >= figY && my < figY + figA; }
 
     // ---- Comandos ------------------------------------------------------------
 
@@ -748,10 +909,11 @@ public final class MapaMissoes extends Screen {
         if (e.button() != InputConstants.MOUSE_BUTTON_LEFT) return false;
         for (int i = botoes.size() - 1; i >= 0; i--) if (botoes.get(i).sob(e.x(), e.y())) {
             var b = botoes.get(i);
-            som(1f);
+            som = "toque";
             if (b.segura) segurando = b.acao;
-            b.acao.run(); return true;
+            b.acao.run(); Sons.tocar(som); return true;
         }
+        if (povo != null) { girando = naFigura(e.x(), e.y()); return true; }
         if (pagina != null || nos.isEmpty()) return true;
         if (miniL > 0 && e.x() >= miniX && e.x() < miniX + miniL && e.y() >= miniY && e.y() < miniY + miniA) { noMinimapa = true; irMini(e.x(), e.y()); return true; }
         if (zoomL > 0 && e.x() >= zoomX && e.x() < zoomX + zoomL && e.y() >= zoomY && e.y() < zoomY + 17) { noZoom = true; puxarZoom(e.x()); return true; }
@@ -759,9 +921,9 @@ public final class MapaMissoes extends Screen {
         arrastando = true; moveu = false; apertoX = e.x(); apertoY = e.y();
         return true;
     }
-    private void som(float tom) { minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, tom)); }
 
     @Override public boolean mouseDragged(MouseButtonEvent e, double ax, double ay) {
+        if (girando) { figuras.arraste -= (float) ax * .022f; return true; }
         if (noMinimapa) { irMini(e.x(), e.y()); return true; }
         if (noZoom) { puxarZoom(e.x()); return true; }
         if (!arrastando) return false;
@@ -772,12 +934,12 @@ public final class MapaMissoes extends Screen {
     }
 
     @Override public boolean mouseReleased(MouseButtonEvent e) {
-        segurando = null; noMinimapa = noZoom = false;
+        segurando = null; noMinimapa = noZoom = girando = false;
         if (!arrastando) return false;
         arrastando = false;
         var n = moveu ? null : perto(e.x(), e.y());
         if (n != null) {
-            som(1.3f);
+            Sons.tocar(n.estado == BLOQUEADA ? "diario_trancado" : "diario_no");
             comando("diario no " + n.id);
         }
         return true;
@@ -785,7 +947,8 @@ public final class MapaMissoes extends Screen {
 
     @Override public boolean mouseScrolled(double mx, double my, double sx, double sy) {
         if (sy == 0) return false;
-        if (pagina != null) { rolaPagina = Math.clamp(rolaPagina - (float) sy * 18, 0, maxPagina); return true; }
+        if (naFigura(mx, my)) { figuras.zoom = Math.clamp(figuras.zoom * (float) Math.pow(1.12, sy), 1, 2.6f); return true; }
+        if (pagina != null || povo != null) { rolaPagina = Math.clamp(rolaPagina - (float) sy * 18, 0, maxPagina); return true; }
         if (mx >= dir() && painelL() > 0) { rolaDetalhe = Math.clamp(rolaDetalhe - (float) sy * 20, 0, maxDetalhe); return true; }
         float antes = alvoZoom;
         alvoZoom = Math.clamp(alvoZoom * (float) Math.pow(1.18, sy), zoomMin(), 2.2f);
@@ -798,10 +961,10 @@ public final class MapaMissoes extends Screen {
     }
 
     @Override public boolean keyPressed(KeyEvent e) {
-        if (e.key() == InputConstants.KEY_ESCAPE && pagina != null) { voltarMapa(); return true; }
-        if (!nos.isEmpty() && pagina == null) {
+        if (e.key() == InputConstants.KEY_ESCAPE && (pagina != null || povo != null)) { voltarMapa(); Sons.tocar("diario_pagina"); return true; }
+        if (!nos.isEmpty() && pagina == null && povo == null) {
             int k = e.key(); var o = minecraft.options;
-            if (k == InputConstants.KEY_SPACE) { irAtual(); return true; }
+            if (k == InputConstants.KEY_SPACE) { irAtual(); Sons.tocar("diario_no"); return true; }
             if (k == InputConstants.KEY_LEFT || o.keyLeft.matches(e)) { andar(-60, 0); return true; }
             if (k == InputConstants.KEY_RIGHT || o.keyRight.matches(e)) { andar(60, 0); return true; }
             if (k == InputConstants.KEY_UP || o.keyUp.matches(e)) { andar(0, -60); return true; }

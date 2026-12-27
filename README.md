@@ -2,6 +2,10 @@
 
 O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
 
+## Bancadas e Diário (2.10.63)
+
+Cada bancada tem animação e sons próprios ao abrir, trabalhar e terminar. O /diario ganhou sons, textos curtos em português e a página de moradores por planeta, com os NPCs já conhecidos em 3D. Os sons ficam em `galaxico_sons` e foram sintetizados para o projeto.
+
 ## Minimapa e Jade (2.10.62)
 
 O pacote inclui o Xaero's Minimap 26.6.3 e o Jade 26.3.5, baixados do Modrinth. O Jade reconhece os veios, as bancadas e os marcos do servidor e mostra o nome e a vida dos mobs e chefes. O servidor desliga o radar de mobs e jogadores do minimapa; o mapa e os pontos marcados continuam. Os mobs do Galáxico ficam vermelhos ao levar dano, também com shaders.

@@ -157,5 +157,14 @@
   "galaxico.bancada.tecla_receita": "%s: ver receita",
   "galaxico.bancada.tecla_usos": "%s: ver usos",
   "galaxico.bancada.sem_receita": "O JEI não tem receita para %s.",
-  "galaxico.bancada.sem_usos": "O JEI não tem usos para %s."
+  "galaxico.bancada.sem_usos": "O JEI não tem usos para %s.",
+  "galaxico.mapa.achar": "ENCONTRE NESTE PLANETA",
+  "galaxico.mapa.mouse": "Passe o mouse em um item para ver como conseguir.",
+  "galaxico.mapa.povo.conta": "%s de %s conhecidos",
+  "galaxico.mapa.povo.novo": "Não conhecido",
+  "galaxico.mapa.povo.pedidos": "Pedidos %s/%s",
+  "galaxico.mapa.povo.missao": "Esta pessoa aparece na missão \"%s\".",
+  "galaxico.mapa.povo.converse": "Converse com esta pessoa para conhecê-la.",
+  "galaxico.mapa.povo.caminho": "Mostrar caminho",
+  "galaxico.mapa.povo.conversar": "Conversar"
 }

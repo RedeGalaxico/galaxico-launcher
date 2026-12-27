@@ -80,7 +80,7 @@ public final class BancadaTela extends Screen {
             var tela = mc.gui.screen() instanceof BancadaTela b ? b : atras;
             switch (j.get("t").getAsString()) {
                 case "cena" -> {
-                    if (tela == null) { tela = new BancadaTela(); tela.ler(j); mc.gui.setScreen(tela); }
+                    if (tela == null) { tela = new BancadaTela(); tela.ler(j); mc.gui.setScreen(tela); Sons.tocar(tela.tema() + "_abre"); }
                     else tela.ler(j);
                     tela.quadro(j);
                 }
@@ -117,8 +117,24 @@ public final class BancadaTela extends Screen {
     private String nome = "", sair = "", bancada = "", rolando = "";
     private int cor = 0xff48dbf1, mx, my, corteTopo = -1, corteBase;
     private float carga, cargaVista, rola, rolaMax;
-    private boolean mexendo, avisado;
+    private boolean avisado;
     private long selo, espera, aberta = System.currentTimeMillis();
+    /** Momentos das animações: troca de produto, recusa e clique. */
+    private long trocado, negado, apertado;
+    /** Último instante com carga. Entre a carga cheia e o carimbo passam alguns quadros vazios. */
+    private long ligada;
+    private String produtoVisto = "", focado = "", apertada = "";
+    private float forca, giro;
+    private boolean seloAntes;
+    private final List<Integer> pecas = new ArrayList<>();
+
+    private String tema() { String t = bancada.replaceFirst("^galaxico_", "").replaceFirst("_66$", "").replace("estaleiro", "hangar"); return Sons.BANCADAS.contains(t) ? t : "montagem"; }
+    boolean recente() { return System.currentTimeMillis() - aberta < 1500; }
+    void negar() { negado = System.currentTimeMillis(); Sons.tocar("negado"); }
+    /** 0 → 1 desde o instante dado, com chegada suave. */
+    private static float suave(long desde, float ms) { float k = Math.clamp((System.currentTimeMillis() - desde) / ms, 0f, 1f); return 1 - (1 - k) * (1 - k) * (1 - k); }
+    /** Passa um pouco do ponto e volta, como uma peça que encaixa. */
+    private static float encaixe(long desde, float ms) { float k = Math.clamp((System.currentTimeMillis() - desde) / ms, 0f, 1f) - 1; return 1 + 2.2f * k * k * k + 1.2f * k * k; }
 
     private BancadaTela() { super(Component.translatable("galaxico.bancada.titulo")); }
 
@@ -131,21 +147,32 @@ public final class BancadaTela extends Screen {
         for (var e : j.has("a") ? j.getAsJsonArray("a") : new JsonArray()) { var a = e.getAsJsonArray(); artes.put(a.get(0).getAsString(), 0xff000000 | a.get(1).getAsInt()); }
         for (var e : j.getAsJsonArray("i")) icones.add(e.getAsString());
         cor = cores.getOrDefault("l/nome", cores.getOrDefault("b/nome", CIANO));
+        var antes = visor;
         visor = ItemStack.EMPTY;
         if (j.has("v") && minecraft().level != null)
             visor = ItemStack.CODEC.parse(minecraft().level.registryAccess().createSerializationContext(JsonOps.INSTANCE), j.get("v")).result().orElse(ItemStack.EMPTY);
         String agora = ativa("aba/") + "|" + texto("ficha/nome", "ficha/planeta/nome", "ficha/grupo/nome");
+        // No trabalho o servidor esvazia o visor da tela antiga; aqui o produto continua no palco.
+        if (agora.equals(rolando) && semPeca(visor) && !semPeca(antes)) visor = antes;
         if (!agora.equals(rolando)) { rola = 0; rolando = agora; }
+        String p = String.valueOf(visor.get(DataComponents.ITEM_MODEL)) + "|" + rolando;
+        if (!p.equals(produtoVisto)) { produtoVisto = p; trocado = System.currentTimeMillis(); }
     }
+
+    private static boolean semPeca(ItemStack s) { var m = s.get(DataComponents.ITEM_MODEL); return s.isEmpty() || m != null && m.getPath().contains("vazio"); }
 
     private static Minecraft minecraft() { return Minecraft.getInstance(); }
 
     private void quadro(JsonObject j) {
         espera = 0;
         String c = j.get("c").getAsString();
-        mexendo = !j.get("m").getAsString().isEmpty() && !j.get("m").getAsString().endsWith("aberto") || !c.isEmpty();
         carga = c.isEmpty() ? 0 : numero(c.substring(c.lastIndexOf('/') + 1)) / 100f;
-        if (!j.get("k").getAsString().isEmpty()) selo = System.currentTimeMillis();
+        boolean pronto = !j.get("k").getAsString().isEmpty();
+        // O carimbo vem em vários quadros seguidos: a festa começa só no primeiro.
+        if (pronto && !seloAntes) { selo = System.currentTimeMillis(); Sons.tocar(tema() + "_pronto"); }
+        seloAntes = pronto;
+        if (pronto) ligada = 0; else if (carga > 0) ligada = System.currentTimeMillis();
+        Sons.trabalhar(tema(), pronto ? 0 : carga);
     }
 
     private static int numero(String s) { try { return Integer.parseInt(s); } catch (NumberFormatException e) { return 0; } }
@@ -190,6 +217,9 @@ public final class BancadaTela extends Screen {
         // As chaves mudam a cada cena: um segundo clique antes da resposta poderia cair em outra ação.
         if (System.currentTimeMillis() < espera || chave.isEmpty()) return;
         clicado = System.currentTimeMillis(); espera = clicado + 500; recadoAte = 0;
+        apertada = chave; apertado = clicado;
+        String ref = ""; for (var t : toques.values()) if (t.chave.equals(chave)) { ref = t.ref; break; }
+        if (ref.startsWith("aba/")) Sons.tocar("aba"); else Sons.tocar("toque", 1, ref.contains("primario") ? .82f : 1);
         mandar(chave);
     }
     private static void mandar(String chave) {
@@ -197,8 +227,8 @@ public final class BancadaTela extends Screen {
         if (rede != null && id != null) rede.send(new ServerboundCustomClickActionPacket(id, Optional.empty()));
     }
     @Override public void onClose() { super.onClose(); }
-    private void encerrar() { if (!avisado) { avisado = true; if (!sair.isEmpty()) mandar(sair); } }
-    @Override public void removed() { if (atras != this) encerrar(); }
+    private void encerrar() { Sons.parar(); if (!avisado) { avisado = true; if (!sair.isEmpty()) mandar(sair); } }
+    @Override public void removed() { if (atras != this) { Sons.tocar("toque", .8f, .7f); encerrar(); } }
     @Override public void added() { super.added(); if (atras == this) atras = null; }
     /** A bancada fechou no servidor enquanto o JEI estava na frente. */
     @Override public void tick() { super.tick(); if (avisado) minecraft.gui.setScreen(null); }
@@ -267,19 +297,34 @@ public final class BancadaTela extends Screen {
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float dt) {
         this.mx = mx; this.my = my; zonas.clear(); usados.clear();
-        cargaVista += (carga - cargaVista) * Math.min(1, dt * .35f);
+        boolean trabalha = System.currentTimeMillis() - ligada < 700;
+        if (carga > 0) cargaVista += (carga - cargaVista) * Math.min(1, dt * .35f); else if (!trabalha) cargaVista = 0;
+        forca += ((trabalha ? 1 : 0) - forca) * Math.min(1, dt * .25f);
+        giro += dt / 20f * (1 + forca * 9);
         fundo(g);
-        topo(g);
-        lateral(g);
-        ficha(g);
-        rodape(g);
-        centro(g);
+        // Na abertura, cada parte entra pela sua borda e o produto cresce no meio.
+        float e = 1 - suave(aberta, 420);
+        painel(g, 0, -e * 40, () -> topo(g));
+        painel(g, -e * esquerda(), 0, () -> lateral(g));
+        painel(g, e * direita(), 0, () -> ficha(g));
+        painel(g, 0, e * BARRA, () -> rodape(g));
+        long n = System.currentTimeMillis() - negado;
+        painel(g, n < 350 ? (float) Math.sin(n / 18d) * 5 * (1 - n / 350f) : 0, 0, () -> centro(g));
         var z = naMira(mx, my);
+        String f = z == null ? "" : z.chave;
+        if (!f.equals(focado)) { focado = f; if (!f.isEmpty() && e < .05f) Sons.foco(); }
+        if (z != null && z.chave.equals(apertada) && System.currentTimeMillis() - apertado < 220) {
+            g.nextStratum(); g.fill(z.x + 1, z.y + 1, z.x + z.w - 1, z.y + z.h - 1, alfa(0xffffff, .30f * (1 - (System.currentTimeMillis() - apertado) / 220f)));
+        }
         if (z != null) {
             String d = z.dica;
             if (!z.item.isEmpty()) d = (d.isBlank() ? z.item.getHoverName().getString() : d) + "\n" + atalhos();
             if (!d.isBlank()) { g.nextStratum(); dica(g, d); }
         }
+    }
+
+    private static void painel(GuiGraphicsExtractor g, float dx, float dy, Runnable desenho) {
+        g.pose().pushMatrix(); g.pose().translate(dx, dy); desenho.run(); g.pose().popMatrix();
     }
 
     private void fundo(GuiGraphicsExtractor g) {
@@ -529,7 +574,7 @@ public final class BancadaTela extends Screen {
             String prontos = ""; int cp = CORAL;
             for (var e : textos.entrySet()) if (e.getKey().endsWith("prontos")) { var m = Pattern.compile("(\\d+) de (\\d+).*").matcher(e.getValue()); prontos = m.matches() ? m.group(1) + " / " + m.group(2) : e.getValue(); cp = cores.get(e.getKey()); }
             secao(r, rotulo(bancada.contains("laminas") && !icones.isEmpty() && icones.getFirst().startsWith("extrair") ? "devolve" : "materiais"), prontos, cp);
-            int b = baseMateriais();
+            int b = baseMateriais(); pecas.clear();
             for (var t : mats) {
                 var m = QTD.matcher(t.dica); boolean tem = m.matches();
                 String nm = tem ? m.group(1) : t.dica.replace(" · volta ao inventário", ""), origem = tem && m.group(5) != null ? m.group(5) : "";
@@ -541,6 +586,7 @@ public final class BancadaTela extends Screen {
                     boolean s = sob(x, y, l, al);
                     g.fill(x, y, x + l, y + al, s ? 0xc0142832 : 0x90081318); g.fill(x, y, x + 2, y + al, ok ? MENTA : CORAL);
                     g.item(icone(slot), x + 5, y + al / 2 - 8);
+                    if (!pecas.contains(slot)) pecas.add(slot);
                     int qw = font.width(q); if (duas) for (int i = 0; i < 2; i++) g.text(font, nl.get(i), x + 26, y + 3 + i * 10, ok ? MARFIM : NEVOA, false);
                     else escrever(g, nm, x + 26, y + (origem.isEmpty() ? 6 : 3), l - 32 - qw, ok ? MARFIM : NEVOA);
                     if (!origem.isEmpty()) escrever(g, origem, x + 26, y + 13, l - 32 - qw, APAGADO);
@@ -587,13 +633,14 @@ public final class BancadaTela extends Screen {
         if (!baixo.isEmpty()) { base -= 12; meio(g, baixo, Math.round(cx), base, w - 8, cor); }
         float cy = (topo + 14 + base) / 2f, r = Math.min(w / 2f - 10, (base - topo - 18) / 2f), t = (System.currentTimeMillis() - aberta) / 1000f;
         if (r < 14) return;
-        float brilho = System.currentTimeMillis() - selo < 900 ? 1 - (System.currentTimeMillis() - selo) / 900f : 0, forca = mexendo ? 1 : 0;
+        float brilho = System.currentTimeMillis() - selo < 900 ? 1 - (System.currentTimeMillis() - selo) / 900f : 0;
+        r *= .7f + .3f * suave(aberta, 520);
         sprite(g, BRILHO, cx, cy, r * 1.5f, alfa(cor, .28f + .12f * (float) Math.sin(t * 1.8) + .3f * brilho + .1f * forca));
         // Palco: três elipses com luzes em volta do produto.
         for (int k = 0; k < 3; k++) {
             float rx = r * (1.02f - k * .20f), ry = rx * .26f, py = cy + r * .60f; int n = 40 - k * 8;
             for (int i = 0; i < n; i++) {
-                double an = i * Math.PI * 2 / n + t * (k % 2 == 0 ? .12 : -.18) * (1 + forca * 9);
+                double an = i * Math.PI * 2 / n + giro * (k % 2 == 0 ? .12 : -.18);
                 float px = cx + (float) Math.cos(an) * rx, pz = py + (float) Math.sin(an) * ry;
                 boolean luz = i % (n / 4) == 0; ponto(g, px, pz, luz ? 1.5f : .75f, alfa(luz ? misturar(cor, 0xffffff, .4f) : cor, (Math.sin(an) > 0 ? .85f : .35f) * (luz ? 1 : .7f)));
             }
@@ -604,7 +651,109 @@ public final class BancadaTela extends Screen {
         }
         g.nextStratum();
         for (var p : serie("b/")) if (!p.vivo() && toques.containsKey("b/0")) { int palco = Math.round(r * 1.1f); zona(Math.round(cx) - palco / 2, Math.round(cy) - palco / 2, palco, palco, "", "", real(63 + indice(p), p.linha(), false)); break; }
-        produto(g, cx, cy - r * .06f + (float) Math.sin(t * 1.6) * 1.5f, r * 1.25f);
+        float troca = encaixe(trocado, 340), salto = System.currentTimeMillis() - selo < 500 ? (float) Math.sin((System.currentTimeMillis() - selo) / 500f * Math.PI) * .16f : 0;
+        float treme = forca * cargaVista * 1.4f, tx = treme * (float) Math.sin(t * 71), ty = treme * (float) Math.cos(t * 83);
+        onda(g, cx, cy, r, trocado, 380, cor, .45f);
+        produto(g, cx + tx, cy - r * .06f + (float) Math.sin(t * 1.6) * 1.5f + ty, r * 1.25f * Math.max(.05f, .55f + .45f * troca + salto));
+        if (forca > .02f || brilho > 0) { g.nextStratum(); trabalho(g, cx, cy, r, t); }
+        if (System.currentTimeMillis() - selo < 1300) festa(g, cx, cy, r);
+        if (System.currentTimeMillis() - negado < 350) sprite(g, BRILHO, cx, cy, r * 1.3f, alfa(CORAL, .5f * (1 - (System.currentTimeMillis() - negado) / 350f)));
+    }
+
+    // ---- Animações do trabalho ----
+
+    /** Anel de luz que se abre a partir do centro. */
+    private void onda(GuiGraphicsExtractor g, float cx, float cy, float r, long desde, float ms, int c, float forte) {
+        float k = (System.currentTimeMillis() - desde) / ms;
+        if (k < 0 || k >= 1) return;
+        float raio = r * (.25f + .85f * (1 - (1 - k) * (1 - k)));
+        for (int i = 0; i < 48; i++) { double a = i * Math.PI / 24; ponto(g, cx + (float) Math.cos(a) * raio, cy + (float) Math.sin(a) * raio, 1.3f, alfa(c, forte * (1 - k))); }
+    }
+
+    /** Número fixo entre 0 e 1 para cada partícula e volta, sem guardar estado. */
+    private static float acaso(int i, int volta, int sal) { int h = i * 374761393 + volta * 668265263 + sal * 1274126177; h = (h ^ h >>> 13) * 1103515245; return ((h ^ h >>> 16) & 0xffff) / 65535f; }
+
+    private void trabalho(GuiGraphicsExtractor g, float cx, float cy, float r, float t) {
+        float f = forca, base = cy + r * .60f;
+        // As peças da receita giram em volta e entram no produto conforme a carga sobe.
+        if (cargaVista > .01f && !pecas.isEmpty()) for (int i = 0; i < pecas.size(); i++) {
+            float parte = Math.clamp(cargaVista * pecas.size() * .9f - i * .8f, 0f, 1f);
+            if (parte >= 1) continue;
+            double a = i * Math.PI * 2 / pecas.size() + giro * .22 + parte * 3; float d = r * .95f * (1 - parte * parte), s = Math.min(1.1f, r / 60f) * (1 - .7f * parte);
+            float px = cx + (float) Math.cos(a) * d, py = cy + (float) Math.sin(a) * d * .55f;
+            sprite(g, BRILHO, px, py, 13 * s, alfa(cor, .5f * f));
+            g.pose().pushMatrix(); g.pose().translate(px, py); g.pose().scale(s, s); g.item(icone(pecas.get(i)), -8, -8); g.pose().popMatrix();
+        }
+        switch (tema()) {
+            case "laminas" -> {
+                // Feixe de íons subindo pelo produto, com arcos em volta.
+                float larg = 1.5f + 2.5f * cargaVista;
+                for (int i = 0; i < 26; i++) { float y = base - (base - cy + r * .85f) * i / 25f; ponto(g, cx + (float) Math.sin(i * .9 + t * 22) * larg, y, 1.6f, alfa(i % 4 == 0 ? 0xffffff : cor, .75f * f)); }
+                for (int k = 0; k < 2; k++) for (int i = 0; i < 16; i++) { double a = i * .22 + t * (k == 0 ? 5 : -4); ponto(g, cx + (float) Math.cos(a) * r * .62f, cy + (float) Math.sin(a) * r * (.2f + .35f * k), 1.2f, alfa(misturar(cor, 0xffffff, .5f), f * i / 16f)); }
+            }
+            case "forja" -> {
+                // Brasas sobem e, a cada martelada, saem faíscas.
+                particulas(g, 26, 1.5f, t, (i, v, k) -> { float x = cx + (acaso(i, v, 1) - .5f) * r * 1.5f + (float) Math.sin(k * 6 + i) * 4; ponto(g, x, base - k * r * 1.35f, 1.4f * (1 - k * .5f), alfa(misturar(0xff5a1e, 0xffd27a, 1 - k), f * (1 - k))); });
+                batida(g, cx, cy + r * .28f, r, t, .75f, .08f, 0xffc34d, f);
+                float quente = Math.max(0, 1 - (((t - .08f) % .75f + .75f) % .75f) * 4);
+                sprite(g, BRILHO, cx, cy + r * .1f, r * .9f, alfa(0xff7a2a, f * (.25f + .45f * quente)));
+            }
+            case "ferramentas" -> {
+                // Esmeril: faíscas tangentes saindo dos dois lados.
+                particulas(g, 34, .55f, t, (i, v, k) -> { int l = i % 2 * 2 - 1; float vx = (.35f + acaso(i, v, 2) * .8f) * r, vy = (acaso(i, v, 3) - .75f) * r; ponto(g, cx + l * (r * .30f + vx * k), cy + vy * k + r * .8f * k * k, 1.2f * (1 - k * .4f), alfa(misturar(0xff9a3c, 0xffffff, 1 - k), f * (1 - k))); });
+            }
+            case "armamentos" -> {
+                // Quatro garras fecham no alvo.
+                float d = r * (.98f - .42f * cargaVista); int m = Math.round(r * .22f);
+                for (int q = 0; q < 4; q++) { int sx = q % 2 * 2 - 1, sy = q / 2 * 2 - 1; for (int i = 0; i <= m; i += 2) { ponto(g, cx + sx * (d - i), cy + sy * d * .8f, 1.3f, alfa(cor, .9f * f)); ponto(g, cx + sx * d, cy + sy * (d * .8f - i), 1.3f, alfa(cor, .9f * f)); } }
+                float y = cy + (float) Math.sin(t * 5) * r * .6f;
+                for (int i = -20; i <= 20; i++) ponto(g, cx + i / 20f * r * .7f, y, .9f, alfa(CORAL, f * (1 - Math.abs(i) / 21f)));
+            }
+            case "oficina" -> {
+                // Jato saindo por baixo do produto.
+                particulas(g, 44, .5f, t, (i, v, k) -> { float x = (acaso(i, v, 4) - .5f) * r * (.16f + .55f * k); ponto(g, cx + x, cy + r * .22f + k * r * .75f, 2.4f * (1 - k * .6f), alfa(k < .3f ? 0xffffff : k < .6f ? cor : 0x3a6cff, f * (1 - k) * (.5f + .5f * cargaVista))); });
+                sprite(g, BRILHO, cx, cy + r * .35f, r * .55f, alfa(cor, f * (.35f + .25f * (float) Math.sin(t * 40))));
+            }
+            case "acabamentos" -> {
+                // Névoa de tinta em espiral, trocando de cor.
+                for (int i = 0; i < 54; i++) { double a = i * .33 + t * 3.2; float d = r * (.25f + .7f * i / 54f), tom = (i / 54f + t * .4f) % 1; ponto(g, cx + (float) Math.cos(a) * d, cy + (float) Math.sin(a) * d * .7f, 1.7f, alfa(java.awt.Color.HSBtoRGB(tom, .45f, 1) & 0xffffff, f * .75f)); }
+            }
+            case "hangar" -> {
+                // Varredura de estaleiro: uma linha sobe e desce medindo a peça.
+                float y = cy + (float) Math.sin(t * 2.4) * r * .75f;
+                for (int i = -30; i <= 30; i++) ponto(g, cx + i / 30f * r * .95f, y, i % 5 == 0 ? 1.6f : 1f, alfa(i % 5 == 0 ? 0xffffff : cor, f * (1 - Math.abs(i) / 34f)));
+                batida(g, cx, y, r, t, .75f, .2f, 0x9fe8ff, f);
+            }
+            default -> batida(g, cx, cy + r * .2f, r, t, .5f, .1f, 0xffe08a, f);
+        }
+    }
+
+    private interface Particula { void em(int i, int volta, float k); }
+    private static void particulas(GuiGraphicsExtractor g, int n, float vida, float t, Particula p) {
+        for (int i = 0; i < n; i++) { float q = t / vida + i / (float) n; int v = (int) q; p.em(i, v, q - v); }
+    }
+    /** Golpe repetido no compasso do som de trabalho. */
+    private static void batida(GuiGraphicsExtractor g, float cx, float cy, float r, float t, float passo, float atraso, int c, float f) {
+        float q = (t - atraso) / passo; int v = (int) Math.floor(q); float k = (q - v) * passo / .4f;
+        if (k >= 1) return;
+        for (int i = 0; i < 20; i++) {
+            double a = -Math.PI * acaso(i, v, 5); float d = r * (.25f + .7f * acaso(i, v, 6)) * k;
+            ponto(g, cx + (float) Math.cos(a) * d, cy + (float) Math.sin(a) * d + r * .45f * k * k, 1.4f * (1 - k * .5f), alfa(misturar(c, 0xffffff, 1 - k), f * (1 - k)));
+        }
+    }
+
+    /** Peça pronta: clarão, duas ondas e centelhas que caem. */
+    private void festa(GuiGraphicsExtractor g, float cx, float cy, float r) {
+        float k = (System.currentTimeMillis() - selo) / 1300f;
+        if (k < .25f) sprite(g, BRILHO, cx, cy, r * 1.6f, alfa(0xffffff, .75f * (1 - k * 4)));
+        onda(g, cx, cy, r * 1.05f, selo, 520, 0xffffff, .9f);
+        onda(g, cx, cy, r * 1.15f, selo + 130, 700, MENTA, .8f);
+        int v = (int) (selo & 0xffff);
+        for (int i = 0; i < 46; i++) {
+            double a = Math.PI * 2 * i / 46 + acaso(i, v, 7); float d = r * (.35f + .85f * acaso(i, v, 8)) * (1 - (1 - k) * (1 - k));
+            int c = i % 3 == 0 ? OURO : i % 3 == 1 ? MENTA : cor;
+            ponto(g, cx + (float) Math.cos(a) * d, cy + (float) Math.sin(a) * d + r * .5f * k * k, 1.8f * (1 - k * .6f), alfa(c, 1 - k));
+        }
     }
     private static void ponto(GuiGraphicsExtractor g, float x, float y, float r, int c) { g.pose().pushMatrix(); g.pose().translate(x, y); g.pose().scale(r, r); g.fill(-1, -1, 1, 1, c); g.pose().popMatrix(); }
     private static String curto(Toque t) {
