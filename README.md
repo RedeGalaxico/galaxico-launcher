@@ -2,6 +2,10 @@
 
 O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
 
+## Nome da Bancada de Hangar no Jade (2.10.69)
+
+O Jade mostra "Bancada de Hangar" em qualquer parte da bancada. Antes, as partes de meia altura apareciam como "Petrified Oak Slab". A rampa das plataformas não mostra mais o nome do bloco invisível.
+
 ## Pouso acoplado e visor 3D ao vivo (2.10.68)
 
 Com F, a nave se alinha, desce e fica acoplada sozinha, tanto nas plataformas dos spawns quanto nas quadradas dos jogadores. Decolar solta as travas. O alvo verde de pouso também aparece nas plataformas quadradas, e uma luz na base mostra se a vaga está livre (verde) ou ocupada (laranja). Nas bancadas, o item em destaque é desenhado em 3D na hora: gira sozinho, gira ao arrastar e tem zoom na roda do mouse.

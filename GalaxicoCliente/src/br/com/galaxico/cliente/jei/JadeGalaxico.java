@@ -84,6 +84,12 @@ public final class JadeGalaxico implements IWailaPlugin {
         }
         if (!(atual instanceof BlockAccessor b)) return atual;
         BlockState estado = b.getBlockState();
+        // A colisão do hangar mistura barreiras, lajes e degraus de rampa invisíveis: para o Jade são todos a mesma peça.
+        if (degrau(estado)) {
+            if (mc.hitResult instanceof EntityHitResult) return null;
+            var dono = movel(Vec3.atCenterOf(b.getPosition()));
+            return dono == null ? null : r.blockAccessor().from(b).blockState(Blocks.BARRIER.defaultBlockState()).serversideRep(dono.item).build();
+        }
         // Um morador ou uma nave na frente da bancada: o nome dela não vale para quem está na mira.
         if (estado.is(Blocks.BARRIER) && mc.hitResult instanceof EntityHitResult) return null;
         ItemStack item = null;
@@ -93,6 +99,11 @@ public final class JadeGalaxico implements IWailaPlugin {
             if (dono != null) item = dono.item;
         }
         return item == null ? atual : r.blockAccessor().from(b).serversideRep(item).build();
+    }
+
+    /** Meio bloco invisível do hangar. O jogador não consegue a laje petrificada, e a fogueira de almas só é nossa apagada. */
+    private static boolean degrau(BlockState e) {
+        return e.is(Blocks.PETRIFIED_OAK_SLAB) || e.is(Blocks.SOUL_CAMPFIRE) && !e.getValue(net.minecraft.world.level.block.CampfireBlock.LIT);
     }
 
     private static final IEntityComponentProvider MOB = new IEntityComponentProvider() {
