@@ -63,7 +63,12 @@ public final class TelaTerreno extends Screen {
         }
     }
 
-    private record Marco(int id, int nivel, String mundo, int x, int z, int pago, boolean parede, List<int[]> area, List<String> amigos) { }
+    private record Marco(int id, int nivel, String mundo, int x, int z, int pago, boolean parede, List<int[]> area,
+        List<Pessoa> pessoas, int visita, boolean novo, boolean pvp, boolean pvpMuda, boolean hostis, boolean pacificos, boolean aberta, String nome, String saudacao) { }
+    /** pode = -1: bloqueado. */
+    private record Pessoa(String nome, int pode) { }
+    private static final String[] ABAS = {"terreno", "pessoas", "regras"}, ACOES = {"quebrar", "colocar", "baus", "portas", "bancadas", "animais"}, CARGOS = {"visitante", "morador", "construtor", "socio", "bloqueado"};
+    private static final int[] PODE = {8, 60, 59, 63, -1}, COR_CARGO = {NEVOA, CIANO, OURO, MENTA, PERIGO};
     private record Botao(int x, int y, int w, int h, String nome, String icone, int cor, int tipo, Runnable acao) {
         boolean sob(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
     }
@@ -71,9 +76,12 @@ public final class TelaTerreno extends Screen {
 
     private final List<Marco> marcos = new ArrayList<>();
     private final List<Botao> botoes = new ArrayList<>();
-    private final StringBuilder nome = new StringBuilder();
+    /** Campos de texto: convite, nome do terreno e boas-vindas. */
+    private final StringBuilder[] textos = {new StringBuilder(), new StringBuilder(), new StringBuilder()};
+    private static final int[] LIMITE = {16, 28, 60};
+    private int campo = -1, aba;
+    private String pessoa = "*", dica;
     private int limite, total, custo, sel, rolaLista, rolaAmigos, listaX, listaL;
-    private boolean escrevendo;
     private long soltarAte, avisoAte;
     private Component aviso;
 
@@ -86,17 +94,20 @@ public final class TelaTerreno extends Screen {
         for (var e : j.getAsJsonArray("marcos")) {
             var o = e.getAsJsonObject(); var a = o.getAsJsonArray("a"); var area = new ArrayList<int[]>();
             for (int i = 0; i + 1 < a.size(); i += 2) area.add(new int[]{a.get(i).getAsInt(), a.get(i + 1).getAsInt()});
-            var amigos = new ArrayList<String>(); o.getAsJsonArray("amigos").forEach(q -> amigos.add(q.getAsString()));
+            var amigos = new ArrayList<Pessoa>(); boolean novo = o.has("podem");
+            for (int i = 0; i < o.getAsJsonArray("amigos").size(); i++) amigos.add(new Pessoa(o.getAsJsonArray("amigos").get(i).getAsString(), novo ? o.getAsJsonArray("podem").get(i).getAsInt() : 63));
             marcos.add(new Marco(o.get("id").getAsInt(), o.get("nivel").getAsInt(), o.get("m").getAsString(), o.get("x").getAsInt(), o.get("z").getAsInt(),
-                o.get("pago").getAsInt(), o.get("parede").getAsBoolean(), area, amigos));
+                o.get("pago").getAsInt(), o.get("parede").getAsBoolean(), area, amigos, novo ? o.get("visita").getAsInt() : 0, novo, liga(o, "pvp", false), liga(o, "pvpMuda", false),
+                liga(o, "hostis", true), liga(o, "pacificos", true), liga(o, "aberta", true), novo ? o.get("titulo").getAsString() : "", novo ? o.get("saudacao").getAsString() : ""));
         }
         int quero = j.get("abrir").getAsBoolean() ? j.get("sel").getAsInt() : antes;
         sel = 0; for (int i = 0; i < marcos.size(); i++) if (marcos.get(i).id == quero) sel = i;
         if (antes != quero) soltarAte = 0;
         if (marcos.isEmpty() && minecraft != null) onClose();
     }
+    private static boolean liga(JsonObject o, String k, boolean padrao) { return o.has(k) ? o.get(k).getAsBoolean() : padrao; }
     private Marco atual() { return marcos.get(Math.clamp(sel, 0, marcos.size() - 1)); }
-    private void escolher(int i) { sel = Math.floorMod(i, marcos.size()); rolaAmigos = 0; soltarAte = 0; escrevendo = false; }
+    private void escolher(int i) { largar(); sel = Math.floorMod(i, marcos.size()); rolaAmigos = 0; soltarAte = 0; campo = -1; pessoa = "*"; }
     private void comando(String c) { if (minecraft.player != null) minecraft.player.connection.sendCommand("terreno marco " + atual().id + " " + c); }
     private static String t(String k, Object... a) { return I18n.get("galaxico.terreno." + k, a); }
 
@@ -116,11 +127,11 @@ public final class TelaTerreno extends Screen {
     private String cabe(String s, int w) { return font.width(s) <= w ? s : font.plainSubstrByWidth(s, w - 6) + "…"; }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float dt) {
-        botoes.clear();
+        botoes.clear(); dica = null;
         g.fill(0, 0, width, height, 0xa005080f);
         if (marcos.isEmpty()) return;
         var m = atual();
-        int w = Math.min(400, width - 8), h = Math.min(238, height - 8), x = (width - w) / 2, y = (height - h) / 2;
+        int w = Math.min(424, width - 8), h = Math.min(244, height - 8), x = (width - w) / 2, y = (height - h) / 2;
         moldura(g, "painel", x, y, w, h, 16);
         g.text(font, t("titulo"), x + 15, y + 12, MARFIM, true);
         g.text(font, cabe(t("total", total, limite), w - 150), x + 15, y + 23, CIANO, false);
@@ -130,31 +141,25 @@ public final class TelaTerreno extends Screen {
         botoes.add(new Botao(x + w - 27, y + 10, 16, 16, "", "fechar", MARFIM, COMUM, this::onClose));
         g.fill(x + 10, y + 35, x + w - 10, y + 36, 0xff1c5b55);
 
-        int topo = y + 42, base = y + h - 32;
-        lista(g, x + 10, topo, listaL = Math.clamp(w * 30 / 100, 84, 122), y + h - 13);
-        int dx = listaX + listaL + 14, dl = x + w - 12 - dx;
-        int mapa = Math.clamp(Math.min(base - topo, dl * 46 / 100), 60, 132);
-        mapa(g, m, dx, topo, mapa);
-        if (base - topo - mapa >= 14) g.text(font, cabe(t(custo == 1 ? "custo1" : "custo", custo), mapa), dx + 2, topo + mapa + 5, NEVOA, false);
-        int tx = dx + mapa + 9, tl = x + w - 12 - tx;
-        g.text(font, cabe(t("marco", sel + 1), tl), tx, topo, OURO, false);
-        g.text(font, cabe(PLANETAS.getOrDefault(m.mundo, m.mundo), tl), tx, topo + 11, MARFIM, false);
-        g.text(font, cabe("X " + m.x + "  Z " + m.z, tl), tx, topo + 22, NEVOA, false);
-        int lado = (int) Math.round(Math.sqrt(m.area.size()));
-        g.text(font, cabe(t(lado == 1 ? "abrange1" : "abrange", lado, lado), tl), tx, topo + 33, NEVOA, false);
-        amigos(g, m, tx, topo + 49, tl, base);
-
-        int by = y + h - 28, bw = (dl - 6) / 2;
-        botoes.add(new Botao(dx, by, bw, 17, t(m.parede ? "esconder" : "mostrar"), null, MENTA, CHEIO, () -> { boolean abre = !m.parede; comando("area"); if (abre) onClose(); }));
-        boolean confirma = System.currentTimeMillis() < soltarAte;
-        botoes.add(new Botao(dx + bw + 6, by, dl - bw - 6, 17, t(confirma ? "confirmar" : "soltar", m.pago), null, PERIGO, confirma ? SELECIONADO : COMUM, () -> {
-            soltarAte = confirma ? 0 : System.currentTimeMillis() + 14000; comando("soltar"); }));
+        int topo = y + 42, base = y + h - 32, by = y + h - 28;
+        lista(g, x + 10, topo, listaL = Math.clamp(w * 28 / 100, 84, 112), y + h - 13);
+        int dx = listaX + listaL + 12, dl = x + w - 12 - dx, tl = (dl - 6) / 3;
+        for (int i = 0; i < 3; i++) { int n = i; botoes.add(new Botao(dx + i * (tl + 3), topo, tl, 16, t("aba." + ABAS[i]), null, MARFIM, i == aba ? SELECIONADO : COMUM, () -> { largar(); aba = n; })); }
+        topo += 23;
+        if (aba == 0) terreno(g, m, dx, topo, dl, base, by);
+        else {
+            if (aba == 1) pessoas(g, m, dx, topo, dl, base, mx, my); else regras(g, m, dx, topo, dl, mx, my);
+            if (dica != null) { var ls = font.split(Component.literal(dica), dl); for (int i = 0; i < Math.min(2, ls.size()); i++) g.text(font, ls.get(i), dx + 1, by - 1 + i * 10, NEVOA, false); }
+            else if (marcos.size() > 1) botoes.add(new Botao(dx, by, dl, 17, t("copiar"), null, MENTA, COMUM, () -> { largar(); comando("copiar"); }));
+        }
 
         for (var b : botoes) botao(g, b, b.sob(mx, my));
         if (aviso != null && System.currentTimeMillis() < avisoAte) {
             g.nextStratum();
             var ls = font.split(aviso, Math.min(300, width - 30)); int l = 0; for (var q : ls) l = Math.max(l, font.width(q));
-            int ax = (width - l) / 2, ay = Math.max(4, y + h - 40 - ls.size() * 10);
+            int ax = (width - l) / 2, alto = ls.size() * 10 + 15;
+            // Abaixo do painel quando há espaço. Sem espaço, no rodapé: nunca em cima dos botões que a pessoa está usando.
+            int ay = height - y - h >= alto + 4 ? y + h + 11 : aba == 0 ? y + h - 40 - ls.size() * 10 : y + h - 10 - ls.size() * 10;
             moldura(g, "caixa", ax - 9, ay - 8, l + 18, ls.size() * 10 + 15, 6);
             for (int i = 0; i < ls.size(); i++) g.text(font, ls.get(i), ax, ay + i * 10, -1, false);
         }
@@ -198,26 +203,88 @@ public final class TelaTerreno extends Screen {
         g.fill(x, y, x + l + 1, y + 1, borda); g.fill(x, y + l, x + l + 1, y + l + 1, borda); g.fill(x, y, x + 1, y + l + 1, borda); g.fill(x + l, y, x + l + 1, y + l + 1, borda);
     }
 
-    private void amigos(GuiGraphicsExtractor g, Marco m, int x, int y, int w, int base) {
-        g.text(font, cabe(t("amigos"), w), x, y, CIANO, false);
-        // Campo para convidar, sempre no pé da coluna.
-        int cy = base - 17;
-        String mostra = nome.isEmpty() && !escrevendo ? t("nome") : nome + (escrevendo && System.currentTimeMillis() / 500 % 2 == 0 ? "_" : "");
-        botoes.add(new Botao(x, cy, w - 20, 16, "@" + mostra, null, nome.isEmpty() && !escrevendo ? APAGADO : MARFIM, escrevendo ? SELECIONADO : COMUM, () -> escrevendo = true));
-        botoes.add(new Botao(x + w - 17, cy, 17, 16, "+", null, MENTA, COMUM, this::convidar));
-        int cabem = Math.max(1, (cy - y - 13) / 13);
-        rolaAmigos = Math.clamp(rolaAmigos, 0, Math.max(0, m.amigos.size() - cabem));
-        if (m.amigos.isEmpty()) { if (cy - y >= 24) g.text(font, cabe(t("ninguem"), w), x, y + 13, APAGADO, false); return; }
-        for (int i = rolaAmigos; i < Math.min(m.amigos.size(), rolaAmigos + cabem); i++) {
-            String a = m.amigos.get(i); int ly = y + 12 + (i - rolaAmigos) * 13;
-            g.text(font, cabe(a, w - 22), x, ly + 2, MARFIM, false);
-            botoes.add(new Botao(x + w - 17, ly, 12, 12, "", "fechar", PERIGO, COMUM, () -> comando("remover " + a)));
+    private void terreno(GuiGraphicsExtractor g, Marco m, int x, int topo, int dl, int base, int by) {
+        int mapa = Math.clamp(Math.min(base - topo - 1, dl * 52 / 100), 60, 132);
+        mapa(g, m, x, topo, mapa);
+        int tx = x + mapa + 9, tl = x + dl - tx, ly = topo + 1;
+        for (var q : font.split(Component.literal(m.nome.isEmpty() ? t("marco", sel + 1) : m.nome), tl)) { g.text(font, q, tx, ly, OURO, false); ly += 10; if (ly > topo + 20) break; }
+        ly += 3; int lado = (int) Math.round(Math.sqrt(m.area.size()));
+        for (String s : new String[]{PLANETAS.getOrDefault(m.mundo, m.mundo), "X " + m.x + "  Z " + m.z, t(lado == 1 ? "abrange1" : "abrange", lado, lado)}) { g.text(font, cabe(s, tl), tx, ly, s.startsWith("X ") ? NEVOA : MARFIM, false); ly += 11; }
+        ly += 5;
+        // Resumo do que está valendo, para não precisar abrir as outras abas.
+        if (m.novo) for (var s : new String[]{t(m.pvp ? "res.pvp" : "res.sempvp"), t(m.aberta ? "res.aberta" : "res.fechada"), t(m.pessoas.size() == 1 ? "res.pessoa" : "res.pessoas", m.pessoas.size())}) {
+            boolean alerta = m.pvp && s.equals(t("res.pvp")); g.fill(tx, ly + 2, tx + 4, ly + 6, alerta ? PERIGO : MENTA); g.text(font, cabe(s, tl - 8), tx + 8, ly, alerta ? PERIGO : NEVOA, false); ly += 11; }
+        if (ly + 8 < base) for (var q : font.split(Component.literal(t(custo == 1 ? "custo1" : "custo", custo)), tl)) { if (ly + 8 > base) break; g.text(font, q, tx, ly + 4, APAGADO, false); ly += 10; }
+        int bw = (dl - 6) / 2;
+        botoes.add(new Botao(x, by, bw, 17, t(m.parede ? "esconder" : "mostrar"), null, MENTA, CHEIO, () -> { boolean abre = !m.parede; comando("area"); if (abre) onClose(); }));
+        boolean confirma = System.currentTimeMillis() < soltarAte;
+        botoes.add(new Botao(x + bw + 6, by, dl - bw - 6, 17, t(confirma ? "confirmar" : "soltar", m.pago), null, PERIGO, confirma ? SELECIONADO : COMUM, () -> {
+            soltarAte = confirma ? 0 : System.currentTimeMillis() + 14000; comando("soltar"); }));
+    }
+
+    private static int cargo(int pode) { for (int i = 0; i < PODE.length; i++) if (PODE[i] == pode) return i; return -1; }
+
+    /** À esquerda, quem está na lista; à direita, o cargo e as ações de quem foi escolhido. */
+    private void pessoas(GuiGraphicsExtractor g, Marco m, int x, int y, int dl, int base, int mx, int my) {
+        int w = dl * 40 / 100, px = x + w + 9, pl = x + dl - px;
+        var ls = new ArrayList<Pessoa>(); ls.add(new Pessoa("*", m.visita)); ls.addAll(m.pessoas);
+        var quem = ls.stream().filter(q -> q.nome.equalsIgnoreCase(pessoa)).findFirst().orElse(ls.getFirst());
+        int cy = base - 17, cabem = Math.max(1, (cy - y - 2) / 15);
+        rolaAmigos = Math.clamp(rolaAmigos, 0, Math.max(0, ls.size() - cabem));
+        for (int i = rolaAmigos; i < Math.min(ls.size(), rolaAmigos + cabem); i++) {
+            var q = ls.get(i); int c = cargo(q.pode), ly = y + (i - rolaAmigos) * 15; boolean todos = q.nome.equals("*");
+            botoes.add(new Botao(x, ly, w, 14, "%" + (todos ? t("visitantes") : q.nome), null, todos ? CIANO : c < 0 ? MARFIM : COR_CARGO[c], q == quem ? SELECIONADO : COMUM, () -> { largar(); pessoa = q.nome; }));
         }
-        if (m.amigos.size() > cabem) barra(g, x + w - 2, y + 12, cabem * 13 - 1, rolaAmigos, cabem, m.amigos.size());
+        if (ls.size() > cabem) barra(g, x + w + 2, y, cabem * 15 - 1, rolaAmigos, cabem, ls.size());
+        campo(0, x, cy, w - 19, t("nome")); botoes.add(new Botao(x + w - 17, cy, 17, 16, "+", null, MENTA, COMUM, this::convidar));
+        if (sobre(x, cy, w, 16, mx, my)) dica = t("dica.convidar");
+
+        boolean todos = quem.nome.equals("*"); int c = cargo(quem.pode), ly = y, bw = (pl - 4) / 2;
+        g.text(font, cabe(todos ? t("visitantes") : quem.nome, pl), px, ly, OURO, false); ly += 11;
+        if (todos) { for (var q : font.split(Component.literal(t("visitantes.fala")), pl)) { g.text(font, q, px, ly, NEVOA, false); ly += 10; } ly += 4; }
+        else if (m.novo) {
+            for (int i = 0; i < 6; i++) {
+                int n = i, bx = px + i % 2 * (bw + 4), yb = ly + i / 2 * 16;
+                if (i < 5) { botoes.add(new Botao(bx, yb, bw, 15, t("cargo." + CARGOS[i]), null, COR_CARGO[i], i == c ? SELECIONADO : COMUM, () -> { largar(); comando("cargo " + quem.nome + " " + CARGOS[n]); }));
+                    if (sobre(bx, yb, bw, 15, mx, my)) dica = t("cargo." + CARGOS[i] + ".fala"); }
+                else botoes.add(new Botao(bx, yb, bw, 15, t("tirar"), null, PERIGO, COMUM, () -> { largar(); comando("remover " + quem.nome); pessoa = "*"; }));
+            }
+            ly += 52;
+        } else { botoes.add(new Botao(px, ly, pl, 15, t("tirar"), null, PERIGO, COMUM, () -> comando("remover " + quem.nome))); return; }
+        g.text(font, cabe(t(todos ? "podem" : c < 0 ? "ajustado" : "pode"), pl), px, ly, CIANO, false); ly += 11;
+        for (int i = 0; i < 6; i++) {
+            int n = i, bx = px + i % 2 * (bw + 4), yb = ly + i / 2 * 16; boolean on = quem.pode >= 0 && (quem.pode >> i & 1) != 0;
+            botoes.add(new Botao(bx, yb, bw, 15, (on ? "!" : "?") + t("acao." + ACOES[i]), null, on ? MENTA : APAGADO, COMUM, () -> { largar(); comando("pode " + quem.nome + " " + ACOES[n]); }));
+            if (sobre(bx, yb, bw, 15, mx, my)) dica = t("acao." + ACOES[i] + ".fala");
+        }
+    }
+    private void regras(GuiGraphicsExtractor g, Marco m, int x, int y, int dl, int mx, int my) {
+        String[] k = {"pvp", "hostis", "pacificos", "entrada"}; boolean[] v = {m.pvp, m.hostis, m.pacificos, m.aberta};
+        for (int i = 0; i < 4; i++) {
+            int n = i, ly = y + i * 19; boolean muda = i == 0 && m.pvpMuda;
+            botoes.add(new Botao(x, ly, dl, 17, (v[i] ? "!" : "?") + t("regra." + k[i]) + (muda ? "  " + t("mudando") : ""), null, muda ? OURO : v[i] ? i == 0 ? PERIGO : MENTA : APAGADO, COMUM, () -> { largar(); comando("regra " + k[n]); }));
+            if (sobre(x, ly, dl, 17, mx, my)) dica = t("regra." + k[i] + ".fala");
+        }
+        int ly = y + 81;
+        for (int i = 1; i < 3; i++, ly += 20) { g.text(font, cabe(t(i == 1 ? "titulo.campo" : "saudacao.campo"), 66), x, ly + 4, CIANO, false); campo(i, x + 68, ly, dl - 68, t(i == 1 ? "titulo.vazio" : "saudacao.vazio"));
+            if (sobre(x, ly, dl, 16, mx, my)) dica = t(i == 1 ? "titulo.fala" : "saudacao.fala"); }
+    }
+    private static boolean sobre(int x, int y, int w, int h, int mx, int my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
+    private void campo(int n, int x, int y, int w, String vazio) {
+        boolean foco = campo == n; String s = foco || n == 0 ? textos[n].toString() : n == 1 ? atual().nome : atual().saudacao, m = s;
+        if (foco) { if (System.currentTimeMillis() / 500 % 2 == 0) m += "_"; while (font.width(m) > w - 12 && m.length() > 1) m = m.substring(1); }
+        boolean nada = s.isEmpty() && !foco;
+        botoes.add(new Botao(x, y, w, 16, "@" + (nada ? vazio : m), null, nada ? APAGADO : MARFIM, foco ? SELECIONADO : COMUM, () -> focar(n)));
+    }
+    private void focar(int n) { if (campo == n) return; largar(); campo = n; if (n > 0) { textos[n].setLength(0); textos[n].append(n == 1 ? atual().nome : atual().saudacao); } }
+    /** Sair de um campo já grava o que foi escrito. */
+    private void largar() {
+        int n = campo; campo = -1; if (n < 1 || marcos.isEmpty()) return;
+        String s = textos[n].toString().strip(); if (!s.equals(n == 1 ? atual().nome : atual().saudacao)) comando((n == 1 ? "nome " : "boasvindas ") + s);
     }
     private void convidar() {
-        if (nome.isEmpty()) { escrevendo = true; return; }
-        comando("convidar " + nome); nome.setLength(0); escrevendo = false;
+        if (textos[0].isEmpty()) { focar(0); return; }
+        pessoa = textos[0].toString(); comando("convidar " + pessoa); textos[0].setLength(0); campo = -1; rolaAmigos = 999;
     }
 
     private void botao(GuiGraphicsExtractor g, Botao b, boolean sob) {
@@ -226,11 +293,16 @@ public final class TelaTerreno extends Screen {
         if (b.nome.startsWith("#")) {
             var m = marcos.get(Integer.parseInt(b.nome.substring(1)));
             if (PLANETAS.containsKey(m.mundo)) figura(g, m.mundo, 96, b.x + 1, b.y + 1, 22, -1);
-            g.text(font, cabe(t("marco", Integer.parseInt(b.nome.substring(1)) + 1), b.w - 30), b.x + 25, b.y + 4, b.tipo == SELECIONADO ? OURO : MARFIM, false);
+            g.text(font, cabe(m.nome.isEmpty() ? t("marco", Integer.parseInt(b.nome.substring(1)) + 1) : m.nome, b.w - 30), b.x + 25, b.y + 4, b.tipo == SELECIONADO ? OURO : MARFIM, false);
             g.text(font, cabe(m.x + ", " + m.z, b.w - 30), b.x + 25, b.y + 13, NEVOA, false);
             return;
         }
-        boolean campo = b.nome.startsWith("@"); String s = cabe(campo ? b.nome.substring(1) : b.nome, b.w - 8);
+        if (b.nome.startsWith("!") || b.nome.startsWith("?")) { // chave liga e desliga
+            boolean on = b.nome.startsWith("!"); int cx = b.x + 4, cy = b.y + (b.h - 7) / 2;
+            g.fill(cx, cy, cx + 13, cy + 7, on ? 0xff000000 | (b.cor & 0xfefefe) >> 1 : 0xff18262c); g.fill(on ? cx + 7 : cx + 1, cy + 1, on ? cx + 12 : cx + 6, cy + 6, b.cor);
+            g.text(font, cabe(b.nome.substring(1), b.w - 21), b.x + 19, b.y + (b.h - 7) / 2, sob ? -1 : on ? MARFIM : NEVOA, false); return;
+        }
+        boolean campo = b.nome.startsWith("@") || b.nome.startsWith("%"); String s = cabe(campo ? b.nome.substring(1) : b.nome, b.w - 8);
         g.text(font, s, campo ? b.x + 5 : b.x + (b.w - font.width(s)) / 2, b.y + (b.h - 7) / 2, b.tipo == CHEIO ? 0xff06251d : sob ? -1 : b.cor, false);
     }
 
@@ -238,11 +310,12 @@ public final class TelaTerreno extends Screen {
 
     @Override public boolean mouseClicked(MouseButtonEvent e, boolean duplo) {
         if (e.button() != InputConstants.MOUSE_BUTTON_LEFT) return false;
-        escrevendo = false;
+        int antes = campo;
         for (int i = botoes.size() - 1; i >= 0; i--) if (botoes.get(i).sob(e.x(), e.y())) {
             minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1f));
             botoes.get(i).acao.run(); return true;
         }
+        if (antes >= 0) largar();
         return true;
     }
     @Override public boolean mouseScrolled(double mx, double my, double sx, double sy) {
@@ -251,18 +324,20 @@ public final class TelaTerreno extends Screen {
         return true;
     }
     @Override public boolean charTyped(CharacterEvent e) {
-        if (!escrevendo) return false;
+        if (campo < 0) return false;
         String c = e.codepointAsString();
-        if (nome.length() < 16 && c.matches("[A-Za-z0-9_.]")) nome.append(c);
+        if (textos[campo].length() + c.length() <= LIMITE[campo] && (campo == 0 ? c.matches("[A-Za-z0-9_.]") : !c.equals("§") && !Character.isISOControl(c.codePointAt(0)))) textos[campo].append(c);
         return true;
     }
+    @Override public void onClose() { largar(); super.onClose(); }
     @Override public boolean keyPressed(KeyEvent e) {
-        if (escrevendo) {
-            if (e.key() == InputConstants.KEY_BACKSPACE) { if (!nome.isEmpty()) nome.setLength(nome.length() - 1); return true; }
-            if (e.key() == InputConstants.KEY_RETURN || e.key() == InputConstants.KEY_NUMPADENTER) { convidar(); return true; }
-            if (e.key() == InputConstants.KEY_ESCAPE) { escrevendo = false; return true; }
+        if (campo >= 0) {
+            if (e.key() == InputConstants.KEY_BACKSPACE) { var s = textos[campo]; if (!s.isEmpty()) s.setLength(s.offsetByCodePoints(s.length(), -1)); return true; }
+            if (e.key() == InputConstants.KEY_RETURN || e.key() == InputConstants.KEY_NUMPADENTER) { if (campo == 0) convidar(); else largar(); return true; }
+            if (e.key() == InputConstants.KEY_ESCAPE) { campo = -1; return true; }
             return true;
         }
+        if (e.key() == InputConstants.KEY_TAB) { aba = (aba + 1) % 3; return true; }
         if (!marcos.isEmpty() && (e.key() == InputConstants.KEY_LEFT || e.key() == InputConstants.KEY_UP)) { escolher(sel - 1); return true; }
         if (!marcos.isEmpty() && (e.key() == InputConstants.KEY_RIGHT || e.key() == InputConstants.KEY_DOWN)) { escolher(sel + 1); return true; }
         if (minecraft.options.keyInventory.matches(e)) { onClose(); return true; }

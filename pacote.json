@@ -15,6 +15,7 @@
     {"id": "jei", "nome": "Just Enough Items", "versao": "31.24.0.132", "modrinth": "s5IfQyC6"},
     {"id": "mezz_config", "nome": "MezzConfig", "versao": "0.7.6", "modrinth": "MzGKWwYI"},
     {"id": "xaerominimap", "nome": "Xaero's Minimap", "versao": "fabric-26.3-26.6.3", "modrinth": "nlWMQvIZ"},
+    {"id": "xaeroworldmap", "nome": "Xaero's World Map", "versao": "fabric-26.3-1.47.3", "modrinth": "WcnIWnOg"},
     {"id": "jade", "nome": "Jade", "versao": "26.3.5+fabric", "modrinth": "71CTWqdE"}
   ]
 }

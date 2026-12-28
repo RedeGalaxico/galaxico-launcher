@@ -37,7 +37,7 @@ import snownee.jade.api.ui.JadeUI;
  * com um modelo por cima. O estado vira modelo pelo próprio pacote de texturas; o modelo vira item pelo catálogo do JEI.
  */
 public final class JadeGalaxico implements IWailaPlugin {
-    private static final double ALCANCE = 3.5;
+    private static final double ALCANCE = 2.5;
     private static ResourceManager lido;
     private static Resource origem;
     private static Map<String, String> modelos = Map.of();
@@ -84,6 +84,8 @@ public final class JadeGalaxico implements IWailaPlugin {
         }
         if (!(atual instanceof BlockAccessor b)) return atual;
         BlockState estado = b.getBlockState();
+        // Um morador ou uma nave na frente da bancada: o nome dela não vale para quem está na mira.
+        if (estado.is(Blocks.BARRIER) && mc.hitResult instanceof EntityHitResult) return null;
         ItemStack item = null;
         if (estado.is(Blocks.NOTE_BLOCK)) item = bloco(estado);
         else if (estado.is(Blocks.BARRIER)) {
@@ -181,18 +183,57 @@ public final class JadeGalaxico implements IWailaPlugin {
 
     private record Movel(ItemStack item) {}
 
+    /** Móveis de 3 por 2 blocos, todos com a peça no bloco do meio da frente. */
+    private static final Set<String> BANCADAS = Set.of("bancada_sabres", "bancada_ferramentas", "bancada_armamentos", "forja_de_trajes",
+        "oficina_de_propulsao", "atelie_de_acabamentos", "bancada_de_montagem");
+    /** Distância entre o centro da plataforma de pouso e o painel de clique dela. */
+    private static final double PAINEL = Math.hypot(168 / 16.0, 58 / 16.0);
+
+    /** O dono do bloco ou da área de clique: só vale se o alvo estiver dentro do espaço que ele ocupa. */
     private static Movel movel(Vec3 centro) {
         Movel melhor = null;
-        double perto = ALCANCE * ALCANCE;
-        for (var peca : Minecraft.getInstance().level.getEntitiesOfClass(Display.ItemDisplay.class, AABB.ofSize(centro, ALCANCE * 2, ALCANCE * 2, ALCANCE * 2))) {
-            double d = peca.position().distanceToSqr(centro);
-            if (d >= perto || peca.itemRenderState() == null) continue;
-            var item = item(peca.itemRenderState().itemStack());
+        double perto = Double.MAX_VALUE;
+        for (var peca : Minecraft.getInstance().level.getEntitiesOfClass(Display.ItemDisplay.class, AABB.ofSize(centro, 25, 8, 25))) {
+            if (peca.itemRenderState() == null) continue;
+            var exibido = peca.itemRenderState().itemStack();
+            double dx = centro.x - peca.getX(), dy = centro.y - peca.getY(), dz = centro.z - peca.getZ(), plano = Math.hypot(dx, dz);
+            String hangar = hangar(exibido);
+            if (hangar == null && plano > ALCANCE) continue;
+            var item = hangar == null ? item(exibido) : porId(hangar);
             if (item == null) continue;
+            var id = Receitas.id(item);
+            boolean dentro;
+            if (hangar != null) dentro = dy > -1 && dy < 3.5 && (hangar.equals("bancada_hangar") ? plano < 2.2 : Math.abs(plano - PAINEL) < 0.6);
+            else if (id != null && BANCADAS.contains(nome(id))) {
+                double giro = Math.toRadians(peca.getYRot()), lado = dx * Math.cos(giro) + dz * Math.sin(giro), fundo = dx * Math.sin(giro) - dz * Math.cos(giro);
+                dentro = Math.abs(lado) < 1.4 && fundo > -0.4 && fundo < 1.4 && dy > -1 && dy < 2.5;
+            } else dentro = plano < 0.9 && Math.abs(dy) < 1.5;
+            double d = dx * dx + dy * dy + dz * dz;
+            if (!dentro || d >= perto) continue;
             perto = d;
             melhor = new Movel(item);
         }
         return melhor;
+    }
+
+    /** A Bancada de Hangar e a plataforma são modelos animados, sem o item na peça. */
+    private static String hangar(ItemStack exibido) {
+        var modelo = exibido.get(DataComponents.ITEM_MODEL);
+        if (modelo == null || !modelo.getNamespace().equals("bettermodel")) return null;
+        for (String p : modelo.getPath().split("/")) {
+            if (p.startsWith("galaxico_bancada_hangar")) return "bancada_hangar";
+            if (p.startsWith("galaxico_plataforma_pouso")) return "plataforma_pouso";
+        }
+        return null;
+    }
+    private static ItemStack porId(String id) {
+        indexar();
+        var achado = porId.get(id);
+        if (achado != null) return achado;
+        var feito = new ItemStack(Items.PAPER);
+        feito.set(DataComponents.ITEM_NAME, Component.literal(id.equals("bancada_hangar") ? "Bancada de Hangar" : "Plataforma de Pouso"));
+        feito.set(DataComponents.ITEM_MODEL, Identifier.fromNamespaceAndPath("ecoitems", id));
+        return feito;
     }
 
     private static ItemStack item(ItemStack exibido) {

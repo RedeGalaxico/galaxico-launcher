@@ -2,6 +2,10 @@
 
 O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
 
+## Marcos e mapa (2.10.64)
+
+A tela do Marco de Colônia tem as abas Terreno, Pessoas e Regras: cargos e permissões por jogador, PVP, mobs, entrada, nome e boas-vindas. O pacote inclui o Xaero's World Map 1.47.3, baixado do Modrinth (tecla M). O Jade reconhece a Bancada de Hangar e não troca mais o nome de quem está perto de uma bancada.
+
 ## Bancadas e Diário (2.10.63)
 
 Cada bancada tem animação e sons próprios ao abrir, trabalhar e terminar. O /diario ganhou sons, textos curtos em português e a página de moradores por planeta, com os NPCs já conhecidos em 3D. Os sons ficam em `galaxico_sons` e foram sintetizados para o projeto.
