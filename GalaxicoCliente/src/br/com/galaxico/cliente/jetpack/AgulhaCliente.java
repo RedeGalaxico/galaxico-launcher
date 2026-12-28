@@ -18,7 +18,7 @@ import java.io.*;
 import java.util.*;
 
 public final class AgulhaCliente {
-    static final Identifier WHITE=id("textures/jetpacks/branco.png");
+    public static final Identifier WHITE=id("textures/jetpacks/branco.png");
     static Identifier id(String s){return Identifier.fromNamespaceAndPath("galaxico",s);}
     static final int N=35;
     static final Matrix4f[][] GEAR=new Matrix4f[61][N];

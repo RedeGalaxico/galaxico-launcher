@@ -2,6 +2,10 @@
 
 O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
 
+## Pouso nos spawns, hangar e rotas (2.10.65)
+
+Quem está numa nave vê o limite de voo sobre a cidade: grade azul que fica dourada perto da nave, contorno verde onde a descida é livre e luz nas vagas (verde livre, vermelha ocupada). O servidor manda a zona pelo canal `galaxico:voo`. O hangar, o jetpack e o mapa de rotas usam o visual novo das bancadas. No Espaço o Xaero fica desligado, e a tecla M abre só as rotas.
+
 ## Marcos e mapa (2.10.64)
 
 A tela do Marco de Colônia tem as abas Terreno, Pessoas e Regras: cargos e permissões por jogador, PVP, mobs, entrada, nome e boas-vindas. O pacote inclui o Xaero's World Map 1.47.3, baixado do Modrinth (tecla M). O Jade reconhece a Bancada de Hangar e não troca mais o nome de quem está perto de uma bancada.

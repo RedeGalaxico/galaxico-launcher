@@ -37,9 +37,9 @@ public final class MapaMissoes extends Screen {
     private static final int FUNDO = 0xff05080f, PAINEL = 0xf00a121b, BORDA = 0xff24414d;
     static final Identifier BRILHO = id("brilho"), DISCO = id("disco"), ANEL = id("anel");
     private static final Pattern CHAVE = Pattern.compile("\\{([a-z0-9_.]+)}");
-    private static final Map<String, Integer> CORES = Map.of("naris", 0x48dbf1, "ferrum", 0xff9a4d, "viridia", 0x8df06a, "aurea", 0xffd257,
+    static final Map<String, Integer> CORES = Map.of("naris", 0x48dbf1, "ferrum", 0xff9a4d, "viridia", 0x8df06a, "aurea", 0xffd257,
         "pelagia", 0x5aa2ff, "ignea", 0xff6250, "umbra", 0xb98bff, "aster", 0xfff1d5, "espaco", 0xa9c4d0);
-    private static final Map<String, String> PLANETAS = Map.of("naris", "Náris", "ferrum", "Ferrum", "viridia", "Virídia", "aurea", "Áurea",
+    static final Map<String, String> PLANETAS = Map.of("naris", "Náris", "ferrum", "Ferrum", "viridia", "Virídia", "aurea", "Áurea",
         "pelagia", "Pelágia", "ignea", "Ígnea", "umbra", "Umbra", "aster", "Aster", "espaco", "Espaço");
     static final int BLOQUEADA = 0, ABERTA = 1, FEITA = 2, TOPO = 34, BASE = 48;
     static final Identifier LOGO = Identifier.fromNamespaceAndPath("galaxico", "carregamento/logo.png"), CEU = id("ceu");
