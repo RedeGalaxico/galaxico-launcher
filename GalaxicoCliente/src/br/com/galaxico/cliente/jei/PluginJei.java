@@ -3,6 +3,7 @@ package br.com.galaxico.cliente.jei;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
@@ -16,7 +17,9 @@ import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.category.IRecipeCategory;
 import mezz.jei.api.recipe.types.IRecipeType;
+import mezz.jei.api.recipe.transfer.IRecipeTransferInfo;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
+import mezz.jei.api.registration.IRecipeTransferRegistration;
 import mezz.jei.api.registration.ISubtypeRegistration;
 import mezz.jei.api.runtime.IJeiRuntime;
 import net.minecraft.client.Minecraft;
@@ -25,6 +28,9 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -84,6 +90,22 @@ public final class PluginJei implements IModPlugin {
     @Override public void registerCategories(IRecipeCategoryRegistration registro) {
         var gui = registro.getJeiHelpers().getGuiHelper();
         for (int i = 0; i < VAGAS; i++) registro.addRecipeCategories(new Aba(i, gui));
+    }
+
+    @Override public void registerRecipeTransferHandlers(IRecipeTransferRegistration registro) {
+        for (var tipo : TIPOS) registro.addRecipeTransferHandler(new Levar(tipo));
+    }
+
+    /** O botão "+" das receitas do Galáxico feitas na bancada de trabalho. Nas outras abas o JEI esconde o botão. */
+    private record Levar(IRecipeType<Linha> tipo) implements IRecipeTransferInfo<CraftingMenu, Linha> {
+        @Override public Class<? extends CraftingMenu> getContainerClass() { return CraftingMenu.class; }
+        @Override public Optional<MenuType<CraftingMenu>> getMenuType() { return Optional.of(MenuType.CRAFTING); }
+        @Override public IRecipeType<Linha> getRecipeType() { return tipo; }
+        @Override public boolean canHandle(CraftingMenu tela, Linha l) {
+            return l.receita.grade() && l.categoria.id().equals("trabalho") && l.receita.entradas().size() <= 9;
+        }
+        @Override public List<Slot> getRecipeSlots(CraftingMenu tela, Linha l) { return tela.slots.subList(1, 10); }
+        @Override public List<Slot> getInventorySlots(CraftingMenu tela, Linha l) { return tela.slots.subList(10, 46); }
     }
 
     @Override public void onRuntimeAvailable(IJeiRuntime r) {

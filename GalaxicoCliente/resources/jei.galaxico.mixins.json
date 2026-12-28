@@ -3,5 +3,5 @@
   "minVersion": "0.8",
   "package": "br.com.galaxico.cliente.jei.mixin",
   "compatibilityLevel": "JAVA_25",
-  "client": ["GrupoMixin", "FogosMixin"]
+  "client": ["GrupoMixin", "FogosMixin", "AvisoMixin"]
 }

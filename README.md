@@ -2,6 +2,10 @@
 
 O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
 
+## Botão + do JEI (2.10.66)
+
+Na bancada de trabalho, o botão + do JEI coloca os itens da mochila na grade, também nas receitas do Galáxico. Shift + clique coloca o máximo. Quem move os itens é o plugin GalaxicoReceitas 1.1.0, pelos canais `jei:recipe_transfer*`.
+
 ## Pouso nos spawns, hangar e rotas (2.10.65)
 
 Quem está numa nave vê o limite de voo sobre a cidade: grade azul que fica dourada perto da nave, contorno verde onde a descida é livre e luz nas vagas (verde livre, vermelha ocupada). O servidor manda a zona pelo canal `galaxico:voo`. O hangar, o jetpack e o mapa de rotas usam o visual novo das bancadas. No Espaço o Xaero fica desligado, e a tecla M abre só as rotas.
