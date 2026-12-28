@@ -26,7 +26,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * O limite de voo sobre os spawns, visto só por quem está na nave: uma malha azul na altura mínima, que acende quando a
- * nave chega perto, e a pista de pouso como um poço verde aberto, com os berços livres e ocupados marcados.
+ * nave chega perto, e a pista de pouso como um poço verde aberto. Os berços livres e ocupados aparecem marcados em qualquer lugar.
  */
 public final class LimiteVoo {
     private static final int AZUL = 0x48dbf1, VERDE = 0x5dffa6, OURO = 0xffbe53, CORAL = 0xff6d5c;
@@ -57,7 +57,7 @@ public final class LimiteVoo {
     }
     private static Zona zona;
     private static List<Berco> bercos = List.of();
-    private static float mostra;
+    private static float mostra, mostraB;
     private static long antes;
 
     private LimiteVoo() {}
@@ -65,12 +65,12 @@ public final class LimiteVoo {
     static void registrar() {
         PayloadTypeRegistry.clientboundPlay().register(Dados.TIPO, Dados.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(Dados.TIPO, (d, c) -> receber(d.bruto));
-        ClientPlayConnectionEvents.DISCONNECT.register((a, b) -> { zona = null; mostra = 0; });
+        ClientPlayConnectionEvents.DISCONNECT.register((a, b) -> { zona = null; bercos = List.of(); mostra = mostraB = 0; });
         LevelRenderEvents.COLLECT_SUBMITS.register(LimiteVoo::desenhar);
     }
     private static void receber(byte[] b) {
         try {
-            if (b.length == 0 || b[0] == 0) { zona = null; mostra = 0; return; }
+            if (b.length == 0 || b[0] == 0) { zona = null; bercos = List.of(); mostra = 0; return; }
             if (b[0] == 1) try (var d = new DataInputStream(new InflaterInputStream(new ByteArrayInputStream(b, 1, b.length - 1)))) {
                 var z = new Zona(); z.piso = d.readShort(); z.x = d.readInt(); z.z = d.readInt(); z.celula = d.readByte(); z.largura = d.readShort(); z.fundo = d.readShort();
                 for (int i = 0; i < 5; i++) z.pista[i] = d.readInt();
@@ -90,16 +90,21 @@ public final class LimiteVoo {
 
     private static void desenhar(LevelRenderContext ctx) {
         var mc = Minecraft.getInstance(); var z = zona; long agora = System.nanoTime(); float dt = Math.min(.1f, (agora - antes) / 1e9f); antes = agora;
-        if (z == null || mc.player == null || mc.level == null) return;
+        if (bercos.isEmpty()) mostraB = 0;
+        if (z == null && bercos.isEmpty() || mc.player == null || mc.level == null) return;
         var nave = mc.player.getPosition(mc.getDeltaTracker().getGameTimeDeltaPartialTick(true)); var olho = ctx.levelState().cameraRenderState.pos;
         // Só aparece no espaço aéreo do spawn e some aos poucos ao se afastar dele.
+        float quer = 0;
+        if (z != null) {
         double fx = Math.max(Math.max(z.x - nave.x, nave.x - z.x - (z.largura - 1) * z.celula), 0), fz = Math.max(Math.max(z.z - nave.z, nave.z - z.z - (z.fundo - 1) * z.celula), 0);
-        float quer = Math.hypot(fx, fz) < 40 && nave.y < z.piso + 210 ? 1 : 0; mostra += (quer - mostra) * Math.min(1, dt * 3);
-        if (mostra < .01f) return;
+        quer = Math.hypot(fx, fz) < 40 && nave.y < z.piso + 210 ? 1 : 0;
+        }
+        mostra += (quer - mostra) * Math.min(1, dt * 3); mostraB += ((bercos.isEmpty() ? 0 : 1) - mostraB) * Math.min(1, dt * 3);
+        if (mostra < .01f && mostraB < .01f) return;
         float t = System.currentTimeMillis() % 3600000 / 1000f;
         ctx.submitNodeCollector().order(2).submitCustomGeometry(ctx.poseStack(), RenderTypes.entityTranslucent(AgulhaCliente.WHITE), (pose, out) -> {
             var p = new Pena(out, pose.pose(), olho.x, olho.y, olho.z);
-            malha(p, z, nave.x, nave.y, nave.z, t); pista(p, z, nave.y, t); for (var b : bercos) berco(p, z, b, t);
+            if (z != null && mostra >= .01f) { malha(p, z, nave.x, nave.y, nave.z, t); pista(p, z, nave.y, t); } for (var b : bercos) berco(p, b, t);
         });
     }
 
@@ -161,8 +166,8 @@ public final class LimiteVoo {
     }
     private static float topo(Zona z, double[] a) { return Math.max(z.piso + 10, z.limite(a[0], a[1])); }
 
-    private static void berco(Pena p, Zona z, Berco b, float t) {
-        int cor = b.ocupado ? CORAL : VERDE; double x = b.x + .5, w = b.z + .5; float y = b.y + .15f, a = mostra * (b.ocupado ? .55f : .75f + .2f * (float) Math.sin(t * 3)), l = 8.2f, c = 3.2f;
+    private static void berco(Pena p, Berco b, float t) {
+        int cor = b.ocupado ? CORAL : VERDE; double x = b.x + .5, w = b.z + .5; float y = b.y + .15f, a = mostraB * (b.ocupado ? .55f : .75f + .2f * (float) Math.sin(t * 3)), l = 8.2f, c = 3.2f;
         // Cantos da plataforma e uma coluna de luz no centro; vermelho quando já tem nave.
         if (b.giro >= 4) {
             // Pátio dos spawns: contorno do hexágono; com giro ímpar a colmeia vira 90 graus.

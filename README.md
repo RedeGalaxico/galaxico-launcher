@@ -2,6 +2,10 @@
 
 O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
 
+## Pouso acoplado e visor 3D ao vivo (2.10.68)
+
+Com F, a nave se alinha, desce e fica acoplada sozinha, tanto nas plataformas dos spawns quanto nas quadradas dos jogadores. Decolar solta as travas. O alvo verde de pouso também aparece nas plataformas quadradas, e uma luz na base mostra se a vaga está livre (verde) ou ocupada (laranja). Nas bancadas, o item em destaque é desenhado em 3D na hora: gira sozinho, gira ao arrastar e tem zoom na roda do mouse.
+
 ## Hangar, Marco e pátios dos spawns (2.10.67)
 
 Os spawns têm plataformas de pouso hexagonais, 67 vagas no total. Os modelos e a textura delas vão na camada `naves`, em `models/galaxico_patio/`, e o limite de voo desenha a vaga no formato certo. A plataforma quadrada dos jogadores não mudou. A bancada do hangar ganhou ícones novos e uma aba só para o berço, o Marco de Colônia aceita nomes digitados e tem mais regras, e o diário perdeu a tela de histórico.

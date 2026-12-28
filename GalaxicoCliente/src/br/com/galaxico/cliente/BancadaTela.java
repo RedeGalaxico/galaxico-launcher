@@ -1,5 +1,6 @@
 package br.com.galaxico.cliente;
 
+import br.com.galaxico.cliente.itens.Vitrine;
 import static br.com.galaxico.cliente.MapaMissoes.*;
 
 import br.com.galaxico.cliente.jei.Atalhos;
@@ -105,7 +106,30 @@ public final class BancadaTela extends Screen {
         boolean sob(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
     }
     private interface Desenho { void em(GuiGraphicsExtractor g, int x, int y, int w); }
-    private record Bloco(int altura, Desenho desenho) { }
+    /** tipo: 1 é uma medida e 2 um cartão, que podem dividir a linha quando falta altura. precisa: largura mínima. */
+    private record Bloco(int altura, Desenho desenho, int tipo, int precisa) { Bloco(int altura, Desenho desenho) { this(altura, desenho, 0, 0); } }
+    /** Aperto da ficha: 0 folgado; 1 junta medidas; 2 junta cartões e intervalos; 3 encurta parágrafos; 4 deixa só ícone e quantidade nos materiais; 5 tira o que o título já diz e encosta as linhas. */
+    private int aperto;
+    /** Reorganiza os blocos até tudo caber na altura, sem rolagem. Só uma janela pequena demais ainda rola. */
+    private List<Bloco> caber(java.util.function.Supplier<List<Bloco>> fonte, int w, int altura) {
+        List<Bloco> r = List.of();
+        for (aperto = 0; aperto <= 5; aperto++) { r = juntarBlocos(fonte.get(), w); if (r.stream().mapToInt(Bloco::altura).sum() <= altura) break; }
+        aperto = Math.min(aperto, 5); return r;
+    }
+    private List<Bloco> juntarBlocos(List<Bloco> bs, int w) {
+        if (aperto == 0) return bs;
+        var r = new ArrayList<Bloco>();
+        for (int i = 0; i < bs.size(); i++) {
+            var b = bs.get(i); int n = b.tipo == 1 ? 2 : b.tipo == 2 && aperto >= 2 ? aperto >= 4 && b.precisa > 0 ? aperto == 5 ? 5 : 3 : 2 : 1, lado = (w - (n - 1) * 6) / n, q = 1;
+            if (b.tipo == 0 && b.altura <= 5 && aperto >= 2) { r.add(new Bloco(2, b.desenho)); continue; }
+            while (q < n && i + q < bs.size() && bs.get(i + q).tipo == b.tipo) q++;
+            if (b.tipo == 1) for (int k = 0; k < q; k++) if (bs.get(i + k).precisa > lado) q = 1;
+            if (n == 1 || q == 1 && b.tipo == 1) { r.add(b); continue; }
+            var linha = List.copyOf(bs.subList(i, i + q)); i += q - 1;
+            r.add(new Bloco(linha.stream().mapToInt(Bloco::altura).max().getAsInt(), (g, x, y, l) -> { for (int k = 0; k < linha.size(); k++) linha.get(k).desenho.em(g, x + k * (lado + 6), y, lado); }));
+        }
+        return r;
+    }
 
     private final Map<String, Toque> toques = new LinkedHashMap<>();
     private final Map<String, String> textos = new LinkedHashMap<>();
@@ -125,7 +149,11 @@ public final class BancadaTela extends Screen {
     /** Último instante com carga. Entre a carga cheia e o carimbo passam alguns quadros vazios. */
     private long ligada;
     private String produtoVisto = "", focado = "", apertada = "";
-    private float forca, giro;
+    private float forca, giro, zoom = 1, zoomVisto = 1;
+    /** Área do produto: esquerda, topo, direita e base. */
+    private final int[] palco = new int[4];
+    private boolean girando;
+    private boolean noPalco(double x, double y) { return x >= palco[0] && x < palco[2] && y >= palco[1] && y < palco[3]; }
     private boolean seloAntes;
     private final List<Integer> pecas = new ArrayList<>();
 
@@ -158,7 +186,7 @@ public final class BancadaTela extends Screen {
         if (agora.equals(rolando) && semPeca(visor) && !semPeca(antes)) visor = antes;
         if (!agora.equals(rolando)) { rola = 0; rolaE = 0; rolando = agora; }
         String p = String.valueOf(visor.get(DataComponents.ITEM_MODEL)) + "|" + rolando;
-        if (!p.equals(produtoVisto)) { produtoVisto = p; trocado = System.currentTimeMillis(); }
+        if (!p.equals(produtoVisto)) { produtoVisto = p; trocado = System.currentTimeMillis(); zoom = 1; Vitrine.endireitar(); }
     }
 
     private static boolean semPeca(ItemStack s) { var m = s.get(DataComponents.ITEM_MODEL); return s.isEmpty() || m != null && m.getPath().contains("vazio"); }
@@ -295,10 +323,18 @@ public final class BancadaTela extends Screen {
             // Só vale guardar quando a cena inteira está travada; sozinho, um toque sem chave é a opção já escolhida.
             if (!z.ref.isEmpty() && toques.values().stream().noneMatch(Toque::vivo)) { guardar(z.ref); return true; }
         }
+        girando = noPalco(e.x(), e.y());
+        if (girando && duplo) { zoom = 1; Vitrine.endireitar(); }
         return true;
     }
+    @Override public boolean mouseDragged(MouseButtonEvent e, double dx, double dy) {
+        if (!girando) return super.mouseDragged(e, dx, dy);
+        Vitrine.arrastar(dx, dy); return true;
+    }
+    @Override public boolean mouseReleased(MouseButtonEvent e) { girando = false; return super.mouseReleased(e); }
     @Override public boolean mouseScrolled(double x, double y, double sx, double sy) {
         if (sy == 0) return false;
+        if (noPalco(x, y)) { zoom = Math.clamp(zoom * (float) Math.pow(1.18, sy), .6f, 4); return true; }
         if (x >= width - direita()) { rola = Math.clamp(rola - (float) sy * 20, 0, rolaMax); return true; }
         if (x < esquerda() && artes.containsKey("servicos/unico")) { rolaE = Math.clamp(rolaE - (float) sy * 20, 0, rolaMaxE); return true; }
         if (x < esquerda()) { var t = passo("b/", sy < 0); if (t == null) t = passo("base/pager/", sy < 0); if (t != null) clicar(t.chave); }
@@ -341,7 +377,8 @@ public final class BancadaTela extends Screen {
         boolean trabalha = System.currentTimeMillis() - ligada < 700;
         if (carga > 0) cargaVista += (carga - cargaVista) * Math.min(1, dt * .35f); else if (!trabalha) cargaVista = 0;
         forca += ((trabalha ? 1 : 0) - forca) * Math.min(1, dt * .25f);
-        giro += dt / 20f * (1 + forca * 9);
+        giro += dt / 20f * (1 + forca * 9); zoomVisto += (zoom - zoomVisto) * Math.min(1, dt * .45f); if (Math.abs(zoom - zoomVisto) < .004f) zoomVisto = zoom;
+        Arrays.fill(palco, 0);
         fundo(g);
         // Na abertura, cada parte entra pela sua borda e o produto cresce no meio.
         float e = 1 - suave(aberta, 420);
@@ -360,7 +397,8 @@ public final class BancadaTela extends Screen {
         if (z != null) {
             String d = z.dica;
             if (!z.item.isEmpty()) d = (d.isBlank() ? z.item.getHoverName().getString() : d) + "\n" + atalhos();
-            if (!d.isBlank()) { g.nextStratum(); dica(g, d); }
+            // No palco os atalhos ficam escritos embaixo: um balão cobriria a peça que está sendo girada.
+            if (!d.isBlank() && (z.item.isEmpty() || !z.dica.isEmpty() || !noPalco(mx, my))) { g.nextStratum(); dica(g, d); }
         }
     }
 
@@ -424,7 +462,7 @@ public final class BancadaTela extends Screen {
         if (artes.containsKey("servicos/unico")) {
             // Bloco fora da rolagem não é desenhado, mas o botão dele continua sendo desta coluna.
             for (var t : toques.values()) if (t.ref.startsWith("servicos/")) usados.add(t.ref);
-            var bs = servicos(w); int soma = 0; for (var b : bs) soma += b.altura; int fim = y0 + h - 9, vis = fim - y;
+            int fim = y0 + h - 9, vis = fim - y, soma = 0; var bs = caber(() -> servicos(w), w, vis); for (var b : bs) soma += b.altura;
             rolaMaxE = Math.max(0, soma - vis); rolaE = Math.clamp(rolaE, 0, rolaMaxE);
             g.enableScissor(4, y, l - 1, fim); corteTopo = y; corteBase = fim; float yy = y - rolaE;
             for (var b : bs) { if (yy + b.altura > y && yy < fim) b.desenho.em(g, x, Math.round(yy), w); yy += b.altura; }
@@ -511,7 +549,7 @@ public final class BancadaTela extends Screen {
         if (!k.isEmpty()) { escrever(g, k, tx, y, w, cor); y += 11; }
         for (var r : font.split(Component.literal(titulo), w)) { g.text(font, r, tx, y, MARFIM, true); y += 10; }
         if (!titulo.isEmpty()) g.fill(x + 10, y + 2, x + l - 13, y + 3, tom(.45f)); y += 7;
-        var bs = blocos(w);
+        int alto = base - 9 - y; var bs = caber(() -> blocos(w), w, alto);
         if (titulo.isEmpty() && bs.isEmpty()) { int ly = (y0 + base) / 2 - 10; for (var r : font.split(Component.translatable("galaxico.bancada.escolha"), w - 20)) { g.text(font, r, tx + (w - font.width(r)) / 2, ly, APAGADO, false); ly += 10; } return; }
         int total = 0; for (var b : bs) total += b.altura;
         int visivel = base - 9 - y; rolaMax = Math.max(0, total - visivel); rola = Math.clamp(rola, 0, rolaMax);
@@ -523,21 +561,24 @@ public final class BancadaTela extends Screen {
     }
 
     private void paragrafo(List<Bloco> r, String t, int c, int w) {
-        for (var s : font.split(Component.literal(t), w)) r.add(new Bloco(10, (g, x, y, q) -> g.text(font, s, x, y, c, false)));
+        var ls = font.split(Component.literal(t), w); 
+        if (aperto >= 3 && ls.size() > 1) r.add(new Bloco(10, (g, x, y, q) -> { escrever(g, t, x, y, q, c); zona(x, y, q, 10, "", t); }));
+        else for (var s : ls) r.add(new Bloco(10, (g, x, y, q) -> g.text(font, s, x, y, c, false)));
         r.add(new Bloco(4, (g, x, y, q) -> { }));
     }
     private void secao(List<Bloco> r, String t, String lado, int corLado) {
-        r.add(new Bloco(15, (g, x, y, w) -> {
-            int lw = font.width(lado); g.text(font, t, x, y + 3, cor, false);
+        int sobe = aperto >= 5 ? 2 : 0;
+        r.add(new Bloco(aperto >= 5 ? 11 : 15, (g, x, y0, w) -> {
+            int y = y0 - sobe, lw = font.width(lado); g.text(font, t, x, y + 3, cor, false);
             if (!lado.isEmpty()) g.text(font, lado, x + w - lw, y + 3, corLado, false);
             int a = x + font.width(t) + 5, b = x + w - lw - (lw > 0 ? 5 : 0); if (b > a) g.fill(a, y + 7, b, y + 8, tom(.30f));
         }));
     }
     private void medida(List<Bloco> r, String t, String v, float parte, int c) {
-        r.add(new Bloco(parte >= 0 ? 17 : 12, (g, x, y, w) -> {
+        r.add(new Bloco(parte >= 0 ? aperto >= 5 ? 15 : 17 : aperto >= 5 ? 10 : 12, (g, x, y, w) -> {
             escrever(g, t, x, y + 1, w - font.width(v) - 6, NEVOA); g.text(font, v, x + w - font.width(v), y + 1, c, false);
             if (parte >= 0) { g.fill(x, y + 11, x + w, y + 14, 0xff0b1c22); g.fill(x, y + 11, x + Math.round(w * Math.clamp(parte, 0f, 1f)), y + 14, c); }
-        }));
+        }, 1, font.width(t) + font.width(v) + 7));
     }
     private static String rotulo(String chave) { return I18n.get("galaxico.bancada." + chave); }
 
@@ -550,7 +591,7 @@ public final class BancadaTela extends Screen {
             if (FORA.stream().anyMatch(ref::contains)) continue;
             resto.merge(ref.replaceAll("/\\d+$", ""), e.getValue(), (a, b) -> a + " " + b);
         }
-        if (!conjunto.isEmpty()) paragrafo(r, conjunto.toString(), corConjunto, w);
+        if (!conjunto.isEmpty() && (aperto < 5 || !bancada.equals("galaxico_hangar_66"))) paragrafo(r, conjunto.toString(), corConjunto, w);
         hangar(r, w);
         // Melhorias
         var us = serie("u/"); if (us.isEmpty()) us = serie("ficha/mel/opcao/");
@@ -567,7 +608,7 @@ public final class BancadaTela extends Screen {
                     for (int i = niveis - 1; i >= 0; i--) { fim -= 7; g.fill(fim, y + 6, fim + 5, y + 12, i < tem ? cor : 0xff31505c); }
                     escrever(g, u.linha(), x + 7, y + 5, fim - x - 10, sel ? MARFIM : u.vivo() ? s ? -1 : NEVOA : APAGADO);
                     zona(x, y, q, 18, u);
-                }));
+                }, 2, 0));
             }
             for (var u : us) if (u.ref.startsWith("u/") ? !artes.containsKey(u.ref + "/miolo") : artes.containsKey(u.ref + "/ativa")) {
                 int i = u.dica.indexOf('\n'); if (i > 0) { r.add(new Bloco(3, (g, x, y, q) -> { })); paragrafo(r, u.dica.substring(i + 1).replaceAll("\nNível.*", "").replace(" · Disponível", "").strip(), MARFIM, w); }
@@ -587,7 +628,7 @@ public final class BancadaTela extends Screen {
                     escrever(g, nm, x + 26, y + 4, q - 32, sel ? MARFIM : s ? -1 : NEVOA);
                     escrever(g, vs, x + 26, y + 13, q - 32, vs.contains("BLOQUEAD") ? APAGADO : cor);
                     zona(x, y, q, 25, t);
-                }));
+                }, 2, 0));
             }
             var a = toques.get("ficha/apa/pagina/anterior"); var p = toques.get("ficha/apa/pagina/proxima");
             if (a != null || p != null) r.add(new Bloco(17, (g, x, y, q) -> { seta(g, x + q / 2 - 16, y + 1, "esquerda", a); seta(g, x + q / 2 + 2, y + 1, "direita", p); }));
@@ -640,14 +681,24 @@ public final class BancadaTela extends Screen {
                 r.add(new Bloco(al + 1, (g, x, y, l) -> {
                     boolean s = sob(x, y, l, al);
                     g.fill(x, y, x + l, y + al, s ? 0xc0142832 : 0x90081318); g.fill(x, y, x + 2, y + al, ok ? MENTA : CORAL);
-                    g.item(icone(slot), x + 5, y + al / 2 - 8);
+                    g.item(icone(slot), l < 34 ? x + 3 : x + 5, l < 34 ? y : y + al / 2 - 8);
                     if (!pecas.contains(slot)) pecas.add(slot);
+                    if (l < 34) {
+                        String c = q.replace(" ", ""); g.nextStratum(); g.text(font, c, Math.max(x + 2, x + l - font.width(c)), y + al - 8, ok ? MENTA : CORAL, true);
+                        zona(x, y, l, al, "", nm + "\n" + q, real(slot, nm, false)); return;
+                    }
+                    if (l < 130) {
+                        int qx = l < 80 ? x + 24 : x + 26, qy = l < 80 ? y + al / 2 - 3 : y + al / 2 + 1;
+                        if (l >= 80) escrever(g, nm, x + 26, y + al / 2 - 8, l - 29, ok ? MARFIM : NEVOA);
+                        g.text(font, l < 80 ? q.replace(" ", "") : q, qx, qy, ok ? MENTA : CORAL, false);
+                        zona(x, y, l, al, "", origem.isEmpty() ? nm : nm + "\n" + origem, real(slot, nm, false)); return;
+                    }
                     int qw = font.width(q); if (duas) for (int i = 0; i < 2; i++) g.text(font, nl.get(i), x + 26, y + 3 + i * 10, ok ? MARFIM : NEVOA, false);
                     else escrever(g, nm, x + 26, y + (origem.isEmpty() ? 6 : 3), l - 32 - qw, ok ? MARFIM : NEVOA);
                     if (!origem.isEmpty()) escrever(g, origem, x + 26, y + 13, l - 32 - qw, APAGADO);
                     g.text(font, q, x + l - 4 - qw, y + al / 2 - 3, ok ? MENTA : CORAL, false);
                     zona(x, y, l, al, "", font.width(nm) > l - 32 - qw && (!duas || nl.size() > 2) ? nm : "", real(slot, nm, false));
-                }));
+                }, 2, 1));
             }
             r.add(new Bloco(4, (g, x, y, q) -> { }));
         }
@@ -692,16 +743,18 @@ public final class BancadaTela extends Screen {
         // Projetos da família, na fabricação de peças
         var projetos = serie("ficha/look/");
         if (projetos.size() > 1 || toques.containsKey("pagina/projetos/proxima")) {
-            secao(r, rotulo("hangar.projetos"), "", 0);
-            for (var t : projetos) {
-                boolean sel = artes.containsKey(t.ref + "/ativo"), preso = artes.containsKey(t.ref + "/cadeado"), pronto = artes.containsKey(t.ref + "/pronto"); int slot = 3 + indice(t); String n = t.linha().split(" · ")[0];
-                r.add(new Bloco(21, (g, x, y, q) -> {
-                    boolean s = sob(x, y, q, 20) && t.vivo(); moldura(g, sel ? "botao_sel" : s ? "botao_sob" : "botao", x, y, q, 20, 5); g.item(icone(slot), x + 4, y + 2);
-                    escrever(g, n, x + 24, y + 6, q - 40, sel ? MARFIM : s ? -1 : preso ? APAGADO : NEVOA);
-                    if (preso) sprite(g, MapaMissoes.arte("cadeado"), 8, x + q - 9, y + 10, 4, APAGADO); else if (pronto) sprite(g, MapaMissoes.arte("certo"), 8, x + q - 9, y + 10, 4, MENTA);
-                    zona(x, y, q, 20, t);
-                }));
-            }
+            if (aperto < 5) secao(r, rotulo("hangar.projetos"), "", 0);
+            // Grade de ícones: o nome do escolhido já é o título da ficha, e o dos outros aparece ao passar o mouse.
+            int cel = Math.min(28, w / Math.min(8, Math.max(6, projetos.size()))), porLinha = w / cel;
+            r.add(new Bloco(Math.ceilDiv(projetos.size(), porLinha) * cel, (g, x, y, q) -> {
+                for (int i = 0; i < projetos.size(); i++) {
+                    var t = projetos.get(i); int cx = x + i % porLinha * cel, cy = y + i / porLinha * cel, l = cel - 1;
+                    boolean sel = artes.containsKey(t.ref + "/ativo"), preso = artes.containsKey(t.ref + "/cadeado"), pronto = artes.containsKey(t.ref + "/pronto"), s = sob(cx, cy, l, l) && t.vivo();
+                    moldura(g, sel ? "botao_sel" : s ? "botao_sob" : "botao", cx, cy, l, l, 5); g.item(icone(3 + indice(t)), cx + (l - 16) / 2, cy + (l - 16) / 2);
+                    if (preso || pronto) { g.nextStratum(); sprite(g, MapaMissoes.arte(preso ? "cadeado" : "certo"), 8, cx + l - 6, cy + l - 6, 4, preso ? NEVOA : MENTA); }
+                    zona(cx, cy, l, l, t);
+                }
+            }));
             paginas(r, "pagina/projetos"); r.add(new Bloco(4, (g, x, y, q) -> { }));
         }
         // Números do berço e comparação das peças
@@ -774,9 +827,10 @@ public final class BancadaTela extends Screen {
     private void peca(List<Bloco> r, int i, String nome, String lugar, String pct) {
         r.add(new Bloco(24, (g, x, y, q) -> {
             g.fill(x, y, x + q, y + 22, sob(x, y, q, 22) ? 0xc0142832 : 0x90081318); g.fill(x, y, x + 2, y + 22, misturado(pct)); g.item(icone(5 + i), x + 5, y + 3); int pw = font.width(pct);
+            if (q < 130) { escrever(g, nome, x + 26, y + 3, q - 29, MARFIM); g.text(font, pct, x + 26, y + 12, misturado(pct), false); zona(x, y, q, 22, "", nome + "\n" + lugar, real(5 + i, nome, false)); return; }
             escrever(g, nome, x + 26, y + 3, q - 32 - pw, MARFIM); escrever(g, lugar, x + 26, y + 12, q - 32 - pw, APAGADO); g.text(font, pct, x + q - 4 - pw, y + 7, misturado(pct), false);
             zona(x, y, q, 22, "", font.width(nome) > q - 32 - pw ? nome : "", real(5 + i, nome, false));
-        }));
+        }, 2, 0));
     }
     private float rolaE, rolaMaxE;
     /** Berço em uma aba só: reparo, tanque e garagem, cada um com o estado e os botões dele. */
@@ -793,7 +847,7 @@ public final class BancadaTela extends Screen {
                     g.fill(x, y, x + q, y + 18, 0x90081318); g.fill(x, y, x + 2, y + 18, c); g.item(icone(slot), x + 4, y + 1);
                     escrever(g, m[0], x + 23, y + 5, q - 30 - font.width(m[1]), MARFIM); g.text(font, m[1], x + q - 4 - font.width(m[1]), y + 5, c, false);
                     zona(x, y, q, 18, "", m[0], real(slot, m[0], false));
-                }));
+                }, 2, 0));
             }
             servico(r, w, "reparo/materiais", "reparo/pagar");
         }
@@ -898,11 +952,20 @@ public final class BancadaTela extends Screen {
             for (int i = 0; i < n; i++) { double an = i * Math.PI * 2 / n - Math.PI / 2; ponto(g, cx + (float) Math.cos(an) * raio, cy + (float) Math.sin(an) * raio, 1.2f, i < n * parte ? alfa(brilho > 0 ? 0x78f5b1 : cor, brilho > 0 ? brilho : 1) : 0x40ffffff); }
         }
         g.nextStratum();
-        for (var p : serie("b/")) if (!p.vivo() && toques.containsKey("b/0")) { int palco = Math.round(r * 1.1f); zona(Math.round(cx) - palco / 2, Math.round(cy) - palco / 2, palco, palco, "", "", real(63 + indice(p), p.linha(), false)); break; }
+        // No Hangar a grade de baixo escolhe a nave; a peça do palco é a do título da ficha.
+        if (bancada.equals("galaxico_hangar_66")) { int q = Math.round(r * 1.1f); zona(Math.round(cx) - q / 2, Math.round(cy) - q / 2, q, q, "", "", real(15, texto("ficha/nome"), true)); }
+        else for (var p : serie("b/")) if (!p.vivo() && toques.containsKey("b/0")) { int q = Math.round(r * 1.1f); zona(Math.round(cx) - q / 2, Math.round(cy) - q / 2, q, q, "", "", real(63 + indice(p), p.linha(), false)); break; }
         float troca = encaixe(trocado, 340), salto = System.currentTimeMillis() - selo < 500 ? (float) Math.sin((System.currentTimeMillis() - selo) / 500f * Math.PI) * .16f : 0;
         float treme = forca * cargaVista * 1.4f, tx = treme * (float) Math.sin(t * 71), ty = treme * (float) Math.cos(t * 83);
         onda(g, cx, cy, r, trocado, 380, cor, .45f);
-        produto(g, cx + tx, cy - r * .06f + (float) Math.sin(t * 1.6) * 1.5f + ty, r * 1.25f * Math.max(.05f, .55f + .45f * troca + salto));
+        palco[0] = a; palco[1] = topo + 14; palco[2] = b; palco[3] = Math.round(base);
+        g.enableScissor(a, topo + 14, b, Math.round(base));
+        produto(g, cx + tx, cy - r * .06f + (float) Math.sin(t * 1.6) * 1.5f + ty, r * 1.25f * zoomVisto * Math.max(.05f, .55f + .45f * troca + salto));
+        g.disableScissor();
+        if (noPalco(mx, my)) {
+            meio(g, rotulo("girar"), Math.round(cx), Math.round(base) - 10, w - 8, APAGADO);
+            var z = naMira(mx, my); if (z != null && !z.item.isEmpty() && r > 60) meio(g, atalhos(), Math.round(cx), Math.round(base) - 20, w - 8, APAGADO);
+        }
         if (forca > .02f || brilho > 0) { g.nextStratum(); trabalho(g, cx, cy, r, t); }
         if (System.currentTimeMillis() - selo < 1300) festa(g, cx, cy, r);
         if (System.currentTimeMillis() - negado < 350) sprite(g, BRILHO, cx, cy, r * 1.3f, alfa(CORAL, .5f * (1 - (System.currentTimeMillis() - negado) / 350f)));
@@ -1020,28 +1083,29 @@ public final class BancadaTela extends Screen {
     private void produto(GuiGraphicsExtractor g, float cx, float cy, float lado) {
         var m = visor.get(DataComponents.ITEM_MODEL);
         if (visor.isEmpty() || m != null && m.getPath().contains("vazio")) {
-            // Produto sem peça de visor (os Marcos de Colônia, por exemplo): gira o próprio modelo do item escolhido.
             int grande = switch (bancada) { case "galaxico_terminal_66" -> icone(20).isEmpty() ? 18 : 20; case "galaxico_hangar_66" -> 15; case "galaxico_jetpack_66" -> 3; default -> -1; };
             if (grande > 0) {
                 var s = icone(grande); if (s.isEmpty()) return;
                 var im = s.get(DataComponents.ITEM_MODEL);
-                if (im != null && im.getNamespace().equals("galaxico") && im.getPath().startsWith("hangar/")) { sprite(g, Identifier.fromNamespaceAndPath("galaxico", "textures/item/" + im.getPath() + ".png"), 64, cx, cy, lado * .34f, -1); return; } float e = lado * .72f / 16;
-                g.pose().pushMatrix(); g.pose().translate(cx, cy); g.pose().scale(e, e); g.item(s, -8, -8); g.pose().popMatrix(); return;
+                if (im != null && im.getNamespace().equals("galaxico") && im.getPath().startsWith("hangar/")) { sprite(g, Identifier.fromNamespaceAndPath("galaxico", "textures/item/" + im.getPath() + ".png"), 64, cx, cy, lado * .34f, -1); return; }
+                aoVivo(g, s, cx, cy, lado); return;
             }
             for (var t : serie("b/")) if (!t.vivo()) {
-                var i = icone(63 + indice(t)).get(DataComponents.ITEM_MODEL);
-                if (i == null) return;
-                var s = ITENS.computeIfAbsent("vitrine " + i, k -> { var q = new ItemStack(Items.PAPER); q.set(DataComponents.ITEM_MODEL, br.com.galaxico.cliente.itens.Vitrine.modelo(i)); return q; });
-                float e = lado / 58;
-                g.pose().pushMatrix(); g.pose().translate(cx, cy); g.pose().scale(e, e); g.item(s, -8, -8); g.pose().popMatrix(); return;
+                aoVivo(g, icone(63 + indice(t)), cx, cy, lado); return;
             }
             return;
         }
-        boolean deslocado = m != null && m.getNamespace().equals("galaxico_visor_66");
-        float e = lado / (deslocado ? 58 : 16);
+        if (m == null || !m.getNamespace().equals("galaxico_visor_66")) { aoVivo(g, visor, cx, cy, lado); return; }
+        float e = lado / 58;
         g.pose().pushMatrix(); g.pose().translate(cx, cy); g.pose().scale(e, e);
-        g.pose().translate(deslocado ? VISOR_X : -8, deslocado ? VISOR_Y : -8);
+        g.pose().translate(VISOR_X, VISOR_Y);
         g.item(visor, 0, 0); g.pose().popMatrix();
+    }
+    /** Item sem peça de visor (os Marcos de Colônia, por exemplo): gira o próprio modelo dele. */
+    private static void aoVivo(GuiGraphicsExtractor g, ItemStack item, float cx, float cy, float lado) {
+        var m = item.get(DataComponents.ITEM_MODEL); if (m == null) return;
+        var s = item.copy(); s.set(DataComponents.ITEM_MODEL, Vitrine.modelo(m)); float e = lado / 58;
+        g.pose().pushMatrix(); g.pose().translate(cx, cy); g.pose().scale(e, e); g.item(s, -8, -8); g.pose().popMatrix();
     }
     private static final float VISOR_X = 74.5f, VISOR_Y = 122f;
 
