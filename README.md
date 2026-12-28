@@ -2,6 +2,10 @@
 
 O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
 
+## FPS com shader e rampas nos pátios (2.10.70)
+
+Com shader ligado, as peças 3D grandes (plataformas, bancadas do hangar e enfeites) agora são calculadas na placa de vídeo, como as armaduras. Voar sobre o pátio de Náris fica bem mais leve. Os vãos entre as plataformas da beirada ganharam rampas nos oito planetas.
+
 ## Nome da Bancada de Hangar no Jade (2.10.69)
 
 O Jade mostra "Bancada de Hangar" em qualquer parte da bancada. Antes, as partes de meia altura apareciam como "Petrified Oak Slab". A rampa das plataformas não mostra mais o nome do bloco invisível.

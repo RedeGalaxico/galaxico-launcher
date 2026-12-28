@@ -151,6 +151,11 @@ public final class ItensGpu {
         }
     }
 
+    /** O Sodium só anima a textura que alguém avisa que está à vista. */
+    public static void avisar(TextureAtlasSprite[] animados) throws Throwable {
+        if (marcar != null) for (var a : animados) marcar.invoke(a);
+    }
+
     /** Só este desenho é desligado; o resto do mod continua como estava. */
     public static void falha(String etapa, Throwable e) {
         if (!desligado) System.err.println("[GX_ITENS] Voltando ao desenho original (" + etapa + "): " + e);
