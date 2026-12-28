@@ -164,7 +164,11 @@ public final class LimiteVoo {
     private static void berco(Pena p, Zona z, Berco b, float t) {
         int cor = b.ocupado ? CORAL : VERDE; double x = b.x + .5, w = b.z + .5; float y = b.y + .15f, a = mostra * (b.ocupado ? .55f : .75f + .2f * (float) Math.sin(t * 3)), l = 8.2f, c = 3.2f;
         // Cantos da plataforma e uma coluna de luz no centro; vermelho quando já tem nave.
-        for (int s = 0; s < 4; s++) { int sx = s % 2 * 2 - 1, sz = s / 2 * 2 - 1; p.linha(x + sx * l, y, w + sz * l, x + sx * (l - c), y, w + sz * l, .14f, cor, a); p.linha(x + sx * l, y, w + sz * l, x + sx * l, y, w + sz * (l - c), .14f, cor, a); }
+        if (b.giro >= 4) {
+            // Pátio dos spawns: contorno do hexágono; com giro ímpar a colmeia vira 90 graus.
+            boolean vira = b.giro % 2 == 1; float[] hx = {0, 7.7f, 7.7f, 0, -7.7f, -7.7f}, hz = {-9, -4.5f, 4.5f, 9, 4.5f, -4.5f};
+            for (int s = 0; s < 6; s++) { int q = (s + 1) % 6; double x1 = vira ? hz[s] : hx[s], z1 = vira ? hx[s] : hz[s], x2 = vira ? hz[q] : hx[q], z2 = vira ? hx[q] : hz[q]; p.linha(x + x1, y, w + z1, x + x2, y, w + z2, .14f, cor, a); }
+        } else for (int s = 0; s < 4; s++) { int sx = s % 2 * 2 - 1, sz = s / 2 * 2 - 1; p.linha(x + sx * l, y, w + sz * l, x + sx * (l - c), y, w + sz * l, .14f, cor, a); p.linha(x + sx * l, y, w + sz * l, x + sx * l, y, w + sz * (l - c), .14f, cor, a); }
         if (b.ocupado) return;
         for (int k = 0; k < 2; k++) { float q = (t * .5f + k * .5f) % 1, r = 5.5f * (1 - q) + 1; anel(p, x, y + q * .2f, w, r, cor, a * suave(q * 4) * suave((1 - q) * 4)); }
         float alto = 16; p.quadro(x - .22, y, w, x + .22, y, w, x + .22, y + alto, w, x - .22, y + alto, w, cor, a * .5f, 0); p.quadro(x, y, w - .22, x, y, w + .22, x, y + alto, w + .22, x, y + alto, w - .22, cor, a * .5f, 0);

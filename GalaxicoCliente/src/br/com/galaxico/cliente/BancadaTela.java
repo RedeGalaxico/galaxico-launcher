@@ -86,7 +86,7 @@ public final class BancadaTela extends Screen {
                     tela.quadro(j);
                 }
                 case "quadro" -> { if (tela != null) tela.quadro(j); }
-                case "fecha" -> { if (tela != null) { tela.avisado = true; if (mc.gui.screen() == tela) mc.gui.setScreen(null); } }
+                case "fecha" -> { if (tela != null) { if (tela.trocar()) return; tela.avisado = true; if (mc.gui.screen() == tela) mc.gui.setScreen(null); } }
                 default -> { }
             }
         } catch (Exception e) {
@@ -101,7 +101,7 @@ public final class BancadaTela extends Screen {
         String linha() { int i = dica.indexOf('\n'); return i < 0 ? dica : dica.substring(0, i); }
     }
     /** Área clicável do quadro atual. */
-    private record Zona(int x, int y, int w, int h, String chave, String dica, ItemStack item) {
+    private record Zona(int x, int y, int w, int h, String chave, String dica, ItemStack item, String ref) {
         boolean sob(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
     }
     private interface Desenho { void em(GuiGraphicsExtractor g, int x, int y, int w); }
@@ -140,6 +140,7 @@ public final class BancadaTela extends Screen {
     private BancadaTela() { super(Component.translatable("galaxico.bancada.titulo")); }
 
     private void ler(JsonObject j) {
+        trocando = 0;
         toques.clear(); textos.clear(); cores.clear(); artes.clear(); icones.clear();
         nome = j.get("n").getAsString(); sair = j.has("s") ? j.get("s").getAsString() : "";
         bancada = sair.contains(":") ? sair.substring(0, sair.indexOf(':')) : "";
@@ -155,7 +156,7 @@ public final class BancadaTela extends Screen {
         String agora = ativa("aba/") + "|" + texto("ficha/nome", "ficha/planeta/nome", "ficha/grupo/nome");
         // No trabalho o servidor esvazia o visor da tela antiga; aqui o produto continua no palco.
         if (agora.equals(rolando) && semPeca(visor) && !semPeca(antes)) visor = antes;
-        if (!agora.equals(rolando)) { rola = 0; rolando = agora; }
+        if (!agora.equals(rolando)) { rola = 0; rolaE = 0; rolando = agora; }
         String p = String.valueOf(visor.get(DataComponents.ITEM_MODEL)) + "|" + rolando;
         if (!p.equals(produtoVisto)) { produtoVisto = p; trocado = System.currentTimeMillis(); }
     }
@@ -183,9 +184,12 @@ public final class BancadaTela extends Screen {
     private static int indice(Toque t) { return numero(t.ref.substring(t.ref.lastIndexOf('/') + 1)); }
     private boolean arte(String inicio, String fim) { for (var a : artes.keySet()) if (a.startsWith(inicio) && a.endsWith(fim)) return true; return false; }
 
-    private ItemStack icone(int slot) {
-        String m = slot >= 0 && slot < icones.size() ? icones.get(slot) : "";
+    private static final Set<String> HANGAR = Set.of("nave", "reparar", "abastecer", "recolher", "sem_nave");
+    private ItemStack icone(int slot) { return modelo(slot >= 0 && slot < icones.size() ? icones.get(slot) : ""); }
+    /** Os ícones da Bancada de Hangar vêm no mod; os do pacote do servidor ficam para quem joga sem ele. */
+    private static ItemStack modelo(String m) {
         if (m.isEmpty()) return ItemStack.EMPTY;
+        if (m.startsWith("galaxico_bancadas:hangar/") && HANGAR.contains(m.substring(25))) m = "galaxico:hangar/" + m.substring(25);
         return ITENS.computeIfAbsent(m, k -> { var s = new ItemStack(Items.PAPER); 
             // "eco:x" é só um rótulo da tela antiga; a arte desses materiais fica no pacote dos equipamentos.
             var i = Identifier.tryParse(k.startsWith("eco:") ? "galaxicoequipamentos:materiais/" + k.substring(4) : k); if (i != null) s.set(DataComponents.ITEM_MODEL, i); return s; });
@@ -217,19 +221,36 @@ public final class BancadaTela extends Screen {
     }
     private String recado = ""; private long recadoAte, clicado;
     private void clicar(String chave) {
-        // As chaves mudam a cada cena: um segundo clique antes da resposta poderia cair em outra ação.
-        if (System.currentTimeMillis() < espera || chave.isEmpty()) return;
-        clicado = System.currentTimeMillis(); espera = clicado + 500; recadoAte = 0;
-        apertada = chave; apertado = clicado;
+        if (chave.isEmpty()) return;
         String ref = ""; for (var t : toques.values()) if (t.chave.equals(chave)) { ref = t.ref; break; }
+        // Fechar não depende de resposta: a tela sai na hora e avisa o servidor.
+        if (ref.equals("fechar")) { onClose(); return; }
+        // As chaves mudam a cada cena: o clique feito antes da resposta espera a próxima. Repetir o mesmo botão não conta duas vezes.
+        if (System.currentTimeMillis() < espera) { if (!ref.equals(ultimo)) guardar(ref); return; }
+        clicado = System.currentTimeMillis(); espera = clicado + 500; recadoAte = 0; pendente = ""; ultimo = ref;
+        apertada = chave; apertado = clicado;
         if (ref.startsWith("aba/")) Sons.tocar("aba"); else Sons.tocar("toque", 1, ref.contains("primario") ? .82f : 1);
         mandar(chave);
     }
+    private String pendente = "", ultimo = ""; private long pendenteAte, trocando;
+    private void guardar(String ref) { pendente = ref; pendenteAte = System.currentTimeMillis() + 2500; apertado = System.currentTimeMillis(); }
+    private void retomar() {
+        if (pendente.isEmpty()) return;
+        var t = System.currentTimeMillis() < pendenteAte ? toques.get(pendente) : null;
+        if (t == null) pendente = ""; else if (t.vivo()) { pendente = ""; clicar(t.chave); }
+    }
+    /** Trocar de aba fecha uma sessão no servidor e abre outra: a tela fica aberta entre as duas. */
+    private boolean trocar() {
+        if (!ultimo.startsWith("aba/") || System.currentTimeMillis() - clicado > 2000) return false;
+        trocando = System.currentTimeMillis(); return true;
+    }
+    /** O servidor também fecha o contêiner ao trocar de aba; esse fechamento não pode derrubar a tela nem soltar o mouse. */
+    public static boolean segurar() { return minecraft().gui.screen() instanceof BancadaTela b && b.trocando > 0; }
     private static void mandar(String chave) {
         var rede = minecraft().getConnection(); var id = Identifier.tryParse(chave);
         if (rede != null && id != null) rede.send(new ServerboundCustomClickActionPacket(id, Optional.empty()));
     }
-    @Override public void onClose() { super.onClose(); }
+    @Override public void onClose() { trocando = 0; super.onClose(); }
     private void encerrar() { Sons.parar(); if (!avisado) { avisado = true; if (!sair.isEmpty()) mandar(sair); } }
     @Override public void removed() {
         if (atras == this) return;
@@ -239,7 +260,10 @@ public final class BancadaTela extends Screen {
     }
     @Override public void added() { super.added(); if (atras == this) atras = null; }
     /** A bancada fechou no servidor enquanto o JEI estava na frente. */
-    @Override public void tick() { super.tick(); if (avisado) minecraft.gui.setScreen(null); }
+    @Override public void tick() { super.tick();
+        if (trocando > 0 && System.currentTimeMillis() - trocando > 1500) { trocando = 0; avisado = true; }
+        if (avisado) minecraft.gui.setScreen(null); else retomar();
+    }
 
     // ---- JEI -----------------------------------------------------------------
 
@@ -265,12 +289,18 @@ public final class BancadaTela extends Screen {
 
     @Override public boolean mouseClicked(MouseButtonEvent e, boolean duplo) {
         if (e.button() != InputConstants.MOUSE_BUTTON_LEFT) return false;
-        for (int i = zonas.size() - 1; i >= 0; i--) { var z = zonas.get(i); if (!z.chave.isEmpty() && z.sob(e.x(), e.y())) { clicar(z.chave); return true; } }
+        for (int i = zonas.size() - 1; i >= 0; i--) { var z = zonas.get(i); if (!z.sob(e.x(), e.y())) continue;
+            if (!z.chave.isEmpty()) { clicar(z.chave); return true; }
+            if (z.ref.equals("fechar")) { onClose(); return true; }
+            // Só vale guardar quando a cena inteira está travada; sozinho, um toque sem chave é a opção já escolhida.
+            if (!z.ref.isEmpty() && toques.values().stream().noneMatch(Toque::vivo)) { guardar(z.ref); return true; }
+        }
         return true;
     }
     @Override public boolean mouseScrolled(double x, double y, double sx, double sy) {
         if (sy == 0) return false;
         if (x >= width - direita()) { rola = Math.clamp(rola - (float) sy * 20, 0, rolaMax); return true; }
+        if (x < esquerda() && artes.containsKey("servicos/unico")) { rolaE = Math.clamp(rolaE - (float) sy * 20, 0, rolaMaxE); return true; }
         if (x < esquerda()) { var t = passo("b/", sy < 0); if (t == null) t = passo("base/pager/", sy < 0); if (t != null) clicar(t.chave); }
         return true;
     }
@@ -295,9 +325,12 @@ public final class BancadaTela extends Screen {
     private void zona(int x, int y, int w, int h, String chave, String dica) { zona(x, y, w, h, chave, dica, ItemStack.EMPTY); }
     private void zona(int x, int y, int w, int h, String chave, String dica, ItemStack item) {
         if (corteTopo >= 0) { int a = Math.max(y, corteTopo), b = Math.min(y + h, corteBase); if (b <= a) return; y = a; h = b - a; }
-        zonas.add(new Zona(x, y, w, h, chave, dica, item));
+        zonas.add(new Zona(x, y, w, h, chave, dica, item, chave.isEmpty() ? pedido : ""));
     }
-    private void zona(int x, int y, int w, int h, Toque t) { usados.add(t.ref); zona(x, y, w, h, t.chave, t.dica); }
+    /** Toque da próxima zona sem chave: durante uma animação o servidor trava as chaves, e o clique espera a volta delas. */
+    private String pedido = "";
+    private void zona(int x, int y, int w, int h, Toque t) { zona(x, y, w, h, t, t.dica, ItemStack.EMPTY); }
+    private void zona(int x, int y, int w, int h, Toque t, String dica, ItemStack item) { usados.add(t.ref); pedido = t.ref; zona(x, y, w, h, t.chave, dica, item); pedido = ""; }
     private boolean sob(int x, int y, int w, int h) { return mx >= x && mx < x + w && my >= y && my < y + h && (corteTopo < 0 || my >= corteTopo && my < corteBase); }
     private String cabe(String t, int w) { return font.width(t) <= w ? t : font.plainSubstrByWidth(t, Math.max(0, w - 6)) + "…"; }
     private void escrever(GuiGraphicsExtractor g, String t, int x, int y, int w, int c) { g.text(font, cabe(t, w), x, y, c, false); }
@@ -366,7 +399,7 @@ public final class BancadaTela extends Screen {
         moldura(g, cheio ? s ? "botao_cheio_sob" : "botao_cheio" : sel ? "botao_sel" : s ? "botao_sob" : "botao", x, y, w, h, 5);
         meio(g, t, x + w / 2, y + (h - 8) / 2, w - 6, cheio ? 0xff06251d : sel ? MARFIM : toque.vivo() ? s ? -1 : cor : APAGADO);
         usados.add(toque.ref);
-        zona(x, y, w, h, toque.chave, toque.dica.equals(t) && font.width(t) <= w - 6 ? "" : toque.dica);
+        zona(x, y, w, h, toque, toque.dica.equals(t) && font.width(t) <= w - 6 ? "" : toque.dica, ItemStack.EMPTY);
     }
     private void seta(GuiGraphicsExtractor g, int x, int y, String arte, Toque t) {
         if (t == null) return;
@@ -388,6 +421,17 @@ public final class BancadaTela extends Screen {
         boolean grade = !itens.isEmpty() || toques.containsKey("b/anterior"), conjunto = !grade && !serie("ficha/emp/").isEmpty();
         int cel = Math.min(32, w / colunas), precisa = grade ? 18 + Math.max(3, Math.ceilDiv(itens.size(), colunas)) * cel : conjunto ? 40 + 3 * cel : 0;
         if (bancada.equals("galaxico_jetpack_66")) { dorso(g, x, y, w); return; }
+        if (artes.containsKey("servicos/unico")) {
+            // Bloco fora da rolagem não é desenhado, mas o botão dele continua sendo desta coluna.
+            for (var t : toques.values()) if (t.ref.startsWith("servicos/")) usados.add(t.ref);
+            var bs = servicos(w); int soma = 0; for (var b : bs) soma += b.altura; int fim = y0 + h - 9, vis = fim - y;
+            rolaMaxE = Math.max(0, soma - vis); rolaE = Math.clamp(rolaE, 0, rolaMaxE);
+            g.enableScissor(4, y, l - 1, fim); corteTopo = y; corteBase = fim; float yy = y - rolaE;
+            for (var b : bs) { if (yy + b.altura > y && yy < fim) b.desenho.em(g, x, Math.round(yy), w); yy += b.altura; }
+            corteTopo = -1; g.disableScissor();
+            if (rolaMaxE > 0) { int bh = Math.max(14, vis * vis / soma), by = y + Math.round((vis - bh) * rolaE / rolaMaxE); g.fill(l - 5, y, l - 4, y + vis, 0x30ffffff); g.fill(l - 5, by, l - 4, by + bh, cor); }
+            return;
+        }
         if (!cats.isEmpty() || toques.containsKey("l/anterior")) {
             String t = trilho ? I18n.get("galaxico.bancada.categorias") : maiuscula(textos.getOrDefault("l/nome", "")), p = textos.getOrDefault("l/pag", "");
             cabeca(g, x, y, w, t, p, toques.get(trilho ? "pagina/projetos/anterior" : "l/anterior"), toques.get(trilho ? "pagina/projetos/proxima" : "l/proxima"));
@@ -399,7 +443,8 @@ public final class BancadaTela extends Screen {
                 int cw = lista ? w : w / 3, cx = lista ? x : x + n * cw, cy = lista ? y + n * 26 : y; n++; int ch = lista ? 25 : 22;
                 boolean sel = !c.vivo(), s = sob(cx, cy, cw - 1, ch);
                 moldura(g, sel ? "botao_sel" : s ? "botao_sob" : "botao", cx, cy, cw - 1, ch, 5);
-                g.item(icone(trilho ? 1 + indice(c) : 60 + indice(c)), lista ? cx + 4 : cx + cw / 2 - 8, cy + (ch - 16) / 2);
+                boolean guarda = bancada.equals("galaxico_terminal_66") && !trilho && artes.containsKey("carcaca/aba/garagem");
+                g.item(guarda ? modelo(indice(c) == 0 ? "galaxico:hangar/guardadas" : "galaxico:hangar/resgate") : icone(trilho ? 1 + indice(c) : 60 + indice(c)), lista ? cx + 4 : cx + cw / 2 - 8, cy + (ch - 16) / 2);
                 if (lista) {
                     String d = c.linha(), porc = textos.getOrDefault(c.ref, ""); boolean peca = porc.endsWith("%");
                     // Numa peça, o nome inteiro fica em cima; o lugar dela e o estado ficam embaixo.
@@ -410,7 +455,7 @@ public final class BancadaTela extends Screen {
                     if (k > 0) { escrever(g, d.substring(0, k), cx + 24, cy + 4, nw, sel ? MARFIM : s ? -1 : NEVOA); escrever(g, d.substring(k + 3), cx + 24, cy + 13, nw, peca ? misturado(porc) : APAGADO); }
                     else escrever(g, d, cx + 24, cy + 9, nw, sel ? MARFIM : s ? -1 : NEVOA);
                 }
-                usados.add(c.ref); zona(cx, cy, cw - 1, ch, c.chave, c.dica, real(trilho ? 1 + indice(c) : 60 + indice(c), c.linha(), true));
+                zona(cx, cy, cw - 1, ch, c, c.dica, real(trilho ? 1 + indice(c) : 60 + indice(c), c.linha(), true));
             }
             y += lista ? cats.size() * 26 + 3 : cats.isEmpty() ? 0 : 26;
         }
@@ -452,7 +497,7 @@ public final class BancadaTela extends Screen {
         g.item(icone(slot), x + (c - 16) / 2, y + (c - 16) / 2);
         if (ponto != 0) { g.fill(x + c - 6, y + 2, x + c - 2, y + 6, 0xff04090c); g.fill(x + c - 5, y + 3, x + c - 3, y + 5, ponto); }
         if (!qtd.isEmpty()) { g.nextStratum(); g.text(font, qtd, x + c - 2 - font.width(qtd), y + c - 9, qtd.equals("0") ? APAGADO : MENTA, true); }
-        usados.add(t.ref); zona(x, y, c, c, t.chave, t.dica, real(slot, t.linha(), false));
+        zona(x, y, c, c, t, t.dica, real(slot, t.linha(), false));
     }
 
     // ---- Coluna da direita: a ficha ----
@@ -733,6 +778,59 @@ public final class BancadaTela extends Screen {
             zona(x, y, q, 22, "", font.width(nome) > q - 32 - pw ? nome : "", real(5 + i, nome, false));
         }));
     }
+    private float rolaE, rolaMaxE;
+    /** Berço em uma aba só: reparo, tanque e garagem, cada um com o estado e os botões dele. */
+    private List<Bloco> servicos(int w) {
+        var r = new ArrayList<Bloco>();
+        String pior = texto("servicos/reparo/pior");
+        if (!pior.isEmpty()) {
+            titulo(r, "reparar", rotulo("servicos.reparo"), pior, misturado(pior), numero(pior.replace("%", "")) / 100f);
+            paragrafo(r, texto("servicos/reparo/fala"), cores.getOrDefault("servicos/reparo/fala", NEVOA), w);
+            for (int i = 0; i < 2; i++) {
+                var m = texto("servicos/reparo/material/" + i).split("\t", 2); if (m.length < 2) continue;
+                int c = cores.getOrDefault("servicos/reparo/material/" + i, MARFIM), slot = baseMateriais() + i;
+                r.add(new Bloco(20, (g, x, y, q) -> {
+                    g.fill(x, y, x + q, y + 18, 0x90081318); g.fill(x, y, x + 2, y + 18, c); g.item(icone(slot), x + 4, y + 1);
+                    escrever(g, m[0], x + 23, y + 5, q - 30 - font.width(m[1]), MARFIM); g.text(font, m[1], x + q - 4 - font.width(m[1]), y + 5, c, false);
+                    zona(x, y, q, 18, "", m[0], real(slot, m[0], false));
+                }));
+            }
+            servico(r, w, "reparo/materiais", "reparo/pagar");
+        }
+        String uf = texto("servicos/tanque/valor");
+        if (!uf.isEmpty()) {
+            titulo(r, "abastecer", rotulo("servicos.tanque"), uf, cores.getOrDefault("servicos/tanque/valor", cor), fracao(uf.replace(" UF", "")));
+            paragrafo(r, texto("servicos/tanque/fala"), cores.getOrDefault("servicos/tanque/fala", NEVOA), w);
+            servico(r, w, "tanque/uma", "tanque/tudo");
+        }
+        titulo(r, "recolher", rotulo("servicos.garagem"), "", 0, -1);
+        paragrafo(r, texto("servicos/garagem/fala"), cores.getOrDefault("servicos/garagem/fala", NEVOA), w);
+        servico(r, w, "garagem/guardar", "garagem/abrir");
+        return r;
+    }
+    private void titulo(List<Bloco> r, String arte, String nome, String valor, int c, float parte) {
+        r.add(new Bloco(parte < 0 ? 22 : 24, (g, x, y, w) -> {
+            g.item(modelo("galaxico:hangar/" + arte), x, y + 1);
+            escrever(g, nome, x + 20, y + 5, w - 24 - font.width(valor), cor); g.text(font, valor, x + w - font.width(valor), y + 5, c, false);
+            if (parte >= 0) { g.fill(x + 20, y + 16, x + w, y + 19, 0xff0b1c22); g.fill(x + 20, y + 16, x + 20 + Math.round((w - 20) * Math.clamp(parte, 0f, 1f)), y + 19, c); }
+            else g.fill(x + 20, y + 16, x + w, y + 17, tom(.30f));
+        }));
+    }
+    /** Um ou dois botões. Preso continua clicável: o servidor responde o motivo na barra de baixo. */
+    private void servico(List<Bloco> r, int w, String... refs) {
+        var bs = new ArrayList<Toque>(); for (var ref : refs) { var t = toques.get("servicos/" + ref); if (t != null) bs.add(t); }
+        if (bs.isEmpty()) { r.add(new Bloco(5, (g, x, y, q) -> { })); return; }
+        boolean lado = bs.stream().allMatch(t -> font.width(t.linha()) + 8 <= w / bs.size() - 2); int n = lado ? bs.size() : 1;
+        r.add(new Bloco(Math.ceilDiv(bs.size(), n) * 19 + 7, (g, x, y, q) -> {
+            for (int i = 0; i < bs.size(); i++) {
+                var t = bs.get(i); int bw = q / n, bx = x + i % n * bw, by = y + i / n * 19, lw = i % n == n - 1 ? q - i % n * bw : bw - 2;
+                boolean preso = artes.containsKey(t.ref + "/preso"), s = sob(bx, by, lw, 17);
+                moldura(g, s ? "botao_sob" : "botao", bx, by, lw, 17, 5); meio(g, t.linha(), bx + lw / 2, by + 5, lw - 6, preso ? APAGADO : s ? -1 : cor);
+                zona(bx, by, lw, 17, t, preso || font.width(t.linha()) > lw - 6 ? t.dica : "", ItemStack.EMPTY);
+            }
+        }));
+    }
+
     /** Painel do jetpack: o que está nas costas e as cápsulas. */
     private void dorso(GuiGraphicsExtractor g, int x, int y, int w) {
         var d = toques.get("trilho/dorso"); var c = toques.get("trilho/carga"); if (d == null) return;
@@ -925,7 +1023,9 @@ public final class BancadaTela extends Screen {
             // Produto sem peça de visor (os Marcos de Colônia, por exemplo): gira o próprio modelo do item escolhido.
             int grande = switch (bancada) { case "galaxico_terminal_66" -> icone(20).isEmpty() ? 18 : 20; case "galaxico_hangar_66" -> 15; case "galaxico_jetpack_66" -> 3; default -> -1; };
             if (grande > 0) {
-                var s = icone(grande); if (s.isEmpty()) return; float e = lado * .72f / 16;
+                var s = icone(grande); if (s.isEmpty()) return;
+                var im = s.get(DataComponents.ITEM_MODEL);
+                if (im != null && im.getNamespace().equals("galaxico") && im.getPath().startsWith("hangar/")) { sprite(g, Identifier.fromNamespaceAndPath("galaxico", "textures/item/" + im.getPath() + ".png"), 64, cx, cy, lado * .34f, -1); return; } float e = lado * .72f / 16;
                 g.pose().pushMatrix(); g.pose().translate(cx, cy); g.pose().scale(e, e); g.item(s, -8, -8); g.pose().popMatrix(); return;
             }
             for (var t : serie("b/")) if (!t.vivo()) {
@@ -991,7 +1091,7 @@ public final class BancadaTela extends Screen {
             else {
                 boolean s = sob(fim, by, bw, bh); moldura(g, s ? "botao_sob" : "botao", fim, by, bw, bh, 5);
                 sprite(g, MapaMissoes.arte("cadeado"), 8, fim + 11, by + bh / 2f, 4, APAGADO); meio(g, p.dica, fim + bw / 2 + 6, by + 7, bw - 26, APAGADO);
-                usados.add(p.ref); zona(fim, by, bw, bh, p.chave, "");
+                zona(fim, by, bw, bh, p, "", ItemStack.EMPTY);
             }
             if (cargaVista > .01f) { int cw = Math.round((bw - 8) * cargaVista); g.fill(fim + 4, by + bh - 5, fim + bw - 4, by + bh - 3, 0xff04090c); g.fill(fim + 4, by + bh - 5, fim + 4 + cw, by + bh - 3, OURO); }
             fim -= 5;

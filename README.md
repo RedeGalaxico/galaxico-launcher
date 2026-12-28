@@ -2,6 +2,10 @@
 
 O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
 
+## Hangar, Marco e pátios dos spawns (2.10.67)
+
+Os spawns têm plataformas de pouso hexagonais, 67 vagas no total. Os modelos e a textura delas vão na camada `naves`, em `models/galaxico_patio/`, e o limite de voo desenha a vaga no formato certo. A plataforma quadrada dos jogadores não mudou. A bancada do hangar ganhou ícones novos e uma aba só para o berço, o Marco de Colônia aceita nomes digitados e tem mais regras, e o diário perdeu a tela de histórico.
+
 ## Botão + do JEI (2.10.66)
 
 Na bancada de trabalho, o botão + do JEI coloca os itens da mochila na grade, também nas receitas do Galáxico. Shift + clique coloca o máximo. Quem move os itens é o plugin GalaxicoReceitas 1.1.0, pelos canais `jei:recipe_transfer*`.

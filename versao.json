@@ -1,8 +1,8 @@
 {
-  "tag": "v2.10.66-mc26.3",
+  "tag": "v2.10.67-mc26.3",
   "launcherLinux": "1.2.22",
   "launcher": "1.5.22",
   "minecraft": "26.3",
-  "mod": "2.10.66",
-  "jar_sha256": "d68252ca1a5f018c8daa1b496c932329d957d31a915a5977b26298cfb524696e"
+  "mod": "2.10.67",
+  "jar_sha256": "93d7061c8d4b1c70d3dd516948b60589d45b85913e8c5fd4fd678ef250d0b045"
 }

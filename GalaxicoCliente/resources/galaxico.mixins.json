@@ -98,6 +98,8 @@
     "PacoteMixin",
     "EscalaMixin",
     "TrocaTelaMixin",
+    "MouseAccessor",
+    "NitidezMixin",
     "MedidaMixin",
     "BarrasMixin",
     "GolpeEstadoMixin",

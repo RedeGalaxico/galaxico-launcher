@@ -77,6 +77,7 @@ public final class MapaMissoes extends Screen {
         PayloadTypeRegistry.clientboundPlay().register(Sinal.TIPO, Sinal.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(Sinal.TIPO, (d, c) -> { });
         PayloadTypeRegistry.clientboundPlay().register(Dados.TIPO, Dados.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(Dados.TIPO, Dados.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(Dados.TIPO, (d, c) -> receber(d.bruto));
         ClientReceiveMessageEvents.GAME.register((texto, sobreposto) -> {
             // O texto da barra de ação é o painel de vida e não interessa aqui.
@@ -216,7 +217,12 @@ public final class MapaMissoes extends Screen {
     @Override public void removed() { zoomSalvo = alvoZoom; figuras.soltar(); Sons.tocar("diario_fecha"); }
     @Override public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float dt) { }
 
-    private void comando(String c) { if (minecraft.player != null) minecraft.player.connection.sendCommand(c); }
+    /** Pelo canal do mod: um comando por clique conta como spam. */
+    private void comando(String c) {
+        if (minecraft.player == null) return;
+        if (c.matches("(diario|oficio)( .*)?") && ClientPlayNetworking.canSend(Dados.TIPO)) ClientPlayNetworking.send(new Dados(c.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        else minecraft.player.connection.sendCommand(c);
+    }
 
     // ---- Desenho -------------------------------------------------------------
 
@@ -454,7 +460,7 @@ public final class MapaMissoes extends Screen {
         moldura(g, "painel", -3, -5, width + 6, TOPO + 3, 16);
         g.blit(RenderPipelines.GUI_TEXTURED, LOGO, 8, 3, 0f, 0f, 92, 23, 1024, 256, 1024, 256, -1);
         int dir = width - 8, x = 108;
-        for (var aba : List.of("opcoes", "ajuda", "historico", "contrato", "moradores")) {
+        for (var aba : List.of("opcoes", "ajuda", "contrato", "moradores")) {
             String nome = I18n.get("galaxico.mapa.aba." + aba);
             int w = font.width(nome) + 14;
             if (dir - w < x) break;
@@ -756,20 +762,27 @@ public final class MapaMissoes extends Screen {
 
     private void pagina(GuiGraphicsExtractor g) {
         g.fill(0, 0, width, height, nos.isEmpty() ? 0x30000000 : 0xb005080f);
-        int w = Math.min(350, width - 12), h = Math.min(310, height - 12), x = (width - w) / 2, y = (height - h) / 2;
-        moldura(g, "painel", x, y, w, h, 16);
-        g.text(font, font.plainSubstrByWidth(texto(pagina, "n"), w - 30), x + 15, y + 12, MARFIM, true);
-        g.text(font, font.plainSubstrByWidth(texto(pagina, "k"), w - 30), x + 15, y + 23, CIANO, false);
-        g.fill(x + 10, y + 35, x + w - 10, y + 36, 0xff1c5b55);
-        x += 4; w -= 8; y += 5; h -= 14;
+        if (pagina.has("npc")) { conversa(g); return; }
+        int w = Math.min(350, width - 12), h = Math.min(310, height - 12), x = (width - w) / 2;
         var op = pagina.getAsJsonArray("op"); int serie = pagina.get("s").getAsInt();
-        int base = y + h - 24;
-        String volta = pagina.has("v") ? texto(pagina, "v") : "";
+        String volta = volta();
+        // A janela tem a altura do que mostra.
+        var medida = new ArrayList<Linha>(); int corpo = 0;
+        for (var e : pagina.getAsJsonArray("x")) juntar(medida, texto(e.getAsJsonObject(), "x"), 0, 0, w - 36);
+        for (var l : medida) corpo += l.altura;
+        h = Math.min(h, 41 + corpo + 2 + (op.size() + 1) / 2 * 18 + (volta.isEmpty() ? 14 : 34));
+        int y = (height - h) / 2;
+        moldura(g, "painel", x, y, w, h, 16);
+        g.text(font, font.plainSubstrByWidth(texto(pagina, "n"), w - 48), x + 15, y + 12, MARFIM, true);
+        g.text(font, font.plainSubstrByWidth(texto(pagina, "k"), w - 48), x + 15, y + 23, CIANO, false);
+        g.fill(x + 10, y + 35, x + w - 10, y + 36, 0xff1c5b55);
+        fecharCanto(x + w - 27, y + 10);
+        x += 4; w -= 8; y += 5; h -= 14;
+        int base = y + h - (volta.isEmpty() ? 4 : 24);
         if (!volta.isEmpty()) {
             int bw = Math.max(80, font.width(volta) + 16);
             botoes.add(new Botao(x + 8, base + 2, bw, 16, volta, "", NEVOA, false, () -> comando("diario tela " + serie + " " + op.size())));
         }
-        botoes.add(new Botao(x + w - 78, base + 2, 70, 16, I18n.get(nos.isEmpty() ? "galaxico.mapa.fechar" : "galaxico.mapa.mapa"), "", CIANO, false, this::voltarMapa));
         var r = new ArrayList<Linha>();
         for (var e : pagina.getAsJsonArray("x")) { var o = e.getAsJsonObject(); juntar(r, texto(o, "x"), tom(o.get("c").getAsInt()), 0, w - 28); }
         int texto = 0; for (var l : r) texto += l.altura;
@@ -789,6 +802,51 @@ public final class MapaMissoes extends Screen {
             g.fill(x + w - 6, ly, x + w - 4, ly + alto, 0x40ffffff);
             g.fill(x + w - 6, ly + (alto - b) * pula / (linhas - visiveis), x + w - 4, ly + (alto - b) * pula / (linhas - visiveis) + b, CIANO);
         }
+    }
+
+    /** O X volta ao mapa. Sem mapa por trás, fecha. */
+    private void fecharCanto(int x, int y) { botoes.add(new Botao(x, y, 14, 14, "", I18n.get(nos.isEmpty() ? "galaxico.mapa.fechar" : "galaxico.mapa.voltar"), NEVOA, false, this::voltarMapa, arte("fechar"), false, false)); }
+    /** "Diário" leva ao mapa, igual ao X: com o mapa aberto o botão seria repetido. */
+    private String volta() { String v = pagina.has("v") ? texto(pagina, "v") : ""; return v.equals("Diário") && !nos.isEmpty() ? "" : v; }
+
+    /** Conversa: o morador de corpo inteiro à esquerda, a fala e as respostas à direita. */
+    private void conversa(GuiGraphicsExtractor g) {
+        String id = texto(pagina, "npc"), volta = volta(); var op = pagina.getAsJsonArray("op"); int serie = pagina.get("s").getAsInt(), cor = 0xff000000 | CORES.getOrDefault(mundo, CIANO);
+        int w = Math.min(410, width - 12), fig = Math.clamp(w * 34 / 100, 84, 138), dl = w - fig - 28;
+        var r = new ArrayList<Linha>();
+        for (var e : pagina.getAsJsonArray("x")) { var o = e.getAsJsonObject(); juntar(r, texto(o, "x"), tom(o.get("c").getAsInt()), 0, dl - 24); }
+        int fala = 0; for (var l : r) fala += l.altura;
+        int n = op.size() + (volta.isEmpty() ? 0 : 1), h = Math.min(Math.max(196, 44 + fala + 18 + n * 20 + 12), height - 12), x = (width - w) / 2, y = (height - h) / 2;
+        moldura(g, "painel", x, y, w, h, 16);
+        // Morador
+        figX = x + 11; figY = y + 11; figL = fig; figA = h - 22;
+        moldura(g, "caixa", figX, figY, figL, figA, 8);
+        g.enableScissor(figX + 3, figY + 3, figX + figL - 3, figY + figA - 3);
+        float cx = figX + figL / 2f, pe = figY + figA - 14;
+        sprite(g, BRILHO, cx, figY + figA * .5f, figL * .8f, alfa(cor, .34f));
+        for (int k = 0; k < 2; k++) for (int i = 0; i < 40; i++) {
+            double a = i * Math.PI / 20 + System.currentTimeMillis() / (k == 0 ? 5200d : -3800d); float raio = figL * (.40f - k * .09f);
+            int px = Math.round(cx + (float) Math.cos(a) * raio), py = Math.round(pe + (float) Math.sin(a) * raio * .2f); g.fill(px, py, px + 1, py + 1, alfa(cor, i % 10 == 0 ? 1 : .5f));
+        }
+        if (!figuras.corpo(g, id, figX, figY + 3, figL, figA - 8, -1)) rotulo(g, "···", cx, figY + figA / 2f, 2, cor);
+        g.disableScissor();
+        // Nome, fala e respostas
+        int dx = x + fig + 19, topo = y + 41, base = y + h - 13;
+        g.text(font, font.plainSubstrByWidth(texto(pagina, "n"), dl - 24), dx + 1, y + 14, cor, true);
+        g.text(font, font.plainSubstrByWidth(texto(pagina, "k"), dl - 24), dx + 1, y + 25, NEVOA, false);
+        g.fill(dx, y + 36, x + w - 12, y + 37, 0xff1c5b55);
+        fecharCanto(x + w - 27, y + 12);
+        int cabem = Math.clamp((base - topo - Math.min(fala + 18, (base - topo) * 45 / 100)) / 20, 1, Math.max(1, n)), ry = base - cabem * 20 + 2, caixa = Math.min(fala + 14, ry - topo - 4);
+        moldura(g, "caixa", dx, topo, dl, caixa, 6);
+        int sobra = Math.max(0, fala - (caixa - 14)); maxPagina = Math.max(sobra, Math.max(0, n - cabem) * 20); rolaPagina = Math.clamp(rolaPagina, 0, maxPagina);
+        rolar(g, r, dx + 9, topo + 7, dl - 24, topo + caixa - 6, sobra > 0 ? Math.min(rolaPagina, sobra) : 0);
+        int pula = Math.min(Math.max(0, n - cabem), Math.round(rolaPagina / 20));
+        for (int i = pula; i < Math.min(n, pula + cabem); i++) {
+            int by = ry + (i - pula) * 20;
+            if (i == op.size()) botoes.add(new Botao(dx, by, dl, 18, volta, "", NEVOA, false, () -> comando("diario tela " + serie + " " + op.size())));
+            else botoes.add(opcao(op.get(i).getAsJsonObject(), serie, i, dx, by, dl, 18, op.get(i).getAsJsonObject().get("c").getAsInt() == 0x55ff55));
+        }
+        if (n > cabem) { int a = cabem * 20 - 2, b = Math.max(10, a * cabem / n), p = ry + (a - b) * pula / (n - cabem); g.fill(dx + dl + 2, ry, dx + dl + 4, ry + a, 0x40ffffff); g.fill(dx + dl + 2, p, dx + dl + 4, p + b, CIANO); }
     }
 
     private void voltarMapa() { if (nos.isEmpty()) onClose(); else { pagina = null; povo = null; som = "diario_pagina"; } }
@@ -890,7 +948,7 @@ public final class MapaMissoes extends Screen {
             botoes.add(new Botao(dx + 11 + bw, base - 23, bw, 16, I18n.get("galaxico.mapa.povo.conversar"), "", MENTA, true, () -> { som = "morador"; minecraft.gui.setScreen(null); comando("diario conversar " + id); }));
         }
     }
-    private boolean naFigura(double mx, double my) { return povo != null && mx >= figX && mx < figX + figL && my >= figY && my < figY + figA; }
+    private boolean naFigura(double mx, double my) { return (povo != null || pagina != null && pagina.has("npc")) && mx >= figX && mx < figX + figL && my >= figY && my < figY + figA; }
 
     // ---- Comandos ------------------------------------------------------------
 
@@ -913,7 +971,8 @@ public final class MapaMissoes extends Screen {
             if (b.segura) segurando = b.acao;
             b.acao.run(); Sons.tocar(som); return true;
         }
-        if (povo != null) { girando = naFigura(e.x(), e.y()); return true; }
+        if (naFigura(e.x(), e.y())) { girando = true; return true; }
+        if (povo != null) return true;
         if (pagina != null || nos.isEmpty()) return true;
         if (miniL > 0 && e.x() >= miniX && e.x() < miniX + miniL && e.y() >= miniY && e.y() < miniY + miniA) { noMinimapa = true; irMini(e.x(), e.y()); return true; }
         if (zoomL > 0 && e.x() >= zoomX && e.x() < zoomX + zoomL && e.y() >= zoomY && e.y() < zoomY + 17) { noZoom = true; puxarZoom(e.x()); return true; }

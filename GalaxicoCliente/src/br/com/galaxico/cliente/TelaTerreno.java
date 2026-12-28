@@ -44,6 +44,7 @@ public final class TelaTerreno extends Screen {
 
     static void registrar() {
         PayloadTypeRegistry.clientboundPlay().register(Dados.TIPO, Dados.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(Dados.TIPO, Dados.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(Dados.TIPO, (d, c) -> receber(d.bruto));
         ClientReceiveMessageEvents.GAME.register((texto, sobreposto) -> {
             if (!sobreposto && Minecraft.getInstance().gui.screen() instanceof TelaTerreno t) { t.aviso = texto; t.avisoAte = System.currentTimeMillis() + 5000; }
@@ -64,10 +65,12 @@ public final class TelaTerreno extends Screen {
     }
 
     private record Marco(int id, int nivel, String mundo, int x, int z, int pago, boolean parede, List<int[]> area,
-        List<Pessoa> pessoas, int visita, boolean novo, boolean pvp, boolean pvpMuda, boolean hostis, boolean pacificos, boolean aberta, String nome, String saudacao) { }
+        List<Pessoa> pessoas, int visita, boolean novo, boolean pvp, boolean pvpMuda, boolean hostis, boolean pacificos, boolean aberta, String nome, String saudacao, Map<String, Boolean> regras) { }
     /** pode = -1: bloqueado. */
     private record Pessoa(String nome, int pode) { }
     private static final String[] ABAS = {"terreno", "pessoas", "regras"}, ACOES = {"quebrar", "colocar", "baus", "portas", "bancadas", "animais"}, CARGOS = {"visitante", "morador", "construtor", "socio", "bloqueado"};
+    private static final String[] GRUPOS = {"jogadores", "mobs", "ambiente"};
+    private static final String[][] REGRAS = {{"pvp", "dano", "entrada"}, {"hostis", "entram", "pacificos", "mexem"}, {"fogo", "explosoes"}};
     private static final int[] PODE = {8, 60, 59, 63, -1}, COR_CARGO = {NEVOA, CIANO, OURO, MENTA, PERIGO};
     private record Botao(int x, int y, int w, int h, String nome, String icone, int cor, int tipo, Runnable acao) {
         boolean sob(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
@@ -96,9 +99,11 @@ public final class TelaTerreno extends Screen {
             for (int i = 0; i + 1 < a.size(); i += 2) area.add(new int[]{a.get(i).getAsInt(), a.get(i + 1).getAsInt()});
             var amigos = new ArrayList<Pessoa>(); boolean novo = o.has("podem");
             for (int i = 0; i < o.getAsJsonArray("amigos").size(); i++) amigos.add(new Pessoa(o.getAsJsonArray("amigos").get(i).getAsString(), novo ? o.getAsJsonArray("podem").get(i).getAsInt() : 63));
+            // Só aparecem as regras que o servidor conhece.
+            var regras = new HashMap<String, Boolean>(); for (var gr : REGRAS) for (var k : gr) { String c = k.equals("entrada") ? "aberta" : k; if (o.has(c)) regras.put(k, o.get(c).getAsBoolean()); }
             marcos.add(new Marco(o.get("id").getAsInt(), o.get("nivel").getAsInt(), o.get("m").getAsString(), o.get("x").getAsInt(), o.get("z").getAsInt(),
                 o.get("pago").getAsInt(), o.get("parede").getAsBoolean(), area, amigos, novo ? o.get("visita").getAsInt() : 0, novo, liga(o, "pvp", false), liga(o, "pvpMuda", false),
-                liga(o, "hostis", true), liga(o, "pacificos", true), liga(o, "aberta", true), novo ? o.get("titulo").getAsString() : "", novo ? o.get("saudacao").getAsString() : ""));
+                liga(o, "hostis", true), liga(o, "pacificos", true), liga(o, "aberta", true), novo ? o.get("titulo").getAsString() : "", novo ? o.get("saudacao").getAsString() : "", regras));
         }
         int quero = j.get("abrir").getAsBoolean() ? j.get("sel").getAsInt() : antes;
         sel = 0; for (int i = 0; i < marcos.size(); i++) if (marcos.get(i).id == quero) sel = i;
@@ -107,8 +112,13 @@ public final class TelaTerreno extends Screen {
     }
     private static boolean liga(JsonObject o, String k, boolean padrao) { return o.has(k) ? o.get(k).getAsBoolean() : padrao; }
     private Marco atual() { return marcos.get(Math.clamp(sel, 0, marcos.size() - 1)); }
-    private void escolher(int i) { largar(); sel = Math.floorMod(i, marcos.size()); rolaAmigos = 0; soltarAte = 0; campo = -1; pessoa = "*"; }
-    private void comando(String c) { if (minecraft.player != null) minecraft.player.connection.sendCommand("terreno marco " + atual().id + " " + c); }
+    private void escolher(int i) { largar(); sel = Math.floorMod(i, marcos.size()); rolaAmigos = 0; soltarAte = 0; pessoa = "*"; }
+    /** Pelo canal do mod: um comando por clique conta como spam e derruba quem clica rápido. */
+    private void comando(String c) {
+        if (minecraft.player == null) return;
+        if (ClientPlayNetworking.canSend(Dados.TIPO)) ClientPlayNetworking.send(new Dados((atual().id + " " + c).getBytes(StandardCharsets.UTF_8)));
+        else minecraft.player.connection.sendCommand("terreno marco " + atual().id + " " + c);
+    }
     private static String t(String k, Object... a) { return I18n.get("galaxico.terreno." + k, a); }
 
     // ---- Desenho -------------------------------------------------------------
@@ -212,7 +222,7 @@ public final class TelaTerreno extends Screen {
         for (String s : new String[]{PLANETAS.getOrDefault(m.mundo, m.mundo), "X " + m.x + "  Z " + m.z, t(lado == 1 ? "abrange1" : "abrange", lado, lado)}) { g.text(font, cabe(s, tl), tx, ly, s.startsWith("X ") ? NEVOA : MARFIM, false); ly += 11; }
         ly += 5;
         // Resumo do que está valendo, para não precisar abrir as outras abas.
-        if (m.novo) for (var s : new String[]{t(m.pvp ? "res.pvp" : "res.sempvp"), t(m.aberta ? "res.aberta" : "res.fechada"), t(m.pessoas.size() == 1 ? "res.pessoa" : "res.pessoas", m.pessoas.size())}) {
+        if (m.novo) for (var s : new String[]{t(m.pvp ? "res.pvp" : "res.sempvp"), t(Boolean.FALSE.equals(m.regras.get("dano")) ? "res.semdano" : "res.dano"), t(m.aberta ? "res.aberta" : "res.fechada"), t(m.pessoas.size() == 1 ? "res.pessoa" : "res.pessoas", m.pessoas.size())}) {
             boolean alerta = m.pvp && s.equals(t("res.pvp")); g.fill(tx, ly + 2, tx + 4, ly + 6, alerta ? PERIGO : MENTA); g.text(font, cabe(s, tl - 8), tx + 8, ly, alerta ? PERIGO : NEVOA, false); ly += 11; }
         if (ly + 8 < base) for (var q : font.split(Component.literal(t(custo == 1 ? "custo1" : "custo", custo)), tl)) { if (ly + 8 > base) break; g.text(font, q, tx, ly + 4, APAGADO, false); ly += 10; }
         int bw = (dl - 6) / 2;
@@ -259,15 +269,31 @@ public final class TelaTerreno extends Screen {
         }
     }
     private void regras(GuiGraphicsExtractor g, Marco m, int x, int y, int dl, int mx, int my) {
-        String[] k = {"pvp", "hostis", "pacificos", "entrada"}; boolean[] v = {m.pvp, m.hostis, m.pacificos, m.aberta};
-        for (int i = 0; i < 4; i++) {
-            int n = i, ly = y + i * 19; boolean muda = i == 0 && m.pvpMuda;
-            botoes.add(new Botao(x, ly, dl, 17, (v[i] ? "!" : "?") + t("regra." + k[i]) + (muda ? "  " + t("mudando") : ""), null, muda ? OURO : v[i] ? i == 0 ? PERIGO : MENTA : APAGADO, COMUM, () -> { largar(); comando("regra " + k[n]); }));
-            if (sobre(x, ly, dl, 17, mx, my)) dica = t("regra." + k[i] + ".fala");
+        boolean paz = !m.pvp && !m.hostis && Boolean.FALSE.equals(m.regras.get("entram")) && Boolean.FALSE.equals(m.regras.get("dano"));
+        int ly = y, col = (dl - 6) / 2, dir = x + col + 6;
+        if (m.regras.containsKey("dano")) {
+            botoes.add(new Botao(x, ly, dl, 17, (paz ? "!" : "?") + t("regra.paz"), null, paz ? MENTA : NEVOA, paz ? SELECIONADO : COMUM, () -> { largar(); comando("regra paz"); }));
+            if (sobre(x, ly, dl, 17, mx, my)) dica = t("regra.paz.fala");
+            ly += 20;
         }
-        int ly = y + 81;
-        for (int i = 1; i < 3; i++, ly += 20) { g.text(font, cabe(t(i == 1 ? "titulo.campo" : "saudacao.campo"), 66), x, ly + 4, CIANO, false); campo(i, x + 68, ly, dl - 68, t(i == 1 ? "titulo.vazio" : "saudacao.vazio"));
-            if (sobre(x, ly, dl, 16, mx, my)) dica = t(i == 1 ? "titulo.fala" : "saudacao.fala"); }
+        // Jogadores e ambiente à esquerda, mobs à direita: tudo à vista, sem rolar.
+        int fim = grupo(g, m, 0, x, ly, col, mx, my); fim = grupo(g, m, 2, x, fim + 2, col, mx, my);
+        ly = Math.max(fim, grupo(g, m, 1, dir, ly, dl - col - 6, mx, my)) + 3;
+        int nl = dl * 42 / 100;
+        campo(1, x, ly, nl, t("titulo.vazio")); campo(2, x + nl + 4, ly, dl - nl - 4, t("saudacao.vazio"));
+        if (sobre(x, ly, nl, 16, mx, my)) dica = t("titulo.fala"); else if (sobre(x + nl + 4, ly, dl - nl - 4, 16, mx, my)) dica = t("saudacao.fala");
+    }
+    private int grupo(GuiGraphicsExtractor g, Marco m, int gr, int x, int y, int w, int mx, int my) {
+        if (Arrays.stream(REGRAS[gr]).noneMatch(m.regras::containsKey)) return y;
+        g.text(font, t("grupo." + GRUPOS[gr]), x + 1, y, CIANO, false); y += 10;
+        for (var k : REGRAS[gr]) {
+            var v = m.regras.get(k); if (v == null) continue;
+            boolean muda = k.equals("pvp") && m.pvpMuda, risco = k.equals("pvp") || k.equals("mexem") || gr == 2;
+            botoes.add(new Botao(x, y, w, 15, (v ? "!" : "?") + t("regra." + k) + (muda ? " " + t("mudando") : ""), null, muda ? OURO : v ? risco ? PERIGO : MENTA : APAGADO, COMUM, () -> { largar(); comando("regra " + k); }));
+            if (sobre(x, y, w, 15, mx, my)) dica = t("regra." + k + ".fala");
+            y += 16;
+        }
+        return y;
     }
     private static boolean sobre(int x, int y, int w, int h, int mx, int my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
     private void campo(int n, int x, int y, int w, String vazio) {
@@ -276,15 +302,19 @@ public final class TelaTerreno extends Screen {
         boolean nada = s.isEmpty() && !foco;
         botoes.add(new Botao(x, y, w, 16, "@" + (nada ? vazio : m), null, nada ? APAGADO : MARFIM, foco ? SELECIONADO : COMUM, () -> focar(n)));
     }
-    private void focar(int n) { if (campo == n) return; largar(); campo = n; if (n > 0) { textos[n].setLength(0); textos[n].append(n == 1 ? atual().nome : atual().saudacao); } }
+    /** O jogo só entrega letras a quem pede: sem isto o campo ganha foco e nada é escrito. */
+    private void teclado(boolean sim) { var t = minecraft.textInputManager(); if (sim) t.startTextInput(this); else t.stopTextInput(this); }
+    private void solta() { if (campo >= 0) { campo = -1; teclado(false); } }
+    @Override public void removed() { solta(); super.removed(); }
+    private void focar(int n) { if (campo == n) return; largar(); campo = n; teclado(true); if (n > 0) { textos[n].setLength(0); textos[n].append(n == 1 ? atual().nome : atual().saudacao); } }
     /** Sair de um campo já grava o que foi escrito. */
     private void largar() {
-        int n = campo; campo = -1; if (n < 1 || marcos.isEmpty()) return;
+        int n = campo; solta(); if (n < 1 || marcos.isEmpty()) return;
         String s = textos[n].toString().strip(); if (!s.equals(n == 1 ? atual().nome : atual().saudacao)) comando((n == 1 ? "nome " : "boasvindas ") + s);
     }
     private void convidar() {
         if (textos[0].isEmpty()) { focar(0); return; }
-        pessoa = textos[0].toString(); comando("convidar " + pessoa); textos[0].setLength(0); campo = -1; rolaAmigos = 999;
+        pessoa = textos[0].toString(); comando("convidar " + pessoa); textos[0].setLength(0); solta(); rolaAmigos = 999;
     }
 
     private void botao(GuiGraphicsExtractor g, Botao b, boolean sob) {
@@ -334,10 +364,10 @@ public final class TelaTerreno extends Screen {
         if (campo >= 0) {
             if (e.key() == InputConstants.KEY_BACKSPACE) { var s = textos[campo]; if (!s.isEmpty()) s.setLength(s.offsetByCodePoints(s.length(), -1)); return true; }
             if (e.key() == InputConstants.KEY_RETURN || e.key() == InputConstants.KEY_NUMPADENTER) { if (campo == 0) convidar(); else largar(); return true; }
-            if (e.key() == InputConstants.KEY_ESCAPE) { campo = -1; return true; }
+            if (e.key() == InputConstants.KEY_ESCAPE) { solta(); return true; }
             return true;
         }
-        if (e.key() == InputConstants.KEY_TAB) { aba = (aba + 1) % 3; return true; }
+        if (e.key() == InputConstants.KEY_TAB) { largar(); aba = (aba + 1) % 3; return true; }
         if (!marcos.isEmpty() && (e.key() == InputConstants.KEY_LEFT || e.key() == InputConstants.KEY_UP)) { escolher(sel - 1); return true; }
         if (!marcos.isEmpty() && (e.key() == InputConstants.KEY_RIGHT || e.key() == InputConstants.KEY_DOWN)) { escolher(sel + 1); return true; }
         if (minecraft.options.keyInventory.matches(e)) { onClose(); return true; }
