@@ -2,6 +2,10 @@
 
 O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
 
+## Acesso da mineradora e bancadas sólidas (2.10.73)
+
+O dono da Mineradora Automática escolhe quem entra nela na aba Acesso: ninguém, só visualizar ou acesso total. Dá para escolher quantas células colocar ao abastecer, e o Jade reconhece a máquina também pela parte de cima. As bancadas ficaram sólidas e clicáveis em todo o corpo.
+
 ## Sons novos e correções da mineradora (2.10.72)
 
 Todas as interfaces usam o mesmo conjunto de sons, em `galaxico_sons`, e cada nível da Mineradora Automática tem um som próprio de broca. O Jade mostra o nome e o nível da máquina na base e na broca. A visualização 3D da bancada mostra também os itens novos, e 32 materiais ganharam arte própria.

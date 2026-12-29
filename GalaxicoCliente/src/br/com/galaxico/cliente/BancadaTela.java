@@ -287,6 +287,7 @@ public final class BancadaTela extends Screen {
     @Override public void onClose() { trocando = 0; super.onClose(); }
     private void encerrar() { Sons.parar(); if (!avisado) { avisado = true; if (!sair.isEmpty()) mandar(sair); } }
     @Override public void removed() {
+        solta();
         if (atras == this) return;
         // A caixa do código de cor é um Dialog que o próprio terminal abriu: ele continua valendo no servidor.
         if (bancada.equals("galaxico_terminal_66")) minecraft().schedule(() -> { if (minecraft().gui.screen() instanceof net.minecraft.client.gui.screens.dialog.DialogScreen<?>) Sons.parar(); else if (minecraft().gui.screen() != this) { Sons.tocar("fecha"); encerrar(); } });
@@ -324,11 +325,15 @@ public final class BancadaTela extends Screen {
     @Override public boolean mouseClicked(MouseButtonEvent e, boolean duplo) {
         if (e.button() != InputConstants.MOUSE_BUTTON_LEFT) return false;
         for (int i = zonas.size() - 1; i >= 0; i--) { var z = zonas.get(i); if (!z.sob(e.x(), e.y())) continue;
+            if (z.chave.startsWith("qtd:")) { ajustar(switch (z.chave) { case "qtd:menos" -> celulas - (e.hasShiftDown() ? 10 : 1); case "qtd:mais" -> celulas + (e.hasShiftDown() ? 10 : 1); default -> celulasMax; }); return true; }
+            if (z.chave.startsWith("nick:")) { if (z.chave.equals("nick:+") && !nick.isEmpty()) convidar(); else focar(); return true; }
+            solta();
             if (!z.chave.isEmpty()) { clicar(z.chave); return true; }
             if (z.ref.equals("fechar")) { onClose(); return true; }
             // Só vale guardar quando a cena inteira está travada; sozinho, um toque sem chave é a opção já escolhida.
             if (!z.ref.isEmpty() && toques.values().stream().noneMatch(Toque::vivo)) { guardar(z.ref); return true; }
         }
+        solta();
         girando = noPalco(e.x(), e.y());
         if (girando && duplo) { zoom = 1; Vitrine.endireitar(); }
         return true;
@@ -340,8 +345,10 @@ public final class BancadaTela extends Screen {
     @Override public boolean mouseReleased(MouseButtonEvent e) { girando = false; return super.mouseReleased(e); }
     @Override public boolean mouseScrolled(double x, double y, double sx, double sy) {
         if (sy == 0) return false;
+        if (celulasMax > 0 && x >= celulasArea[0] && x < celulasArea[2] && y >= celulasArea[1] && y < celulasArea[3]) { ajustar(celulas + (sy > 0 ? 1 : -1)); return true; }
         if (noPalco(x, y)) { zoom = Math.clamp(zoom * (float) Math.pow(1.18, sy), .6f, 4); return true; }
         if (x >= width - direita()) { rola = Math.clamp(rola - (float) sy * 20, 0, rolaMax); return true; }
+        if (x < esquerda() && artes.containsKey("acesso/lista")) { rolaP -= sy > 0 ? 1 : -1; return true; }
         if (x < esquerda() && artes.containsKey("servicos/unico")) { rolaE = Math.clamp(rolaE - (float) sy * 20, 0, rolaMaxE); return true; }
         if (x < esquerda()) { var t = passo("b/", sy < 0); if (t == null) t = passo("base/pager/", sy < 0); if (t != null) clicar(t.chave); }
         return true;
@@ -351,10 +358,81 @@ public final class BancadaTela extends Screen {
         return null;
     }
     @Override public boolean keyPressed(KeyEvent e) {
+        if (nickFoco) {
+            if (e.key() == InputConstants.KEY_BACKSPACE) { if (!nick.isEmpty()) nick.setLength(nick.length() - 1); }
+            else if (e.key() == InputConstants.KEY_RETURN || e.key() == InputConstants.KEY_NUMPADENTER) convidar();
+            else if (e.key() == InputConstants.KEY_ESCAPE) solta();
+            return true;
+        }
         int jei = Atalhos.tecla(InputConstants.getKey(e));
         if (jei > 0) { var z = naMira(mx, my); if (z != null && consultar(z.item, jei == 2)) return true; }
+        if (celulasMax > 0 && digitar(e.key())) return true;
         if (minecraft.options.keyInventory.matches(e)) { onClose(); return true; }
         return super.keyPressed(e);
+    }
+
+    // ---- Mineradora: quem tem acesso ----------------------------------------
+
+    /** Lista e convite como na tela do Marco de Colônia: nomes em cima, campo do nick embaixo. */
+    private final StringBuilder nick = new StringBuilder(); private boolean nickFoco; private int rolaP;
+    private void focar() { if (!nickFoco) { nickFoco = true; Sons.tocar("toque"); minecraft.textInputManager().startTextInput(this); } }
+    private void solta() { if (nickFoco) { nickFoco = false; minecraft.textInputManager().stopTextInput(this); } }
+    private void convidar() {
+        var t = toques.get("acesso/convidar"); if (t == null || nick.isEmpty()) return;
+        // O id do clique só aceita minúsculas; o servidor acha a pessoa assim mesmo.
+        mandar(bancada + ":convidar/" + nick.toString().toLowerCase(Locale.ROOT)); Sons.tocar("toque"); nick.setLength(0); solta(); rolaP = 999;
+    }
+    @Override public boolean charTyped(net.minecraft.client.input.CharacterEvent e) {
+        if (!nickFoco) return super.charTyped(e);
+        String c = e.codepointAsString(); if (nick.length() < 16 && c.matches("[A-Za-z0-9_.]")) nick.append(c);
+        return true;
+    }
+    private void acesso(GuiGraphicsExtractor g, int x, int y, int w, int fim) {
+        var ps = serie("acesso/p/"); for (var t : ps) usados.add(t.ref); usados.add("acesso/convidar");
+        cabeca(g, x, y, w, rotulo("acesso"), ps.isEmpty() ? "" : String.valueOf(ps.size()), null, null); y += 17;
+        int cy = fim - 17, cabem = Math.max(1, (cy - y - 3) / 26);
+        rolaP = Math.clamp(rolaP, 0, Math.max(0, ps.size() - cabem));
+        if (ps.isEmpty()) for (var q : font.split(Component.literal(rotulo("acesso_vazio")), w - 4)) { g.text(font, q, x + 2, y + 4, APAGADO, false); y += 10; }
+        for (int i = rolaP; i < Math.min(ps.size(), rolaP + cabem); i++) {
+            var t = ps.get(i); int yy = y + (i - rolaP) * 26; boolean sel = !t.vivo(), s = sob(x, yy, w - 1, 25);
+            moldura(g, sel ? "botao_sel" : s ? "botao_sob" : "botao", x, yy, w - 1, 25, 5);
+            escrever(g, t.linha(), x + 7, yy + 4, w - 16, sel ? MARFIM : s ? -1 : NEVOA); escrever(g, texto(t.ref), x + 7, yy + 13, w - 16, cores.getOrDefault(t.ref, cor));
+            zona(x, yy, w - 1, 25, t, "", ItemStack.EMPTY);
+        }
+        if (ps.size() > cabem) { int alto = cabem * 26 - 1, bh = Math.max(8, alto * cabem / ps.size()), by = y + (alto - bh) * rolaP / (ps.size() - cabem); g.fill(x + w, y, x + w + 1, y + alto, 0x30ffffff); g.fill(x + w, by, x + w + 1, by + bh, cor); }
+        var c = toques.get("acesso/convidar"); if (c == null) return;
+        String v = nick.toString(); if (nickFoco && System.currentTimeMillis() / 500 % 2 == 0) v += "_"; while (font.width(v) > w - 32 && v.length() > 1) v = v.substring(1);
+        boolean nada = nick.isEmpty() && !nickFoco;
+        moldura(g, nickFoco ? "botao_sel" : sob(x, cy, w - 19, 17) ? "botao_sob" : "botao", x, cy, w - 19, 17, 5);
+        g.text(font, nada ? cabe(I18n.get("galaxico.terreno.nome"), w - 30) : v, x + 6, cy + 5, nada ? APAGADO : MARFIM, false);
+        zona(x, cy, w - 19, 17, "nick:campo", c.dica);
+        botao(g, x + w - 18, cy, 17, 17, "+", new Toque("acesso/mais", c.dica, "nick:+"), false, false);
+    }
+
+    // ---- Mineradora: quantas células colocar ---------------------------------
+
+    /** A escolha fica só na tela; o servidor recebe o número junto com o clique e confere de novo. */
+    private int celulas = 1, celulasMax; private long celulasTecla; private final int[] celulasArea = new int[4];
+    private void ajustar(int n) { n = Math.clamp(n, 1, Math.max(1, celulasMax)); if (n != celulas) Sons.tocar("toque"); celulas = n; }
+    /** Os números do teclado escrevem a quantidade; depois de uma pausa, começam um número novo. */
+    private boolean digitar(int tecla) {
+        int d = tecla >= InputConstants.KEY_0 && tecla <= InputConstants.KEY_9 ? tecla - InputConstants.KEY_0 : tecla >= InputConstants.KEY_NUMPAD0 && tecla <= InputConstants.KEY_NUMPAD9 ? tecla - InputConstants.KEY_NUMPAD0 : -1;
+        if (tecla == InputConstants.KEY_BACKSPACE) ajustar(celulas / 10);
+        else if (d < 0) return false;
+        else ajustar((System.currentTimeMillis() - celulasTecla < 1200 ? celulas * 10 : 0) + d);
+        celulasTecla = System.currentTimeMillis();
+        return true;
+    }
+    private void abastecer(GuiGraphicsExtractor g, Toque t, int cx, int y, int w) {
+        celulas = Math.clamp(celulas, 1, celulasMax);
+        boolean largo = w >= 210; int bq = 36, bt = largo ? 40 : 0, ba = Math.min(96, w - 38 - bq - bt - 6), x = cx - (38 + bq + bt + ba) / 2;
+        celulasArea[0] = x; celulasArea[1] = y; celulasArea[2] = x + 38 + bq + bt + ba; celulasArea[3] = y + 17;
+        String dica = rotulo("celulas_dica");
+        botao(g, x, y, 17, 17, "-", new Toque("qtd/menos", dica, celulas > 1 ? "qtd:menos" : ""), false, false);
+        botao(g, x + 19, y, bq - 2, 17, String.valueOf(celulas), new Toque("qtd/valor", dica, "qtd:max"), false, true);
+        botao(g, x + 19 + bq, y, 17, 17, "+", new Toque("qtd/mais", dica, celulas < celulasMax ? "qtd:mais" : ""), false, false);
+        if (largo) botao(g, x + 38 + bq, y, bt - 2, 17, rotulo("celulas_tudo"), new Toque("qtd/tudo", rotulo("celulas_tudo_dica"), celulas < celulasMax ? "qtd:max" : ""), false, false);
+        botao(g, x + 38 + bq + bt, y, ba, 17, rotulo("abastecer") + " " + celulas, new Toque(t.ref, t.dica, t.chave.isEmpty() ? "" : t.chave + "/" + celulas), true, false);
     }
 
     // ---- Desenho -------------------------------------------------------------
@@ -465,6 +543,8 @@ public final class BancadaTela extends Screen {
         boolean grade = !itens.isEmpty() || toques.containsKey("b/anterior"), conjunto = !grade && !serie("ficha/emp/").isEmpty();
         int cel = Math.min(32, w / colunas), precisa = grade ? 18 + Math.max(3, Math.ceilDiv(itens.size(), colunas)) * cel : conjunto ? 40 + 3 * cel : 0;
         if (bancada.equals("galaxico_jetpack_66")) { dorso(g, x, y, w); return; }
+        if (artes.containsKey("acesso/lista")) { acesso(g, x, y, w, y0 + h - 9); return; }
+        solta();
         if (artes.containsKey("servicos/unico")) {
             // Bloco fora da rolagem não é desenhado, mas o botão dele continua sendo desta coluna.
             for (var t : toques.values()) if (t.ref.startsWith("servicos/")) usados.add(t.ref);
@@ -924,6 +1004,9 @@ public final class BancadaTela extends Screen {
         int y = topo + 4;
         meio(g, cima.isEmpty() || lado.isEmpty() ? cima + lado : cima + " · " + lado, Math.round(cx), y, w - 8, NEVOA);
         if (!rota.isEmpty()) { rota(g, rota, a + 6, topo + 18, w - 12, base - topo - 20); return; }
+        celulasMax = MINERADORA.equals(bancada) ? numero("0" + texto("base/abastecer/max")) : 0;
+        var tanque = celulasMax > 0 ? toques.get("base/abastecer") : null;
+        if (tanque == null) celulasMax = 0; else usados.add(tanque.ref);
         var extras = new ArrayList<Toque>();
         for (var t : toques.values()) if (t.ref.startsWith("base/") && !usados.contains(t.ref) && !t.ref.startsWith("base/slot/") && !t.ref.startsWith("base/pager/") && (t.vivo() || !t.ref.startsWith("base/origem/"))) extras.add(t);
         // Nada que o servidor ofereça pode ficar sem botão, mesmo o que esta tela ainda não conhece.
@@ -939,6 +1022,7 @@ public final class BancadaTela extends Screen {
             }
             base = ey - 2;
         }
+        if (tanque != null) { base -= 19; abastecer(g, tanque, Math.round(cx), base, w - 10); base -= 2; }
         if (!baixo.isEmpty()) { base -= 12; meio(g, baixo, Math.round(cx), base, w - 8, cor); }
         float cy = (topo + 14 + base) / 2f, r = Math.min(w / 2f - 10, (base - topo - 18) / 2f), t = (System.currentTimeMillis() - aberta) / 1000f;
         if (r < 14) return;

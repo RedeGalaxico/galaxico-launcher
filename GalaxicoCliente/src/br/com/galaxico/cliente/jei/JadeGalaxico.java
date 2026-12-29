@@ -119,7 +119,11 @@ public final class JadeGalaxico implements IWailaPlugin {
             var item = barril == null ? null : mineradora(barril);
             if (item != null) return new Maquina(barril, item);
         }
-        return null;
+        // O último passo pode parar antes da face mirada: o bloco que a mira acertou vale sempre.
+        if (!(mc.hitResult instanceof BlockHitResult b) || b.getType() == HitResult.Type.MISS) return null;
+        var mirado = mc.level.getBlockState(b.getBlockPos()).is(Blocks.BARRIER) ? b.getBlockPos().below() : b.getBlockPos();
+        var item = mc.level.getBlockState(mirado).is(Blocks.BARREL) ? mineradora(mirado) : null;
+        return item == null ? null : new Maquina(mirado, item);
     }
 
     /** O Jade desiste quando a mira não encosta em nada; o corpo da mineradora precisa contar como alvo. */

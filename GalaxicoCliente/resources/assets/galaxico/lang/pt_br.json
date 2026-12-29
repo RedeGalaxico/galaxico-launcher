@@ -1,4 +1,6 @@
 {
+  "galaxico.bancada.acesso": "Quem tem acesso",
+  "galaxico.bancada.acesso_vazio": "Só você. Escreva um nick abaixo.",
   "key.category.galaxico.jetpack": "Galáxico · Jetpack",
   "key.category.galaxico.visual": "Galáxico · Visual",
   "key.galaxico.jetpack_motor": "Ligar ou desligar o motor",
@@ -221,6 +223,9 @@
   "galaxico.mapa.povo.caminho": "Mostrar caminho",
   "galaxico.mapa.povo.conversar": "Conversar",
   "galaxico.bancada.abastecer": "Abastecer",
+  "galaxico.bancada.celulas_tudo": "Tudo",
+  "galaxico.bancada.celulas_tudo_dica": "Escolher todas as células que cabem",
+  "galaxico.bancada.celulas_dica": "Quantas Células de Cruzeiro colocar\nRole ou digite o número. Shift muda de 10 em 10.",
   "galaxico.bancada.jato.um": "Abastecer",
   "galaxico.bancada.jato.tudo": "Encher tanque",
   "galaxico.bancada.guardar": "Guardar",
