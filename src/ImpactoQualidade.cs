@@ -8,50 +8,46 @@ using System.Windows.Forms;
 
 namespace Galaxico.Launcher
 {
-    sealed class ImpactoQualidade : Form
+    sealed class ImpactoQualidade : Dialogo
     {
         static readonly CultureInfo Pt = CultureInfo.GetCultureInfo("pt-BR");
-        static readonly string[] Niveis = { "alta", "media", "baixa" };
         static readonly int[] Colunas = { 24, 160, 290, 420, 550, 668 };
-        readonly float escala;
+        static Dictionary<string, object> lidos;
 
-        public ImpactoQualidade(Func<string, string> escolha, float k)
+        public ImpactoQualidade(Func<string, string> escolha, float k) : base("Quanto cada opção ocupa", 692, 620, k)
         {
-            var area = Screen.FromPoint(Cursor.Position).WorkingArea;
-            escala = Math.Min(k, Math.Min((area.Width - 40F) / 692F, (area.Height - 60F) / 642F));
-            AutoScaleMode = AutoScaleMode.None;
-            ClientSize = new Size(S(692), S(642));
-            Text = "Galáxico · Impacto das opções";
-            BackColor = Cores.Petroleo;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = MinimizeBox = false;
-            StartPosition = FormStartPosition.CenterParent;
-
             var dados = LerDados();
-            Rotulo("Texturas configuráveis", 24, 14, 640, 24, 15, Cores.Menta);
-            Rotulo("MiB de pixels RGBA8 antes da montagem dos atlas. Verde marca sua seleção.", 24, 42, 644, 24, 9.5F, Cores.Marfim);
-            Tabela(Json.Lista(dados, "texturas"), 71, "Categoria", escolha, false);
-            Rotulo("Modelos 3D das naves", 24, 286, 640, 26, 15, Cores.Menta);
-            Rotulo("Triângulos e MiB dos arquivos das malhas de todas as variantes por família.", 24, 314, 644, 25, 9.5F, Cores.Marfim);
+            Rotulo("Texturas", 24, 14, 640, 26, 14, true, Cores.Menta);
+            Rotulo("Tamanho das imagens abertas, antes de o jogo juntar e compactar. Verde marca sua seleção.", 24, 42, 644, 24, 9.5F, false, Cores.Marfim);
+            Tabela(Json.Lista(dados, "texturas"), 71, "Parte", escolha, false);
+            Rotulo("Formas 3D das naves", 24, 286, 640, 26, 14, true, Cores.Menta);
+            Rotulo("Triângulos e tamanho dos arquivos, somando todas as versões de cada nave.", 24, 314, 644, 25, 9.5F, false, Cores.Marfim);
             Tabela(Json.Lista(dados, "modelos"), 342, "Nave", escolha, true);
 
-            Rotulo("Memória medida no Minecraft", 24, 443, 644, 26, 15, Cores.Menta);
-            Rotulo("Referência anterior aos níveis de HUD. Não inclui esta comparação.", 24, 470, 644, 21, 9.5F, Cores.Marfim);
+            Rotulo("Medição do jogo aberto", 24, 443, 644, 26, 14, true, Cores.Menta);
+            Rotulo("Feita na versão 2.10.25, com todas as partes no mesmo nível. Serve só de referência.", 24, 470, 644, 21, 9.5F, false, Cores.Marfim);
             var referencia = Json.Lista(dados, "referencia");
-            Rotulo("Pico de RAM do cliente  •  " + LinhaReferencia(referencia, "ram"), 24, 496, 644, 21, 9.5F, Cores.Marfim);
-            Rotulo("VRAM est. dos atlas de itens e blocos  •  " + LinhaReferencia(referencia, "atlas"), 24, 517, 644, 21, 9.5F, Cores.Marfim);
-            Rotulo("Os atlas incluem outros recursos e espaço de montagem. A RAM inclui JVM, jogo e mods.", 24, 546, 644, 31, 9.5F, Cores.Secundario);
-            var fechar = new Botao("Voltar", true) { Location = new Point(S(514), S(588)), Size = new Size(S(154), S(39)), Font = Fontes.Texto(10, true) };
+            Rotulo("Pico de RAM  •  " + LinhaReferencia(referencia, "ram"), 24, 496, 644, 21, 9.5F, false, Cores.Marfim);
+            Rotulo("Memória de vídeo, estimada  •  " + LinhaReferencia(referencia, "atlas"), 24, 517, 644, 21, 9.5F, false, Cores.Marfim);
+            var fechar = new Botao("Voltar", true, escala, 11) { Location = new Point(S(514), S(562)), Size = new Size(S(154), S(42)) };
             fechar.Click += delegate { Close(); };
             Controls.Add(fechar);
-            KeyPreview = true;
-            KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) Close(); };
+            AcceptButton = fechar;
+        }
+
+        internal static long Bytes(string id, string nivel)
+        {
+            foreach (var grupo in new[] { "texturas", "modelos" })
+                foreach (var item in Json.Lista(LerDados(), grupo))
+                    if (Json.Str(item, "id") == id) return Json.Long(Json.Lista(item, "niveis")[Array.IndexOf(Niveis.Ids, nivel)], "bytes", 0);
+            throw new ArgumentException("Sem medida para " + id);
         }
 
         static Dictionary<string, object> LerDados()
         {
+            if (lidos != null) return lidos;
             using (var leitor = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("Galaxico.impacto.json")))
-                return Json.Objeto(leitor.ReadToEnd());
+                return lidos = Json.Objeto(leitor.ReadToEnd());
         }
 
         internal static Dictionary<string, string[]> Estimativas()
@@ -84,7 +80,7 @@ namespace Galaxico.Launcher
 
         void Tabela(List<Dictionary<string, object>> linhas, int y, string titulo, Func<string, string> escolha, bool modelo)
         {
-            var cabecalho = new[] { titulo, "Alta", "Média", "Baixa", modelo ? "Redução" : "Economia máx." };
+            var cabecalho = new[] { titulo, "Alta", "Média", "Baixa", modelo ? "Redução" : "Diferença" };
             for (int i = 0; i < cabecalho.Length; i++)
                 Celula(cabecalho[i], i, y, 22, Cores.PlacaLuz, Cores.Marfim);
             y += 22;
@@ -94,13 +90,13 @@ namespace Galaxico.Launcher
                 var selecionado = escolha(Json.Str(linha, "id"));
                 var altura = modelo ? 31 : 26;
                 Celula(Json.Str(linha, "nome"), 0, y, altura, Cores.Placa, Cores.Marfim);
-                for (int i = 0; i < Niveis.Length; i++) {
+                for (int i = 0; i < Niveis.Ids.Length; i++) {
                     var nivel = niveis[i];
                     long bytes = Json.Long(nivel, "bytes", 0);
                     totais[i] += bytes;
                     var texto = MiB(bytes, modelo ? 1 : 0);
                     if (modelo) texto = Quantidade(nivel) + " · " + texto;
-                    bool ativo = Niveis[i] == selecionado;
+                    bool ativo = Niveis.Ids[i] == selecionado;
                     Celula(texto, i + 1, y, altura, ativo ? Cores.PlacaLuz : Cores.Placa, ativo ? Cores.Menta : Cores.Marfim);
                 }
                 var max = modelo
@@ -110,7 +106,7 @@ namespace Galaxico.Launcher
                 y += altura;
             }
             if (!modelo) {
-                Celula("Subtotal de pixels", 0, y, 23, Cores.PlacaLuz, Cores.Marfim);
+                Celula("Total", 0, y, 23, Cores.PlacaLuz, Cores.Marfim);
                 for (int i = 0; i < totais.Length; i++)
                     Celula(MiB(totais[i], 0), i + 1, y, 23, Cores.PlacaLuz, Cores.Marfim);
                 Celula(MiB(totais[0] - totais[2], 0), 4, y, 23, Cores.PlacaLuz, Cores.Menta);
@@ -127,22 +123,12 @@ namespace Galaxico.Launcher
             return (bytes / 1048576.0).ToString("N" + casas, Pt) + " MiB";
         }
 
-        int S(int n) { return (int)Math.Round(n * escala); }
-
         void Celula(string texto, int coluna, int y, int h, Color fundo, Color cor)
         {
-            var l = Rotulo(texto, Colunas[coluna], y, Colunas[coluna + 1] - Colunas[coluna] - 2, h - 1, 9F, cor);
+            var l = Rotulo(texto, Colunas[coluna], y, Colunas[coluna + 1] - Colunas[coluna] - 2, h - 1, 9F, false, cor);
             l.BackColor = fundo;
             l.Padding = new Padding(S(5), 0, 0, 0);
             l.TextAlign = ContentAlignment.MiddleLeft;
-        }
-
-        Label Rotulo(string texto, int x, int y, int w, int h, float pt, Color cor)
-        {
-            var l = new Label { Text = texto, Location = new Point(S(x), S(y)), Size = new Size(S(w), S(h)),
-                Font = Fontes.Texto(pt, pt >= 11), ForeColor = cor };
-            Controls.Add(l);
-            return l;
         }
     }
 }

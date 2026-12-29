@@ -17,7 +17,7 @@ namespace Galaxico.Launcher
                 Detalhe = detalhe;
             }
 
-            public override string ToString() { return Nome + " · " + Detalhe; }
+            public override string ToString() { return Detalhe == "" ? Nome : Nome + " · " + Detalhe; }
         }
 
         readonly float escala;
@@ -31,7 +31,7 @@ namespace Galaxico.Launcher
             DropDownStyle = ComboBoxStyle.DropDownList;
             DrawMode = DrawMode.OwnerDrawFixed;
             FlatStyle = FlatStyle.Flat;
-            Font = Fontes.Texto(10.5F, false);
+            Font = Fontes.Texto(10.5F, false, k);
             BackColor = Cores.Placa;
             ForeColor = Cores.Marfim;
             ItemHeight = Math.Max(S(26), Font.Height + S(6));
@@ -54,7 +54,7 @@ namespace Galaxico.Launcher
             const TextFormatFlags flags = TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter |
                 TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
             var opcao = item as Opcao;
-            if (opcao == null) {
+            if (opcao == null || opcao.Detalhe == "") {
                 TextRenderer.DrawText(g, item == null ? "…" : GetItemText(item), Font, r, cor, flags);
                 return;
             }

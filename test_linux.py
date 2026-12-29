@@ -374,45 +374,190 @@ class Linux(unittest.TestCase):
         (jogo / "launcher/galaxico-mods.json").unlink()
         self.assertIn("já existente", self.rodar(*args, falha=True))
 
+    def test_niveis_gravam_o_arquivo(self):
+        esperado = {"alta": "alta alta alta alta alta alta alta", "media": "alta alta media media alta alta media",
+                    "baixa": "baixa baixa baixa baixa baixa baixa baixa"}
+        ordem = ("naves", "texturas.naves", "texturas.armaduras", "texturas.itens", "texturas.mobs", "texturas.npcs", "texturas.hud")
+        with patch.multiple(gx, PACOTE=self.app, BASE=self.dados / "galaxico"):
+            for nivel, gb in (("alta", 7), ("media", 6), ("baixa", 5)):
+                gx.gravar(gx.arquivo_qualidade(self.home), b"naves.agulha=baixa\nrenderizacao=compativel\nchave.nova=1\n")
+                gx.aplicar_nivel(self.home, nivel, 16)
+                d = gx.ler_opcoes(self.home)
+                self.assertEqual(" ".join(d[k] for k in ordem), esperado[nivel])
+                self.assertNotIn("naves.agulha", d)
+                self.assertEqual((d["renderizacao"], d["chave.nova"]), ("compativel", "1"))
+                self.assertEqual(gx.nivel_atual(gx.ler_qualidade(self.home)), nivel)
+                self.assertEqual((gx.ler_memoria(self.home) or gx.MEMORIA_PADRAO), gb * 1024)
+            # A memória escolhida à mão fica, a menos que seja pouca para o nível.
+            for antes, depois in ((10240, 10240), (4096, 6144)):
+                gx.gravar(gx.arquivo_qualidade(self.home), f"memoria.mb={antes}\n".encode())
+                gx.aplicar_nivel(self.home, "media", 32)
+                self.assertEqual(gx.ler_memoria(self.home), depois)
+            gx.aplicar_nivel(self.home, "baixa", 32)
+            self.assertEqual(gx.ler_memoria(self.home), 5120)
+
+    def test_personalizada_recomendacao_e_memoria(self):
+        self.assertEqual(gx.nivel_atual({}), "alta")
+        self.assertEqual(gx.nivel_atual({"texturas.hud": "media"}), "personalizada")
+        self.assertEqual(gx.nivel_atual({"naves": "alta", "naves.vagalume": "baixa"}), "personalizada")
+        self.assertEqual(gx.nivel_atual({"naves": "alta", "naves.vagalume": "alta"}), "alta")
+        for ram, video, nivel in ((32, 8192, "alta"), (16, 4095, "alta"), (16, 0, "alta"), (16, 128, "media"), (12, 8192, "media"),
+                                  (32, 2048, "media"), (0, 0, "media"), (8, 8192, "baixa"), (12, 512, "baixa")):
+            self.assertEqual(gx.recomendar(ram, video), nivel, (ram, video))
+        self.assertEqual([gx.memoria_automatica(n, r) for n, r in ((7, 8), (5, 4), (7, 16), (6, 0))], [5120, 4096, 7168, 6144])
+
+    def test_niveis_iguais_no_windows(self):
+        fonte = (build.ROOT / "src/Niveis.cs").read_text("utf8")
+        for texto in (*gx.DESCRICAO.values(), *gx.REQUISITO.values(), *gx.PESAM_MUITO):
+            self.assertIn(f'"{texto}"', fonte)
+
+    def test_escolha_geral_chega_na_instalacao_nova(self):
+        with patch.multiple(gx, PACOTE=self.app, BASE=self.dados / "galaxico"):
+            alvo = gx.Alvo("prism", "Prism", self.prism, [])
+            self.assertIsNone(gx.pasta_jogo(alvo))
+            gx.aplicar_nivel(gx.BASE, "baixa", 16)
+            gx.gravar(self.arq, self.man)
+            inst = gx.preparar({"texturas": []}, alvo, self.arq, lambda s: None)
+            self.assertEqual(gx.pasta_jogo(alvo), inst.pasta)
+            self.assertEqual(gx.arquivo_qualidade(inst.pasta).read_bytes(), gx.arquivo_qualidade(gx.BASE).read_bytes())
+            self.assertIn("MaxMemAlloc=5120", (inst.pasta.parent / "instance.cfg").read_text("utf8"))
+            # A instalação que já tem a própria escolha fica como está.
+            gx.salvar_qualidade(inst.pasta, {"naves": "alta", "texturas.hud": "media"})
+            antes = gx.arquivo_qualidade(inst.pasta).read_bytes()
+            etapas = []
+            gx.preparar({"texturas": []}, alvo, self.arq, lambda s: None, lambda s, p: etapas.append(p))
+            self.assertEqual(gx.arquivo_qualidade(inst.pasta).read_bytes(), antes)
+            andamento = [p for p in etapas if p >= 0]
+            self.assertEqual(andamento, sorted(andamento))
+            gx.gravar_preferencia("qualidadePerguntada", "sim")
+            gx.gravar_preferencia("alvo", "prism")
+            self.assertEqual(gx.ler_preferencias(), {"qualidadePerguntada": "sim", "alvo": "prism"})
+
+    def test_erros_explicados(self):
+        self.assertIn("Sem conexão", gx.explicar(gx.urllib.error.URLError("getaddrinfo failed")))
+        self.assertIn("429", gx.explicar(gx.urllib.error.HTTPError("u", 429, "cota", None, None)))
+        self.assertIn("permissões", gx.explicar(PermissionError(13, "x")))
+        self.assertIn("cheio", gx.explicar(OSError(gx.errno.ENOSPC, "x")))
+        self.assertIn("inesperado", gx.explicar(KeyError("formato")))
+
+    def abrir_janela(self, alvos, escolha="prism"):
+        import time
+        import tkinter as tk
+        import janela
+        if not alvos:
+            alvos = {"prism": gx.Alvo("prism", "Prism Launcher", self.prism, ["prismlauncher"])}
+        app = tk.Tk()
+        tela = janela.Janela(app, {"texturas": [], "versao": "1"}, alvos, escolha, self.arq)
+
+        def aguardar():
+            limite = time.monotonic() + 8
+            while tela.ocupado and time.monotonic() < limite:
+                app.update()
+                time.sleep(0.01)
+            app.update()
+            self.assertFalse(tela.ocupado)
+        app.update()
+        return app, tela, aguardar
+
+    @unittest.skipUnless(os.environ.get("DISPLAY") or os.environ.get("TESTAR_TK"), "requer tela")
+    def test_primeira_abertura(self):
+        gx.gravar(self.arq, self.man)
+        with patch.multiple(gx, BASE=self.dados / "galaxico", PACOTE=self.app), patch.object(gx, "ram_do_pc", return_value=8):
+            # Fechar sem escolher não grava nada, e a pergunta volta.
+            app, tela, aguardar = self.abrir_janela(None)
+            self.assertTrue(tela.pergunta and not tela.ja_jogava and not tela.ocupado)
+            self.assertEqual(tela.escolhido, "baixa")
+            tela.fechar()
+            self.assertFalse(gx.BASE.exists())
+            app, tela, aguardar = self.abrir_janela(None)
+            tela.cartoes[1].invocar()
+            tela.continuar.invocar()
+            aguardar()
+            self.assertEqual(tela.nivel, "media")
+            self.assertEqual(gx.nivel_atual(gx.ler_qualidade(tela.inst.pasta)), "media")
+            tela.fechar()
+            app, tela, aguardar = self.abrir_janela(None)
+            self.assertIsNone(tela.pergunta)
+            aguardar()
+            tela.niveis[2].invocar()
+            aguardar()
+            self.assertEqual(gx.nivel_atual(gx.ler_qualidade(tela.inst.pasta)), "baixa")
+            self.assertIn("Qualidade salva", tela.detalhe["text"])
+            tela.fechar()
+
+    @unittest.skipUnless(os.environ.get("DISPLAY") or os.environ.get("TESTAR_TK"), "requer tela")
+    def test_jogador_antigo(self):
+        gx.gravar(self.arq, self.man)
+        with patch.multiple(gx, BASE=self.dados / "galaxico", PACOTE=self.app):
+            alvo = gx.Alvo("prism", "Prism Launcher", self.prism, ["prismlauncher"])
+            pasta = gx.preparar({"texturas": []}, alvo, self.arq, lambda s: None).pasta
+            original = b"naves=alta\ntexturas.hud=media\nmemoria.mb=9216\n"
+            for continuar in (False, True):
+                gx.gravar(gx.BASE / "preferencias.json", {"alvo": "prism"})
+                gx.gravar(gx.arquivo_qualidade(pasta), original)
+                app, tela, aguardar = self.abrir_janela(None)
+                self.assertTrue(tela.pergunta and tela.ja_jogava)
+                self.assertEqual((tela.escolhido, len(tela.cartoes)), ("personalizada", 4))
+                if continuar:
+                    tela.continuar.invocar()
+                    aguardar()
+                tela.fechar()
+                self.assertEqual(gx.arquivo_qualidade(pasta).read_bytes(), original)
+                self.assertEqual(gx.ler_preferencias(), {"alvo": "prism", "qualidadePerguntada": "sim"})
+            app, tela, aguardar = self.abrir_janela(None)
+            self.assertIsNone(tela.pergunta)
+            aguardar()
+            self.assertIn("personalizada", tela.titulo_nivel["text"])
+            import janela
+            with patch.object(janela.messagebox, "askyesno", return_value=False) as pergunta:
+                tela.niveis[2].invocar()
+                pergunta.assert_called_once()
+            self.assertEqual(gx.arquivo_qualidade(pasta).read_bytes(), original)
+            tela.fechar()
+
     @unittest.skipUnless(os.environ.get("DISPLAY") or os.environ.get("TESTAR_TK"), "requer tela")
     def test_janela(self):
-        import time
         import tkinter as tk
         import janela
         self.preparar_fabric()
         self.man["pacote"] = "1+26.3"
         gx.gravar(self.arq, self.man)
         alvos = {"curseforge": gx.Alvo("curseforge", "CurseForge", self.home / "curseforge", ["curseforge"]),
-                 "prism": gx.Alvo("prism", "Prism Launcher", self.prism, ["prismlauncher"])}
-        app = tk.Tk()
-        self.addCleanup(app.destroy)
+                 "prism": gx.Alvo("prism", "Prism Launcher", self.prism, ["prismlauncher"]),
+                 "arquivo": gx.Alvo("arquivo", "Outro launcher", self.dados / "galaxico", [])}
         with patch.multiple(gx, BASE=self.dados / "galaxico", PACOTE=self.app), \
                 patch.object(gx.subprocess, "Popen") as abrir:
-            tela = janela.Janela(app, {"texturas": []}, alvos, "curseforge", self.arq)
-            def aguardar():
-                limite = time.monotonic() + 8
-                while tela.ocupado and time.monotonic() < limite:
-                    app.update()
-                    time.sleep(0.01)
-                app.update()
-                self.assertFalse(tela.ocupado)
+            gx.gravar_preferencia("qualidadePerguntada", "sim")
+            app, tela, aguardar = self.abrir_janela(alvos, "curseforge")
+            self.addCleanup(app.destroy)
+
             def clicar(botao):
                 botao.event_generate("<ButtonPress-1>", x=10, y=10)
                 botao.event_generate("<ButtonRelease-1>", x=10, y=10)
                 botao.event_generate("<Leave>")
-            self.assertFalse(tela.jogar.ativo)
             aguardar()
             self.assertEqual(app.title(), "Galáxico")
-            self.assertEqual((app.winfo_width(), app.winfo_height()), (tela.s(560), tela.s(482)))
+            self.assertEqual((app.winfo_width(), app.winfo_height()), (tela.s(560), tela.s(500)))
             self.assertEqual(len(tela.blocos), 40)
-            self.assertTrue(tela.jogar.ativo, tela.registro.get("1.0", "end"))
-            self.assertIn("Fabric 0.19.5", tela.tela.itemcget(tela.sub, "text"))
-            self.assertTrue(tela.qualidade.ativo)
-            clicar(tela.qualidade)
+            self.assertTrue(tela.jogar.ativo, tela.linhas)
+            self.assertEqual(tela.topo.itemcget(tela.sub, "text"), "Versão 1 · Minecraft 26.3")
+            self.assertEqual(tela.status["text"], "Pronto para jogar")
+            self.assertTrue(tela.niveis[0].ligada)
+            if os.environ.get("PREVIA_LINUX"):
+                from PIL import ImageGrab
+                app.lift()
+                app.update()
+                x, y = app.winfo_rootx(), app.winfo_rooty()
+                ImageGrab.grab((x, y, x+app.winfo_width(), y+app.winfo_height())).save("dist/janela-linux.png")
+            clicar(tela.avancadas)
             app.update()
-            menu, = [w for w in app.winfo_children() if isinstance(w, tk.Toplevel)]
+            menu = tela.dialogo_aberto
+            for w in menu.winfo_children():
+                if not isinstance(w, tk.Toplevel):
+                    self.assertLessEqual(w.winfo_y() + w.winfo_height(), menu.winfo_height(), str(w))
+                    self.assertLessEqual(w.winfo_x() + w.winfo_width(), menu.winfo_width(), str(w))
             campos = [w for w in menu.winfo_children() if w.winfo_class() == "TCombobox"]
-            ordem = ("naves", "armaduras", "itens", "mobs", "npcs", "hud")
+            ordem = ("itens", "hud", "armaduras", "naves", "npcs", "mobs")
             impacto_fonte = json.loads((build.ROOT / "recursos/impacto.json").read_bytes())
             niveis = {item["id"]: item["niveis"] for item in impacto_fonte["texturas"]}
             opcoes = {
@@ -422,16 +567,12 @@ class Linux(unittest.TestCase):
                 for grupo in ordem
             }
             self.assertEqual([c.get() for c in campos],
-                             ["Alta · 40,4 MiB", "Seguir Naves", "Seguir Naves",
-                              *(opcoes[grupo][0] for grupo in ordem),
-                              "GPU automática", "7 GB · padrão"])
-            for grupo, campo in zip(ordem, campos[3:9], strict=True):
+                             [*(opcoes[grupo][0] for grupo in ordem), "Alta · 40,4 MiB", "Igual às outras", "Igual às outras",
+                              "Automática", "Automática"])
+            for grupo, campo in zip(ordem, campos, strict=False):
                 self.assertEqual(tuple(campo["values"]), opcoes[grupo], grupo)
-            self.assertEqual([v.split(" · ")[0] for v in campos[-1]["values"][:6]], [f"{n} GB" for n in range(2, 8)])
-            self.assertEqual(tuple(campos[1]["values"]),
-                             ("Seguir Naves", "Alta · 10,2 MiB", "Média · 6,1 MiB", "Baixa · 3,1 MiB"))
+            self.assertEqual([v.split(" · ")[0] for v in campos[-1]["values"][:7]], ["Automática", *(f"{n} GB" for n in range(2, 8))])
             for campo in (tela.seletor, *campos):
-                self.assertEqual(str(campo["style"]), "Galaxico.TCombobox")
                 self.assertTrue(campo.instate(["readonly"]))
                 self.assertGreaterEqual(campo.winfo_height(), tela.s(24))
             # A lista é outra janela Tk. Sua paleta precisa ser verificada separadamente.
@@ -444,35 +585,18 @@ class Linux(unittest.TestCase):
                 self.assertEqual(str(campo.tk.call(lista, "cget", "-" + op)), cor)
             campo.tk.call("ttk::combobox::Unpost", str(campo))
             app.update()
-            self.assertTrue(menu.winfo_exists())
-            campos[0].current(1)
-            campos[1].current(3)
-            campos[3].current(2)
-            campos[4].current(1)
-            campos[5].current(0)
-            campos[6].current(1)
-            campos[7].current(2)
-            campos[8].current(1)
-            campos[-2].current(1)
-            campos[-1].current(1)
-            ver, = [w for w in menu.winfo_children() if w.winfo_class() == "TButton" and w["text"] == "Ver impacto"]
-            ver.invoke()
+            for campo, valor in zip(campos, (0, 1, 1, 2, 2, 1, 1, 3, 0, 1, 2), strict=True):
+                campo.current(valor)
+            menu.impacto.invocar()
             app.update()
-            impacto, = [w for w in menu.winfo_children() if isinstance(w, tk.Toplevel)]
-            linhas = [[w["text"] for w in quadro.winfo_children()] for quadro in impacto.winfo_children()
-                      if isinstance(quadro, tk.Frame)]
-            self.assertEqual(len(linhas), 2)
-            self.assertIn("Economia máx.", linhas[0])
-            self.assertEqual([linhas[0][i] for i in (7, 12, 17, 22, 27, 32)],
-                             ["Itens", "Naves", "Mobs", "Armaduras", "NPCs", "HUDs"])
-            self.assertIn("Vaga-Lume", linhas[1])
-            self.assertIn("143.960 · 8,1 MiB", linhas[1])
-            voltar, = [w for w in impacto.winfo_children() if w.winfo_class() == "TButton"]
-            voltar.invoke()
+            impacto = menu.impacto_aberto
+            self.assertEqual([linha[0] for linha in impacto.tabelas["texturas"]],
+                             ["Parte", "Itens", "Naves", "Criaturas", "Armaduras", "Moradores", "Telas e bancadas", "Total"])
+            self.assertIn("143.960 · 8,1 MiB", impacto.tabelas["modelos"][2])
+            impacto.voltar.invocar()
             self.assertFalse(impacto.winfo_exists())
             self.assertEqual(menu.grab_current(), menu)
-            salvar, = [w for w in menu.winfo_children() if w.winfo_class() == "TButton" and w["text"] == "Salvar"]
-            salvar.invoke()
+            menu.salvar.invocar()
             aguardar()
             self.assertEqual(gx.ler_qualidade(tela.inst.pasta), {"naves": "media", "naves.agulha": "baixa",
                              "texturas.naves": "baixa", "texturas.armaduras": "media", "texturas.itens": "alta",
@@ -490,20 +614,24 @@ class Linux(unittest.TestCase):
             abrir.assert_called_once_with(["xdg-open", str(self.home / "curseforge/Instances/Galáxico")])
             clicar(tela.jogar)
             abrir.assert_called_with(["curseforge"])
-            self.assertEqual(tela.tela.itemcget(tela.status, "text"), "Abrindo: CurseForge")
+            self.assertEqual(tela.status["text"], "Abrindo: CurseForge")
+            clicar(tela.ver_registro)
             self.assertIn("clique em Jogar", tela.registro.get("1.0", "end"))
-            if os.environ.get("PREVIA_LINUX"):
-                from PIL import ImageGrab
-                app.update()
-                x, y = app.winfo_rootx(), app.winfo_rooty()
-                ImageGrab.grab((x, y, x+app.winfo_width(), y+app.winfo_height())).save("dist/janela-linux.png")
+            tela.registro.winfo_toplevel().destroy()
+            self.assertIsNone(tela.registro)
             self.arq.write_bytes(b"{}")
             clicar(tela.verificar)
             aguardar()
-            self.assertFalse(tela.jogar.ativo)
-            self.assertTrue(tela.verificar.ativo)
-            self.assertIn("ERRO", tela.registro.get("1.0", "end"))
+            self.assertEqual((tela.status["text"], tela.jogar.texto), ("Não deu certo", "TENTAR DE NOVO"))
+            self.assertIn("ERRO", "\n".join(tela.linhas))
             gx.gravar(self.arq, self.man)
+            clicar(tela.jogar)
+            aguardar()
+            self.assertEqual(tela.jogar.texto, "JOGAR")
+            tela.seletor.current(2)
+            tela.seletor.event_generate("<<ComboboxSelected>>")
+            aguardar()
+            self.assertFalse(tela.niveis[0].ativo or tela.avancadas.ativo)
             tela.seletor.current(1)
             tela.seletor.event_generate("<<ComboboxSelected>>")
             aguardar()

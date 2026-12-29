@@ -32,6 +32,10 @@ namespace Galaxico.Launcher
         public string Resumo;
         public string Subtitulo;
         public int Baixados;
+        /// <summary>Falso se alguma textura não baixou. O jogo abre, mas o servidor vai mandar o que falta.</summary>
+        public bool TexturasProntas = true;
+        // Trecho da barra usado pela etapa atual: ela só anda para a frente, do começo ao fim.
+        double inicio, fim = 1;
 
         string versaoFabric;
 
@@ -80,8 +84,10 @@ namespace Galaxico.Launcher
             DateTime agora = DateTime.UtcNow;
             if (s == ultimaEtapa && (agora - ultimoAviso).TotalMilliseconds < 60 && p < 1) return;
             ultimaEtapa = s; ultimoAviso = agora;
-            var h = AoEtapa; if (h != null) h(s, p);
+            var h = AoEtapa; if (h != null) h(s, p < 0 ? (inicio > 0 ? inicio : -1) : inicio + (fim - inicio) * p);
         }
+
+        void Trecho(double de, double ate) { inicio = de; fim = ate; }
 
         public void SalvarLog()
         {
@@ -101,7 +107,7 @@ namespace Galaxico.Launcher
             }
             catch (Exception e)
             {
-                if (Erro == null) Erro = e.Message;
+                if (Erro == null) Erro = Erros.Explicar(e);
                 Log("ERRO: " + e);
                 return Resultado.Falha;
             }
@@ -114,6 +120,7 @@ namespace Galaxico.Launcher
             string cache = Path.Combine(PastaLauncher, "manifesto.json");
             string arqEstado = Path.Combine(PastaLauncher, "estado.json");
 
+            Trecho(0, 1);
             Etapa("Procurando atualizações…", -1);
             Log("Launcher " + Config.Versao + " · " + op.Manifesto);
             if (op.RecemInstalado) Log("Galáxico Launcher instalado em " + Instalacao.Pasta + ", com atalhos no Menu Iniciar e na Área de Trabalho.");
@@ -129,7 +136,7 @@ namespace Galaxico.Launcher
             {
                 if (!File.Exists(cache))
                 {
-                    Erro = "Sem conexão com o GitHub e nada instalado ainda. Confira a internet e clique em Verificar.";
+                    Erro = "Sem conexão com a internet, e o jogo ainda não foi instalado. Confira a rede e tente de novo.";
                     return Resultado.Falha;
                 }
                 texto = File.ReadAllText(cache, Encoding.UTF8);
@@ -151,6 +158,7 @@ namespace Galaxico.Launcher
             Pacote = Json.Str(m, "pacote", "?");
 
             // 1. Mods
+            Trecho(0, 0.4);
             string mods = Path.Combine(op.Jogo, "mods");
             Directory.CreateDirectory(mods);
             var lista = Json.Lista(m, "mods");
@@ -166,10 +174,10 @@ namespace Galaxico.Launcher
                     throw new Exception("Manifesto com nome de arquivo inválido: " + arq);
                 nomes.Add(arq);
                 rotulos.Add(Json.Str(mod, "nome", arq));
-                Etapa("Conferindo " + arq, (i + 1) / (double)lista.Count);
+                Etapa("Conferindo os arquivos do jogo…", 0);
                 string destino = Path.Combine(mods, arq);
                 if (File.Exists(destino) && Hash.Sha512(destino) == Json.Str(mod, "sha512", "").ToLowerInvariant()) continue;
-                if (offline) { Erro = "Falta " + arq + " e não há conexão para baixar."; return Resultado.Falha; }
+                if (offline) { Erro = "Falta baixar uma parte do jogo e não há internet. Confira a rede e tente de novo."; return Resultado.Falha; }
                 faltam.Add(mod);
                 total += Json.Long(mod, "tamanho", 0);
             }
@@ -200,10 +208,13 @@ namespace Galaxico.Launcher
             string mc = Json.Str(m, "minecraft"), loader = Json.Str(m, "fabricLoader");
             if (string.IsNullOrEmpty(mc) || string.IsNullOrEmpty(loader)) throw new Exception("Manifesto sem minecraft/fabricLoader.");
             versaoFabric = "fabric-loader-" + loader + "-" + mc;
-            Etapa("Preparando o Fabric " + loader + "…", -1);
+            Trecho(0.4, 0.75);
+            Etapa("Preparando o Minecraft " + mc + "…", -1);
             Fabric.Garantir(op.Minecraft, versaoFabric, mc, loader, offline, Log);
-            Recursos.Preparar(op.Jogo, offline, Log, Etapa);
-            VariantesTextura.Preparar(op.Jogo, m, offline, Log, Etapa);
+            bool pilha = Recursos.Preparar(op.Jogo, offline, Log, Etapa);
+            Trecho(0.75, 0.97);
+            TexturasProntas = VariantesTextura.Preparar(op.Jogo, m, offline, Log, Etapa) && pilha;
+            Trecho(0.97, 1);
 
             // 3. Instalações nos launchers deste computador
             var mr = Json.Obj(m, "mrpack");
@@ -240,12 +251,14 @@ namespace Galaxico.Launcher
             estado.Salvar(arqEstado);
             if (!offline) File.WriteAllText(cache, texto, Utf8.SemBom);
 
-            Resumo = string.Join(" · ", rotulos.ToArray());
-            Subtitulo = "Minecraft " + mc + " · Fabric " + loader + " · pacote " + Pacote;
+            string versao = Pacote.Split('+')[0];
+            Resumo = "Versão " + versao + (offline ? ", a última instalada." : ", a mais nova.");
+            Subtitulo = "Versão " + versao + " · Minecraft " + mc;
+            Log("Fabric " + loader + " · " + string.Join(" · ", rotulos.ToArray()));
             string notas = Json.Str(m, "notas");
             if (Baixados > 0 && !string.IsNullOrEmpty(notas)) Log("Novidades: " + notas);
             Log(Baixados > 0 ? "Atualizado para o pacote " + Pacote + "." : "Tudo em dia (pacote " + Pacote + ").");
-            Etapa(offline ? "Sem conexão · usando a versão instalada" : (Baixados > 0 ? "Atualizado para " + Pacote : "Tudo pronto"), 1);
+            Etapa(offline ? "Sem internet, mas dá para jogar" : "Pronto para jogar", 1);
             return offline ? Resultado.Offline : Resultado.Ok;
         }
 
@@ -264,7 +277,7 @@ namespace Galaxico.Launcher
             }
             catch (IOException)
             {
-                Erro = "Não consegui apagar " + Path.GetFileName(arquivo) + ". Feche o Minecraft e clique em Verificar.";
+                Erro = "Não consegui apagar " + Path.GetFileName(arquivo) + ". Feche o Minecraft e tente de novo.";
                 throw;
             }
         }

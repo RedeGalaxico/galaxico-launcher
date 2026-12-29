@@ -17,6 +17,8 @@ namespace Galaxico.Launcher
         public string AtualizadoDe; // posto pelo próprio launcher depois de se trocar por uma versão nova
         public bool Portatil;       // --portatil: roda de onde estiver, sem se instalar no PC
         public bool RecemInstalado; // --instalado: posto pelo .exe baixado ao abrir a cópia instalada
+        public float Escala;        // --escala 1.5: tamanho da interface, para testes
+        public bool Isolado;        // --isolado: não toca nos outros launchers, para testes
         public string[] Originais = new string[0];
 
         public static Opcoes Ler(string[] args)
@@ -34,6 +36,8 @@ namespace Galaxico.Launcher
                 else if (a == "--atualizado-de" && prox != null) { o.AtualizadoDe = prox; i++; }
                 else if (a == "--sincronizar") o.Silencioso = true;
                 else if (a == "--portatil") o.Portatil = true;
+                else if (a == "--isolado") o.Isolado = true;
+                else if (a == "--escala" && prox != null) { float.TryParse(prox, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out o.Escala); i++; }
                 else if (a == "--instalado") o.RecemInstalado = true;
             }
             return o;
@@ -98,6 +102,17 @@ namespace Galaxico.Launcher
 
         [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
         static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int valor, int tamanho);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern bool SystemParametersInfo(int acao, int parametro, ref bool valor, int modo);
+
+        /// <summary>Falso quando o jogador desligou os efeitos de animação no Windows.</summary>
+        public static bool Animar()
+        {
+            bool ligado = true;
+            try { if (!SystemParametersInfo(0x1042, 0, ref ligado, 0)) return true; } catch { }
+            return ligado;
+        }
 
         public static void DpiAware()
         {

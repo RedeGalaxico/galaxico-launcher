@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Galaxico.Launcher
@@ -17,18 +16,7 @@ namespace Galaxico.Launcher
                 (nivel == "media" || nivel == "baixa") ? nivel : "alta";
         }
 
-        static Dictionary<string, string> LerEscolhas(string pasta)
-        {
-            var opcoes = new Dictionary<string, string>(StringComparer.Ordinal);
-            string arq = Path.Combine(pasta, "launcher", "qualidade.properties");
-            if (File.Exists(arq))
-                foreach (string linha in File.ReadLines(arq, Encoding.UTF8))
-                {
-                    int igual = linha.IndexOf('=');
-                    if (igual > 0) opcoes[linha.Substring(0, igual).Trim()] = linha.Substring(igual + 1).Trim();
-                }
-            return opcoes;
-        }
+        static readonly string[] Nomes = { "itens", "naves", "armaduras", "criaturas", "moradores", "telas" };
 
         static void PrepararArquivo(Dictionary<string, object> item, string pasta, bool offline, Action<long> progresso)
         {
@@ -61,19 +49,20 @@ namespace Galaxico.Launcher
             }
         }
 
-        internal static void Preparar(string jogo, Dictionary<string, object> manifesto, bool offline,
+        /// <returns>Verdadeiro se as seis categorias estão prontas.</returns>
+        internal static bool Preparar(string jogo, Dictionary<string, object> manifesto, bool offline,
             Action<string> log, Action<string, double> etapa)
         {
             var catalogo = Json.Lista(manifesto, "texturasQualidade");
-            if (catalogo.Count == 0) return;
-            var escolhas = LerEscolhas(jogo);
+            if (catalogo.Count == 0) return true;
+            var escolhas = ArquivoQualidade.Ler(jogo);
             string pasta = Path.Combine(jogo, "launcher", "variantes-texturas");
             int prontas = 0;
             for (int i = 0; i < Categorias.Length; i++)
             {
                 string categoria = Categorias[i], nivel = Nivel(escolhas, categoria);
                 var item = catalogo.Find(p => Json.Str(p, "categoria") == categoria && Json.Str(p, "nivel") == nivel);
-                string rotulo = "Texturas · " + categoria + " · " + nivel;
+                string rotulo = "Texturas: " + Nomes[i] + ", qualidade " + Niveis.Nome(nivel).ToLowerInvariant();
                 etapa(rotulo, (double)i / Categorias.Length);
                 try
                 {
@@ -89,6 +78,7 @@ namespace Galaxico.Launcher
                 }
             }
             log("Texturas por qualidade verificadas: " + prontas + "/" + Categorias.Length + ".");
+            return prontas == Categorias.Length;
         }
     }
 }

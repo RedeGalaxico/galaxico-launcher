@@ -51,6 +51,7 @@ namespace Galaxico.Launcher
         public static List<Alvo> Todos(Opcoes op)
         {
             var lista = new List<Alvo> { new AlvoOficial(op) };
+            if (op.Isolado) { lista.Add(new AlvoArquivo(op)); return lista; }
             lista.AddRange(AlvoPrism.Variantes());
             lista.Add(new AlvoVersoes("tlauncher", "TLauncher", new[] { "TLauncher" }, Path.Combine(AppData, ".tlauncher", "tlauncher-2.0.properties"), op));
             lista.Add(new AlvoVersoes("legacy", "Legacy Launcher", new[] { "Legacy Launcher", "LegacyLauncher" }, Path.Combine(AppData, ".tlauncher", "legacy.properties"), op));

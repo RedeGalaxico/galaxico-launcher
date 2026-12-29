@@ -20,19 +20,19 @@
       "nome": "Naves",
       "niveis": [
         {
-          "bytes": 477102080
+          "bytes": 493879296
         },
         {
-          "bytes": 119275520
+          "bytes": 123469824
         },
         {
-          "bytes": 29818880
+          "bytes": 30867456
         }
       ]
     },
     {
       "id": "texturas.mobs",
-      "nome": "Mobs",
+      "nome": "Criaturas",
       "niveis": [
         {
           "bytes": 195608576
@@ -50,19 +50,19 @@
       "nome": "Armaduras",
       "niveis": [
         {
-          "bytes": 981868544
+          "bytes": 679878656
         },
         {
-          "bytes": 245473280
+          "bytes": 151101440
         },
         {
-          "bytes": 67395584
+          "bytes": 42622976
         }
       ]
     },
     {
       "id": "texturas.npcs",
-      "nome": "NPCs",
+      "nome": "Moradores",
       "niveis": [
         {
           "bytes": 293601280
@@ -77,7 +77,7 @@
     },
     {
       "id": "texturas.hud",
-      "nome": "HUDs",
+      "nome": "Telas e bancadas",
       "niveis": [
         {
           "bytes": 1429834004
@@ -156,5 +156,6 @@
     "partesDaReferenciaRamAtlas": 10,
     "versao": "2.10.28",
     "pixelsRgba8ElegiveisAdicionais": 0
-  }
+  },
+  "texturasMedidasEm": "2.10.75"
 }

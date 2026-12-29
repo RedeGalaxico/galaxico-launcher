@@ -1,5 +1,6 @@
 """Galáxico Launcher para Linux. Apenas biblioteca padrão do Python."""
 import argparse
+import errno
 import hashlib
 import json
 import os
@@ -197,7 +198,7 @@ def sincronizar_mods(jogo, mods, local, log, etapa):
             nome = item["arquivo"]
             p = pasta / nome
             rotulo = "Conferindo " + item["nome"]
-            etapa(rotulo, i / len(mods))
+            etapa("Conferindo os arquivos do jogo…", i / len(mods))
             log(rotulo)
             if p.is_symlink():
                 raise ValueError(f"Link inesperado em {p}")
@@ -223,7 +224,6 @@ def sincronizar_mods(jogo, mods, local, log, etapa):
 
 
 MEMORIA_PADRAO = 7168
-MEMORIA_RECOMENDADA = {"baixa": 5, "media": 6, "alta": 7}
 
 
 def ram_do_pc():
@@ -250,10 +250,10 @@ def memoria_perfil(jogo, pacote, atuais=None):
     return f"{args} -Xms{min(inicio, limite)}M -Xmx{limite}M".strip()
 
 
-def configurar_prism(alvo, man, local, log, etapa):
+def pasta_prism(alvo):
+    """Pasta da instância e pasta do jogo dentro dela, criadas ou não."""
     raiz = alvo.pasta
-    nome_cfg = PRISM[alvo.id.split("-")[0]] + ".cfg"
-    cfg = raiz / nome_cfg
+    cfg = raiz / (PRISM[alvo.id.split("-")[0]] + ".cfg")
     if not cfg.is_file():
         cfg = raiz / "prismlauncher.cfg"
     diretorio = "instances"
@@ -263,11 +263,17 @@ def configurar_prism(alvo, man, local, log, etapa):
                 diretorio = linha[12:].strip()
                 break
     inst = raiz / Path(diretorio).expanduser() / "Galaxico"
-    if inst.is_symlink():
-        raise ValueError("A pasta Galaxico é um link. Confira sua instalação.")
     jogo = inst / "minecraft"
     if not jogo.exists() and (inst / ".minecraft").exists():
         jogo = inst / ".minecraft"
+    return inst, jogo
+
+
+def configurar_prism(alvo, man, local, log, etapa):
+    raiz = alvo.pasta
+    inst, jogo = pasta_prism(alvo)
+    if inst.is_symlink():
+        raise ValueError("A pasta Galaxico é um link. Confira sua instalação.")
     arquivo = inst / "instance.cfg"
     if arquivo.exists() and not (jogo / "launcher/galaxico-mods.json").is_file():
         raise ValueError(f"Já existe uma instância Galaxico não gerenciada. Confira a pasta {inst}")
@@ -536,7 +542,7 @@ def baixar_textura(destino, chave, sha, tamanho, progresso):
 NIVEIS = {"alta": "Alta", "media": "Média", "baixa": "Baixa"}
 MODELOS = {"naves": "Naves", "naves.agulha": "Agulha", "naves.vagalume": "Vaga-Lume"}
 TEXTURAS = {"texturas.naves": "Naves", "texturas.armaduras": "Armaduras", "texturas.itens": "Itens",
-            "texturas.mobs": "Mobs", "texturas.npcs": "NPCs", "texturas.hud": "HUDs e bancadas"}
+            "texturas.mobs": "Criaturas", "texturas.npcs": "Moradores", "texturas.hud": "Telas e bancadas"}
 FAMILIAS = MODELOS | TEXTURAS
 
 
@@ -569,45 +575,46 @@ def arquivo_qualidade(raiz):
     return arquivo
 
 
+def linhas_qualidade(raiz):
+    """Linhas do arquivo da instância. Sem ele, vale a escolha geral do launcher, guardada em BASE."""
+    for pasta in (raiz, BASE):
+        arquivo = arquivo_qualidade(pasta)
+        if arquivo.is_file():
+            return arquivo.read_text("utf-8").splitlines()
+    return []
+
+
+def ler_opcoes(raiz):
+    pares = (linha.partition("=") for linha in linhas_qualidade(raiz))
+    return {chave.strip(): valor.strip() for chave, igual, valor in pares if igual}
+
+
 def ler_qualidade(raiz):
-    arquivo = arquivo_qualidade(raiz)
-    opcoes = {"naves": "alta"}
-    if arquivo.is_file():
-        for linha in arquivo.read_text("utf-8").splitlines():
-            chave, _, valor = linha.partition("=")
-            if chave.strip() in FAMILIAS and valor.strip() in NIVEIS:
-                opcoes[chave.strip()] = valor.strip()
-    return opcoes
+    lidas = {k: v for k, v in ler_opcoes(raiz).items() if k in FAMILIAS and v in NIVEIS}
+    return {"naves": "alta", **lidas}
 
 
 def ler_renderizacao(raiz):
-    arquivo = arquivo_qualidade(raiz)
-    if arquivo.is_file():
-        for linha in arquivo.read_text("utf-8").splitlines():
-            chave, _, valor = linha.partition("=")
-            if chave.strip() == "renderizacao" and valor.strip() == "compativel":
-                return "compativel"
-    return "auto"
+    return "compativel" if ler_opcoes(raiz).get("renderizacao") == "compativel" else "auto"
 
 
 def ler_memoria(raiz):
     """Máximo escolhido em MB. Zero quando vale o padrão do pacote."""
-    arquivo = arquivo_qualidade(raiz)
-    dados = {}
-    if arquivo.is_file():
-        for linha in arquivo.read_text("utf-8").splitlines():
-            chave, _, valor = linha.partition("=")
-            dados[chave.strip()] = valor.strip()
+    dados = ler_opcoes(raiz)
     valor = dados.get("memoria.mb", "")
     if valor.isascii() and valor.isdigit() and 1024 <= int(valor) <= 1024 * 1024:
         return int(valor)
     return 5120 if dados.get("memoria.perfil") == "5g" else 0  # perfil das versões antigas
 
 
-def salvar_qualidade(raiz, opcoes, renderizacao=None, memoria_mb=None):
+def memoria_marcada(raiz):
+    """O valor saiu da conta do launcher. Sem a marca, foi o jogador que escolheu."""
+    return "memoria.automatica" in ler_opcoes(raiz)
+
+
+def salvar_qualidade(raiz, opcoes, renderizacao=None, memoria_mb=None, automatica=False):
     arquivo = arquivo_qualidade(raiz)
-    linhas = arquivo.read_text("utf-8").splitlines() if arquivo.is_file() else []
-    linhas = [l for l in linhas if l.partition("=")[0].strip() not in FAMILIAS]
+    linhas = [l for l in linhas_qualidade(raiz) if l.partition("=")[0].strip() not in FAMILIAS]
     linhas.extend(f"{k}={v}" for k, v in opcoes.items() if k in FAMILIAS and v in NIVEIS)
     if renderizacao is not None:
         anterior = ler_renderizacao(raiz)
@@ -617,16 +624,158 @@ def salvar_qualidade(raiz, opcoes, renderizacao=None, memoria_mb=None):
             linhas.append(f"renderizacao.revisao={os.urandom(16).hex()}")
         linhas.append(f"renderizacao={renderizacao}")
     if memoria_mb is not None:
-        linhas = [l for l in linhas if l.partition("=")[0].strip() not in ("memoria.perfil", "memoria.mb")]
+        linhas = [l for l in linhas if l.partition("=")[0].strip()
+                  not in ("memoria.perfil", "memoria.mb", "memoria.automatica")]
         if memoria_mb and memoria_mb != MEMORIA_PADRAO:
             linhas.append(f"memoria.mb={memoria_mb}")
+        if automatica:
+            linhas.append("memoria.automatica=sim")
     gravar(arquivo, ("\n".join(linhas) + "\n").encode())
+
+
+# Níveis gerais. Mesmas regras de src/Niveis.cs. Na Média, só cai o que passa de 500 MiB no alto.
+PESAM_MUITO = ("texturas.itens", "texturas.hud", "texturas.armaduras")
+DESCRICAO = {"alta": "Tudo no máximo.",
+             "media": "Naves, moradores e criaturas no máximo. O resto fica mais leve.",
+             "baixa": "Tudo no mínimo, o mais leve possível.",
+             "personalizada": "Cada parte como você deixou nas opções avançadas."}
+REQUISITO = {"alta": "Para PC com 16 GB de RAM e placa de vídeo de 4 GB.",
+             "media": "Para PC com 12 GB de RAM, ou 16 GB sem placa de vídeo.",
+             "baixa": "Para PC com 8 GB de RAM, ou se o jogo estiver travando.", "personalizada": ""}
+
+
+def opcoes_nivel(nivel):
+    return {k: "alta" if nivel == "media" and k not in PESAM_MUITO else nivel for k in ("naves", *TEXTURAS)}
+
+
+def nivel_atual(opcoes):
+    naves = opcoes.get("naves", "alta")
+    if any(opcoes.get(k, naves) != naves for k in ("naves.agulha", "naves.vagalume")):
+        return "personalizada"
+    return next((n for n in NIVEIS if all(opcoes.get(k, "alta") == v for k, v in opcoes_nivel(n).items())),
+                "personalizada")
+
+
+def necessidade(opcoes):
+    """GB de heap para o conjunto de texturas."""
+    ordem = list(NIVEIS)
+    total = sum(item["niveis"][ordem.index(opcoes.get(item["id"], "alta"))]["bytes"]
+                for item in ler_impacto()["texturas"]) // 1048576
+    return 5 if total <= 1000 else 6 if total <= 2300 else 7
+
+
+def limite_memoria(ram):
+    """Máximo seguro em GB. Zero quando a RAM é desconhecida."""
+    return 0 if ram <= 0 else ram - 4 if ram >= 9 else 5 if ram == 8 else 4
+
+
+def memoria_automatica(necessario, ram):
+    return min(necessario, limite_memoria(ram) or necessario) * 1024
+
+
+def aplicar_nivel(raiz, nivel, ram):
+    """Grava o nível e a memória que combina. A escolhida à mão só muda se for menor que a necessária."""
+    opcoes = opcoes_nivel(nivel)
+    ideal = memoria_automatica(necessidade(opcoes), ram)
+    trocar = memoria_marcada(raiz) or ler_memoria(raiz) < ideal
+    salvar_qualidade(raiz, opcoes, memoria_mb=ideal if trocar else None, automatica=trocar)
+
+
+def video_mb():
+    """Memória da maior placa, lida só neste computador para sugerir um nível. Zero se não der para saber."""
+    maior, integrado = 0, False
+    for placa in Path("/sys/class/drm").glob("card[0-9]/device"):
+        try:
+            integrado |= (placa / "vendor").read_text().strip() == "0x8086"
+            maior = max(maior, int((placa / "mem_info_vram_total").read_text()) // 1048576)
+        except (OSError, ValueError):
+            pass
+    if shutil.which("nvidia-smi"):
+        try:
+            saida = subprocess.check_output(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+                                            text=True, timeout=3, stderr=subprocess.DEVNULL)
+            maior = max(maior, *(int(n) for n in saida.split() if n.isdigit()))
+        except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+            pass
+    return maior or int(integrado)
+
+
+def recomendar(ram, video):
+    """Zero é desconhecido. Menos de 2 GB de vídeo é tratado como integrado, que divide a RAM com o jogo."""
+    integrado = 0 < video < 1900
+    if ram > 0 and (ram < 11 or integrado and ram < 14):
+        return "baixa"
+    if ram == 0 or ram < 15 or 0 < video < 3800:
+        return "media"
+    return "alta"
+
+
+def pasta_jogo(alvo):
+    """Pasta do Galáxico já instalado nesse launcher, ou None."""
+    if alvo.importar:
+        return None
+    if alvo.id == "curseforge":
+        pastas = [alvo.pasta / "Instances/Galáxico"]
+    elif alvo.id in VERSOES:
+        pastas = sorted((alvo.pasta / "versions").glob("Galaxico-*"), reverse=True)
+    elif alvo.prism:
+        pastas = [pasta_prism(alvo)[1]]
+    else:
+        pastas = [alvo.pasta / "galaxico"]
+    return next((p for p in pastas if (p / "launcher/galaxico-mods.json").is_file()), None)
+
+
+def pastas_qualidade(alvo):
+    """Onde gravar: a escolha geral e a instalação do launcher selecionado, se ela já existe."""
+    jogo = pasta_jogo(alvo)
+    pastas = [BASE] + ([jogo] if jogo else [])
+    if jogo and alvo.id in VERSOES and alvo.pasta != jogo:
+        pastas.append(alvo.pasta)
+    return pastas
+
+
+def herdar_qualidade(alvo):
+    """Uma instalação nova recebe a escolha geral, porque o mod só lê a pasta do jogo."""
+    geral = arquivo_qualidade(BASE)
+    if not geral.is_file():
+        return
+    jogo = pasta_jogo(alvo)
+    for pasta in pastas_qualidade(alvo)[1:]:
+        arquivo = arquivo_qualidade(pasta)
+        if not arquivo.exists():
+            gravar(arquivo, (arquivo_qualidade(jogo) if arquivo_qualidade(jogo).is_file() else geral).read_bytes())
+
+
+def ler_preferencias():
+    try:
+        return ler(BASE / "preferencias.json", {})
+    except (OSError, ValueError):
+        return {}
+
+
+def gravar_preferencia(chave, valor):
+    gravar(BASE / "preferencias.json", {**ler_preferencias(), chave: valor})
+
+
+def explicar(erro):
+    """Troca o erro técnico por uma frase com o que fazer. O original fica no registro."""
+    if isinstance(erro, urllib.error.HTTPError):
+        return f"O servidor de downloads recusou o pedido (código {erro.code}). Tente de novo em alguns minutos."
+    if isinstance(erro, PermissionError):
+        return "O sistema não deixou gravar na pasta do jogo. Confira as permissões e tente de novo."
+    if isinstance(erro, OSError) and erro.errno == errno.ENOSPC:
+        return "O disco está cheio. Libere cerca de 3 GB e tente de novo."
+    if isinstance(erro, (urllib.error.URLError, TimeoutError, ConnectionError, HTTPException)):
+        return "Sem conexão com a internet. Confira a rede e tente de novo."
+    if isinstance(erro, (KeyError, json.JSONDecodeError)):
+        return "O servidor respondeu algo inesperado. Tente de novo em alguns minutos."
+    return str(erro)
 
 
 def variantes_textura(jogo, alvo, man, local, offline, log, etapa):
     catalogo = {(v["categoria"], v["nivel"]): v for v in man.get("texturasQualidade", [])}
     if not catalogo:
-        return
+        return True
     escolhas = ler_qualidade(jogo)
     pasta = jogo / "launcher/variantes-texturas"
     extra = alvo.pasta / "launcher/variantes-texturas" if alvo.id in VERSOES and alvo.pasta != jogo else None
@@ -634,7 +783,7 @@ def variantes_textura(jogo, alvo, man, local, offline, log, etapa):
     for i, chave in enumerate(TEXTURAS):
         categoria = chave.split(".", 1)[1]
         nivel = escolhas.get(chave, "alta")
-        rotulo = f"Texturas · {categoria} · {nivel}"
+        rotulo = f"Texturas: {TEXTURAS[chave].lower()}, qualidade {NIVEIS[nivel].lower()}"
         etapa(rotulo, i / len(TEXTURAS))
         try:
             item = catalogo[categoria, nivel]
@@ -667,6 +816,7 @@ def variantes_textura(jogo, alvo, man, local, offline, log, etapa):
         except (KeyError, OSError, ValueError, HTTPException) as erro:
             log(f"{rotulo}. {erro} O Minecraft aplicará a qualidade durante a abertura.")
     log(f"Texturas por qualidade verificadas: {prontas}/{len(TEXTURAS)}.")
+    return prontas == len(TEXTURAS)
 
 
 def texturas(jogo, alvo, config, log, etapa, online):
@@ -731,7 +881,7 @@ def texturas(jogo, alvo, config, log, etapa, online):
     log(f"Texturas do Galáxico verificadas {prontas}/{total}. "
         f"Reaproveitadas do Minecraft {copiadas}, baixadas {baixadas}.")
     if prontas < total:
-        log("Pré-carga incompleta. Clique em Verificar para tentar de novo ou baixe as texturas ao entrar.")
+        log("Pré-carga incompleta. Clique em Verificar arquivos para tentar de novo ou baixe as texturas ao entrar.")
     return prontas == total
 
 
@@ -804,6 +954,10 @@ def abrir_pasta(pasta):
 
 
 def preparar(config, alvo, manifesto, log=print, etapa=lambda texto, fracao: None):
+    def trecho(de, ate):
+        """Cada parte ocupa um pedaço da barra, que só anda para a frente."""
+        return lambda texto, fracao: etapa(texto, (de or -1) if fracao < 0 else de + (ate-de) * fracao)
+    mods = trecho(0, 0.4)
     etapa("Procurando atualizações…", -1)
     local = manifesto is not None
     cache = BASE / ("manifesto-" + alvo.id + ".json")
@@ -831,19 +985,19 @@ def preparar(config, alvo, manifesto, log=print, etapa=lambda texto, fracao: Non
         dica = f"Importe o arquivo {destino} no launcher escolhido."
         destino = destino.parent
     elif alvo.id == "curseforge":
-        destino = configurar_curseforge(alvo, man, local, log, etapa)
+        destino = configurar_curseforge(alvo, man, local, log, mods)
         dica = ("No CurseForge, abra Minecraft e clique em Jogar no perfil Galáxico. "
                 "Se ele não aparecer, feche e abra o CurseForge de novo.")
     elif alvo.id in VERSOES:
-        destino = configurar_versoes(alvo, man, local, log, etapa)
+        destino = configurar_versoes(alvo, man, local, log, mods)
         dica = f"Selecione {destino.name} no {alvo.nome}. Se necessário, feche e reabra o {alvo.nome}."
     elif alvo.prism:
-        destino = configurar_prism(alvo, man, local, log, etapa)
+        destino = configurar_prism(alvo, man, local, log, mods)
         if cmd:
             cmd += ["--launch", "Galaxico"]
         dica = f"Selecione a instância Galáxico no {alvo.nome}."
     else:
-        destino = configurar_oficial(alvo, man, local, log, etapa)
+        destino = configurar_oficial(alvo, man, local, log, mods)
         dica = "Selecione Galáxico no Minecraft Launcher."
     log("Pasta do jogo: " + str(destino))
     prontas = False
@@ -851,11 +1005,12 @@ def preparar(config, alvo, manifesto, log=print, etapa=lambda texto, fracao: Non
         log("Importação .mrpack sem acesso à pasta do jogo. As texturas serão oferecidas pelo servidor.")
     else:
         garantir_escala_gui(destino)
-        prontas = texturas(destino, alvo, config, log, etapa, online=not (offline or local))
-        variantes_textura(destino, alvo, man, local, offline, log, etapa)
+        herdar_qualidade(alvo)
+        prontas = texturas(destino, alvo, config, log, trecho(0.4, 0.75), online=not (offline or local))
+        prontas = variantes_textura(destino, alvo, man, local, offline, log, trecho(0.75, 1)) and prontas
     if not local:
         gravar(cache, man)
-        gravar(BASE / "preferencias.json", {"alvo": alvo.id})
+        gravar_preferencia("alvo", alvo.id)
     log(f"Pacote {man['pacote']} conferido.")
     return Instalacao(alvo, destino, man, offline, cmd, dica, prontas)
 
@@ -903,7 +1058,7 @@ def main():
         for k, alvo in alvos.items():
             print(k, "·", alvo.nome)
         return
-    escolha = a.launcher or ler(BASE / "preferencias.json", {}).get("alvo")
+    escolha = a.launcher or ler_preferencias().get("alvo")
     if a.launcher and escolha not in alvos:
         ap.error("Launcher não detectado. Use --listar para consultar os disponíveis.")
     if escolha not in alvos:

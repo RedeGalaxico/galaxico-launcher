@@ -1,4 +1,4 @@
-// Compile com as fontes do launcher usando /main:Galaxico.Launcher.TesteSeletores.
+// Compile e rode com: python tests/rodar.py
 using System;
 using System.Linq;
 using System.IO;
@@ -15,6 +15,7 @@ namespace Galaxico.Launcher
             string pasta = Path.Combine(Environment.CurrentDirectory, "qa-seletor-" + Guid.NewGuid().ToString("N"));
             VerificarMemoria(pasta);
             VerificarEscala(pasta);
+            TesteQualidade.Rodar(pasta);
             if (args.Contains("--perfil")) return;
             foreach (float escala in new[] { 1f, 1.25f, 1.5f, 2f })
             {
@@ -38,12 +39,8 @@ namespace Galaxico.Launcher
                             throw new Exception("Lista ou campo cortado em " + campo.AccessibleName);
                         campo.DroppedDown = false;
                     }
-                    campos[0].SelectedIndex = 1;
-                    campos[1].SelectedIndex = 3;
-                    campos[2].SelectedIndex = 0;
-                    if (!tela.Controls.OfType<Label>().Any(l => l.Text.Contains("Agulha em baixa")
-                            && l.Text.Contains("Vaga-Lume em média")))
-                        throw new Exception("Falha ao seguir o nível geral.");
+                    foreach (Control c in tela.Controls)
+                        if (!tela.ClientRectangle.Contains(c.Bounds)) throw new Exception("Fora da janela: " + c.Text);
                     tela.Close();
                 }
             }
@@ -82,7 +79,7 @@ namespace Galaxico.Launcher
                 Nome = "Galáxico", JavaArgsPacote = manifesto, Log = Console.WriteLine
             };
             Exigir(c.Xmx == "7G" && c.Xms == "256M", "Padrão diferente de 7 GB com mínimo de 256 MB.");
-            Escolher(jogo, "7 GB", "4 GB");
+            Escolher(jogo, "Automática", "4 GB");
             c.MemoriaMb = Memoria.Ler(jogo);
             Exigir(c.MemoriaMb == 4096 && c.Xmx == "4G" && c.Xms == "256M", "Escolha de 4 GB não aplicada.");
             Perfis.Garantir(minecraft, jogo, "fabric-teste", c.Nome, manifesto, c.MemoriaMb, c.Log);
@@ -121,7 +118,7 @@ namespace Galaxico.Launcher
         {
             using (var tela = new Qualidade(jogo, 1f))
             {
-                var seletor = tela.Controls.OfType<Seletor>().Single(x => x.AccessibleName == "RAM do Java");
+                var seletor = tela.Controls.OfType<Seletor>().Single(x => x.AccessibleName == "Memória do jogo");
                 Exigir(((Seletor.Opcao)seletor.SelectedItem).Nome == atual, "RAM inicial incorreta: " + seletor.SelectedItem);
                 seletor.SelectedIndex = seletor.Items.Cast<Seletor.Opcao>().ToList().FindIndex(o => o.Nome == nova);
                 tela.Gravar();

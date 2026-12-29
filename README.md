@@ -2,6 +2,20 @@
 
 O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
 
+## Qualidade em um clique (launcher 1.6.0 e Linux 1.3.0)
+
+Na primeira abertura, o launcher pergunta a qualidade gráfica antes de baixar as texturas e sugere uma para o PC. Depois não pergunta mais. A tela principal tem uma escolha só:
+
+| Nível | O que faz | Texturas abertas | Memória automática |
+| --- | --- | ---: | ---: |
+| Alta | Tudo na alta | 5.958 MiB | 7 GB |
+| Média | Itens, telas e armaduras na média; naves, moradores e criaturas na alta | 2.078 MiB | 6 GB |
+| Baixa | Tudo na baixa | 482 MiB | 5 GB |
+
+A memória automática diminui em PCs com pouca RAM. O ajuste por parte fica em **Opções avançadas**, e uma combinação própria aparece como **Personalizada**. Quem já jogava vê a pergunta uma vez, com a escolha atual marcada. Fechar ou continuar com ela não muda nada. A sugestão lê a RAM e a memória de vídeo só no computador, sem enviar nada.
+
+A regra da Média: só cai o que passa de 500 MiB na alta em `recursos/impacto.json`. A lista fica em `src/Niveis.cs` e em `linux/galaxico.py`, e um teste confere se as duas são iguais.
+
 ## Missões novas e árvore de habilidades (2.10.75)
 
 O Diário tem uma árvore de missões maior, com ramos opcionais. O mouse em cima de um item mostra para que ele serve, e R abre a receita no JEI. `/skills` e `/habilidades` abrem a árvore de habilidades.
@@ -72,7 +86,7 @@ A partir do mod 2.10.40, a compatibilidade é aplicada em memória ao carregar o
 
 ## Pacotes de textura por qualidade
 
-Em Qualidade, escolha Alta, Média ou Baixa para cada categoria. O launcher confere os seis ZIPs selecionados ao abrir, ao salvar a qualidade ou ao clicar em Verificar. O próximo processo do Minecraft dá prioridade a essas texturas antes da decodificação. Os ZIPs já conferidos ficam no cache para reaproveitamento. O mod permite abrir com o cache incompleto e aplica a resolução escolhida durante o carregamento nesses casos.
+Em **Opções avançadas**, escolha Alta, Média ou Baixa para cada categoria. O launcher confere os seis ZIPs selecionados ao abrir, ao salvar a qualidade ou ao clicar em Verificar arquivos. O próximo processo do Minecraft dá prioridade a essas texturas antes da decodificação. Os ZIPs já conferidos ficam no cache para reaproveitamento. O mod permite abrir com o cache incompleto e aplica a resolução escolhida durante o carregamento nesses casos.
 
 A release publica dezoito ZIPs no GitHub. São três níveis para itens, naves, armaduras, mobs, NPCs e HUDs e bancadas. A pilha base continua com os hashes oficiais do servidor. Em Alta, os PNGs de NPCs que já têm 512 × 512 conservam os bytes originais. Os níveis menores respeitam as categorias, o tamanho mínimo e a proporção. As folhas animadas mantêm os quadros e os metadados. HUDs usam os PNGs aprovados na etapa de geração das interfaces.
 
@@ -93,13 +107,13 @@ Compile o mod depois de gerar `pacotes-texturas.tsv`. Passe `--texturas <pasta-d
 
 ## Qualidade de HUDs e bancadas
 
-Em **Qualidade → Texturas → HUDs e bancadas**, selecione **Alta**, **Média** ou **Baixa**, salve e reabra o Minecraft com o mod correspondente. A opção local é `texturas.hud=alta`, `texturas.hud=media` ou `texturas.hud=baixa`. O padrão é Alta. As letras, os números e a geometria 3D são independentes da resolução das folhas de arte. As imagens sem variante validada continuam em Alta.
+Em **Opções avançadas → Texturas → Telas e bancadas**, selecione **Alta**, **Média** ou **Baixa**, salve e reabra o Minecraft com o mod correspondente. A opção local é `texturas.hud=alta`, `texturas.hud=media` ou `texturas.hud=baixa`. O padrão é Alta. As letras, os números e a geometria 3D são independentes da resolução das folhas de arte. As imagens sem variante validada continuam em Alta.
 
-A linha **HUDs** em **Ver impacto** informa o tamanho em MiB dos pixels das folhas elegíveis do pacote completo. O perfil portátil de testes possui sua própria pilha com folhas compartilhadas. Meça a RAM do processo separadamente.
+A linha **Telas e bancadas** em **Ver quanto cada opção ocupa** informa o tamanho em MiB dos pixels das folhas elegíveis do pacote completo. O perfil portátil de testes possui sua própria pilha com folhas compartilhadas. Meça a RAM do processo separadamente.
 
 ## Qualidade das naves
 
-A partir do cliente 2.10.16, abra **Qualidade** no launcher, escolha **Alta** (padrão), **Média** ou **Baixa** e salve antes de iniciar o Minecraft. Se ele já estiver aberto, feche e abra novamente. **Seguir Naves** usa o nível geral. Também é possível escolher níveis diferentes para Agulha e Vaga-Lume. Só a geometria local dessas naves muda.
+A partir do cliente 2.10.16, abra **Opções avançadas** no launcher, escolha **Alta** (padrão), **Média** ou **Baixa** e salve antes de iniciar o Minecraft. Se ele já estiver aberto, feche e abra novamente. **Igual às outras** usa o nível geral. Também é possível escolher níveis diferentes para Agulha e Vaga-Lume. Só a geometria local dessas naves muda.
 
 Na entrega 2.10.20, os seletores **Jogar com**, **Naves**, **Agulha** e **Vaga-Lume** usam o tema do Galáxico tanto no campo fechado quanto na lista aberta. No Windows, os rótulos da janela de qualidade ficam na coluna esquerda para manter os valores visíveis nas diferentes escalas de tela.
 
@@ -107,7 +121,7 @@ No Linux, a opção fica disponível após verificar uma instância com instala�
 
 ## Qualidade das texturas e recuperação gráfica na 2.10.25
 
-Em **Qualidade**, escolha **Alta**, **Média** ou **Baixa** separadamente para Naves, Armaduras, Itens, Mobs e NPCs. As opções de geometria das naves ficam acima das texturas. Depois de salvar, reabra o Minecraft.
+Em **Opções avançadas**, escolha **Alta**, **Média** ou **Baixa** separadamente para cada parte. As formas 3D das naves ficam abaixo das texturas. Depois de salvar, reabra o Minecraft.
 
 Em **Renderização**, **GPU automática** usa primeiro os caminhos gráficos otimizados. Após uma falha detectada, o cliente volta ao emissor padrão de geometria ou ao envio padrão do atlas. Se a carga inicial não terminar, a próxima abertura usa **Compatível**. Também é possível selecionar esse modo no launcher. Para tentar novamente a GPU após atualizar o driver, salve **Compatível**, depois salve **GPU automática** e abra o jogo. Os dois modos dependem da renderização OpenGL do Minecraft.
 
@@ -117,9 +131,9 @@ Nas instâncias com pasta de jogo própria gerenciadas pelo Galáxico, a escala 
 
 ### Indicadores de memória nos seletores
 
-Desde a entrega 2.10.27, os seletores de **Qualidade** mostram os MiB de pixels elegíveis ao lado de cada nível de textura. Os níveis de modelos mostram os MiB dos arquivos de malha. Abra **Ver impacto** para comparar categorias, triângulos e o subtotal de pixels. A medição da RAM do cliente e a estimativa da VRAM dos atlas aparecem em uma seção separada.
+Desde a entrega 2.10.27, os seletores das **Opções avançadas** mostram os MiB de pixels elegíveis ao lado de cada nível de textura. Os níveis de modelos mostram os MiB dos arquivos de malha. Abra **Ver quanto cada opção ocupa** para comparar categorias, triângulos e o subtotal de pixels. A medição da RAM do cliente e a estimativa da VRAM dos atlas aparecem em uma seção separada.
 
-**Verificar** consulta a versão publicada do launcher antes de conferir o pacote do jogo. No Windows, o clique manual também pode atualizar depois de um reinício do próprio launcher. No Linux, a versão instalada pelo executável se atualiza pelo launcher. As edições portátil e Arch orientam como aplicar a versão disponível.
+**Verificar arquivos** consulta a versão publicada do launcher antes de conferir o pacote do jogo. No Windows, o clique manual também pode atualizar depois de um reinício do próprio launcher. No Linux, a versão instalada pelo executável se atualiza pelo launcher. As edições portátil e Arch orientam como aplicar a versão disponível.
 
 ### Estimativa de memória
 
@@ -129,7 +143,7 @@ Desde a entrega 2.10.27, os seletores de **Qualidade** mostram os MiB de pixels 
 | Média | 8,2 GiB | 0,84 GiB |
 | Baixa | 8,1 GiB | 0,63 GiB |
 
-Os valores usam a mesma qualidade nos cinco grupos e o mesmo perfil de geometria. RAM é o pico físico do cliente até o menu no teste local. VRAM é a estimativa para os atlas de itens e blocos em RGBA8 sem mipmaps, pelas dimensões registradas no jogo. O botão **Ver impacto**, disponível desde a entrega 2.10.26, compara Alta, Média e Baixa em cada categoria de textura e por família de nave. Texturas mostram MiB de pixels RGBA8 antes de montar os atlas. Modelos mostram triângulos e MiB dos dados das malhas, somados pelas variantes de cada família. O destaque indica a seleção atual, mesmo antes de salvar. O consumo de RAM e VRAM depende da composição dos atlas, do cache e da cena. O uso total depende da GPU, dos mods, das configurações e da cena. O modo Compatível pode consumir mais RAM.
+Os valores usam a mesma qualidade nos cinco grupos e o mesmo perfil de geometria. RAM é o pico físico do cliente até o menu no teste local. VRAM é a estimativa para os atlas de itens e blocos em RGBA8 sem mipmaps, pelas dimensões registradas no jogo. A tela **Ver quanto cada opção ocupa**, disponível desde a entrega 2.10.26, compara Alta, Média e Baixa em cada categoria de textura e por família de nave. Texturas mostram MiB de pixels RGBA8 antes de montar os atlas. Modelos mostram triângulos e MiB dos dados das malhas, somados pelas variantes de cada família. O destaque indica a seleção atual, mesmo antes de salvar. O consumo de RAM e VRAM depende da composição dos atlas, do cache e da cena. O uso total depende da GPU, dos mods, das configurações e da cena. O modo Compatível pode consumir mais RAM.
 
 ## Linux
 
@@ -141,7 +155,8 @@ Ao abrir o Galáxico Linux 1.2.4, confira o launcher em **Jogar com**. O program
 
 - **JOGAR** ou **Enter** abre o launcher selecionado depois da verificação. Quando for necessária uma importação, a janela indica o arquivo.
 - **Abrir pasta** usa `xdg-open` para abrir a instância verificada ou a pasta do pacote de importação. Durante a verificação, abre a pasta de dados do Galáxico.
-- **Verificar** confere os arquivos novamente sem iniciar o jogo. Se houver erro, leia o registro, corrija o problema e repita a verificação.
+- **Verificar arquivos** confere tudo novamente sem iniciar o jogo. Se houver erro, a janela diz o que fazer e o botão vira **TENTAR DE NOVO**. O texto técnico fica em **Ver registro**.
+- A escolha geral fica em `launcher/qualidade.properties`, dentro da pasta de dados do Galáxico, e vale para as instalações novas. Uma instalação que já tem a própria escolha não muda.
 
 A janela segue as medidas, cores e controles da versão Windows. A decoração da janela fica a cargo do ambiente gráfico. Se Bahnschrift ou Consolas não estiverem instaladas, o programa usa fontes locais equivalentes.
 
@@ -224,7 +239,7 @@ O launcher salva preferências e o pacote de importação em `$XDG_DATA_HOME/gal
 
 A partir do launcher Linux 1.1.1, nas instalações diretas, a verificação prepara as texturas antes de habilitar **JOGAR**. O programa reutiliza arquivos válidos de `launcher/packs` e `downloads` e busca cada parte ausente uma vez pela rota oficial. Confere o tamanho e o SHA-512 antes de instalar. A pilha atual tem dez partes e ocupa cerca de 407 MiB. No TLauncher e nos demais perfis por versão, a preparação cobre tanto a pasta da versão quanto a raiz configurada do jogo.
 
-Confira **Texturas do Galáxico verificadas 10/10** no registro. Se aparecer **texturas pendentes**, clique em **Verificar**. As partes válidas ficam salvas. Sem rede ou com `--manifesto` local, só há reaproveitamento. A importação de `.mrpack` não dá acesso à pasta final. Nesse caso, ou se o mod não confirmar a pilha ativa, o servidor pode oferecer o download na entrada.
+Confira **Texturas do Galáxico verificadas 10/10** no registro. Se aparecer **texturas pendentes**, clique em **Verificar arquivos**. As partes válidas ficam salvas. Sem rede ou com `--manifesto` local, só há reaproveitamento. A importação de `.mrpack` não dá acesso à pasta final. Nesse caso, ou se o mod não confirmar a pilha ativa, o servidor pode oferecer o download na entrada.
 
 Para investigar no TLauncher, execute `galaxico-launcher --diagnostico-tlauncher` após jogar. Procure a confirmação do mod no diagnóstico ou a linha `[GX_CACHE] Pilha local conferida 10` no `logs/latest.log` do jogo. Essa linha indica a leitura local dos arquivos. A dispensa do download também depende da ordem ativa e da comunicação com o servidor.
 
@@ -281,7 +296,7 @@ Não precisa instalar nada: o `.exe` usa o .NET Framework 4, que já vem no Wind
 
 ### Launchers no Windows
 
-Os jars do pacote ficam numa pasta só: `%APPDATA%\.galaxico\mods`. Abra **Qualidade → RAM do Java** para escolher o máximo de memória, de 2 GB até a RAM do PC. O padrão é 7 GB, com mínimo de 256 MB. O launcher recomenda 5 GB para texturas Baixa, 6 GB para Média e 7 GB para Alta, medidos com o pacote completo. Depois de salvar, use **Jogar** para aplicar. A escolha fica em `memoria.mb` no `qualidade.properties`. O CurseForge e o Modrinth App só aceitam a mudança fechados. A RAM total do processo inclui memória nativa e gráfica. Em launchers que só importam o .mrpack, ajuste a RAM na instância importada.
+Os jars do pacote ficam numa pasta só: `%APPDATA%\.galaxico\mods`. Em **Automática**, o launcher escolhe a memória pela qualidade e pela RAM do PC. Abra **Opções avançadas → Memória do jogo** para escolher o máximo de memória, de 2 GB até a RAM do PC. O padrão é 7 GB, com mínimo de 256 MB. O launcher recomenda 5 GB para texturas Baixa, 6 GB para Média e 7 GB para Alta, medidos com o pacote completo. Depois de salvar, use **Jogar** para aplicar. A escolha fica em `memoria.mb` no `qualidade.properties`. O CurseForge e o Modrinth App só aceitam a mudança fechados. A RAM total do processo inclui memória nativa e gráfica. Em launchers que só importam o .mrpack, ajuste a RAM na instância importada.
 
 | Launcher | Como o Galáxico entra | Atualiza sozinho? |
 |---|---|---|
@@ -313,10 +328,10 @@ Detalhes que vieram da pesquisa (dez/2026):
 | `pacote.json` | Define o pacote: repositório, versão do launcher, Minecraft, Fabric Loader, memória, servidor e mods do Modrinth (id da versão) |
 | `build.py` | Compila `dist\GalaxicoLauncher.exe` com o `csc` do Windows |
 | `publicar.py` | Monta o `manifest.json` e publica a release no GitHub |
-| `src\` | Código C# (C# 5, .NET Framework 4): `Programa`, `Instalador`, `Alvos` (um por launcher), `Suporte` (rede, Fabric, perfis, memória, servidores, autoatualização) e `Janela` |
+| `src\` | Código C# (C# 5, .NET Framework 4): `Programa`, `Instalador`, `Alvos` (um por launcher), `Suporte` (rede, Fabric, perfis, memória, servidores, autoatualização) `Janela`, `Niveis` (qualidade geral, recomendação e mensagens de erro), `EscolhaInicial` (primeira abertura), `Controles` (botões desenhados), `Qualidade`, `ImpactoQualidade` e `Registro` |
 | `recursos\` | Identidade visual (`logo-principal.png` e `icone-planeta-bloco.png`, cópias de `⬜ SOCIAL MEDIA\⬜ NOVA IDENTIDADE`), `gerar_icone.py` (gera `icone.png`, `icone.ico` e `cabecalho.png`) e o manifesto do Windows |
 
-O visual segue a identidade do Galáxico: fundo petróleo, texto marfim, menta e verdes do bloco, âmbar no botão Jogar e Bahnschrift, com Consolas no registro. A paleta fica em `Cores`, em `src\Janela.cs`. Se a identidade mudar, copie os PNGs de novo, rode `recursos\gerar_icone.py`, suba `"launcher"` e publique.
+O visual segue a identidade do Galáxico: fundo petróleo, texto marfim, menta e verdes do bloco, âmbar no botão Jogar e Bahnschrift, com Consolas no registro. A paleta fica em `Cores`, em `src\Controles.cs`. Se a identidade mudar, copie os PNGs de novo, rode `recursos\gerar_icone.py`, suba `"launcher"` e publique.
 
 ## Código e publicação
 
@@ -356,7 +371,8 @@ O `publicar.py` pega o JAR de `GalaxicoCliente\dist` cuja versão está no `fabr
 - Cada nova release leva `GalaxicoLauncher.exe`, `GalaxicoLauncher-Linux.pyz`, `linux.json`, o JAR do mod, `manifest.json` e `Galaxico.mrpack`. Os links fixos usam `releases/latest/download/<arquivo>`.
 - **Mods de terceiros:** `python publicar.py --novidades` lista as versões novas no Modrinth. Para usar uma delas, troque `versao` e `modrinth` em `pacote.json`, teste na instância e publique.
 - **Mudou o código do launcher:** suba `"launcher"` em `pacote.json` (por exemplo, `1.0.1`). Os launchers instalados se atualizam sozinhos.
-- **Teste sem GitHub:** `python publicar.py --local <pasta>`, depois `dist\GalaxicoLauncher.exe --manifesto <pasta>\manifest.json --minecraft <pasta-teste> --jogo <pasta-teste>`. Use `--sincronizar` para rodar sem janela (código de saída 0 = ok); o registro fica em `<jogo>\launcher\launcher.log`.
+- **Testes da janela Windows:** `python tests/rodar.py` compila e roda tudo em pasta temporária.
+- **Teste sem GitHub:** `python publicar.py --local <pasta>`, depois `dist\GalaxicoLauncher.exe --manifesto <pasta>\manifest.json --minecraft <pasta-teste> --jogo <pasta-teste>`. Junte `--isolado` para não tocar nos outros launchers do PC e `--escala 1.5` para simular a escala da tela. Use `--sincronizar` para rodar sem janela (código de saída 0 = ok); o registro fica em `<jogo>\launcher\launcher.log`.
 
 O token do GitHub vem de `GITHUB_TOKEN`/`GH_TOKEN` ou do `gh auth login`. Ele precisa de permissão **Contents: read and write** no repositório.
 

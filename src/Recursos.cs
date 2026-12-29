@@ -68,7 +68,8 @@ namespace Galaxico.Launcher
             return resposta == null || (int)resposta.StatusCode >= 500;
         }
 
-        internal static void Preparar(string jogo, bool offline, Action<string> log, Action<string,double> etapa)
+        /// <returns>Verdadeiro se todas as partes estão no disco.</returns>
+        internal static bool Preparar(string jogo, bool offline, Action<string> log, Action<string,double> etapa)
         {
             try
             {
@@ -114,8 +115,9 @@ namespace Galaxico.Launcher
                 if (prontas < Pilha.Length)
                     log("Faltam "+(Pilha.Length-prontas)+" de "+Pilha.Length+" texturas do Galáxico. Abra o launcher de novo antes de jogar, senão o servidor vai baixar tudo ao entrar. "+falha);
                 else log("Texturas do Galáxico verificadas. Total "+Pilha.Length+", reaproveitadas do Minecraft "+copiadas+", baixadas "+baixadas+".");
+                return prontas == Pilha.Length;
             }
-            catch (Exception ex) { log("Pré-carga indisponível. O servidor poderá oferecer os recursos ao entrar. "+ex.Message); }
+            catch (Exception ex) { log("Pré-carga indisponível. O servidor poderá oferecer os recursos ao entrar. "+ex.Message); return false; }
         }
     }
 }

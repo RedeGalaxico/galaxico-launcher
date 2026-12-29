@@ -3,94 +3,38 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
 namespace Galaxico.Launcher
 {
     /// <summary>
-    /// Paleta da identidade visual do Galáxico (⬜ SOCIAL MEDIA\⬜ NOVA IDENTIDADE).
-    /// Os oito primeiros são os oficiais; os outros são tons de petróleo e marfim derivados para a interface.
+    /// Tela principal: qualidade geral, Jogar e o andamento. Na primeira vez, a pergunta da qualidade vem antes de tudo,
+    /// para baixar só as texturas do nível escolhido.
     /// </summary>
-    static class Cores
-    {
-        public static readonly Color Petroleo = Hex(0x071519);     // fundos
-        public static readonly Color Marfim = Hex(0xfff1d5);       // neve e texto
-        public static readonly Color Menta = Hex(0x78f5b1);        // bloco
-        public static readonly Color Ambar = Hex(0xffbe53);        // anel e acento
-        public static readonly Color VerdeMedio = Hex(0x45cf98);   // base do bloco
-        public static readonly Color VerdeSombra = Hex(0x2a9f7c);  // sob a neve
-        public static readonly Color VerdeFundo = Hex(0x0f5f53);   // espessura
-        public static readonly Color Cobre = Hex(0xcf7f2a);        // sombra do âmbar
-
-        public static readonly Color Placa = Hex(0x0c2126);
-        public static readonly Color PlacaLuz = Hex(0x163a40);
-        public static readonly Color Poco = Hex(0x040e11);
-        public static readonly Color Sombra = Hex(0x03090b);
-        public static readonly Color Secundario = Hex(0xb5af9d);   // marfim a 70% sobre petróleo
-        public static readonly Color Inativo = Hex(0x4f5d5c);
-
-        static Color Hex(int v) { return Color.FromArgb((v >> 16) & 255, (v >> 8) & 255, v & 255); }
-
-        public static Color Mistura(Color a, Color b, double t)
-        {
-            return Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
-        }
-    }
-
-    /// <summary>Bahnschrift para títulos e texto; Consolas para legendas técnicas.</summary>
-    static class Fontes
-    {
-        public static Font Texto(float pt, bool forte)
-        {
-            return new Font("Bahnschrift", pt, forte ? FontStyle.Bold : FontStyle.Regular);
-        }
-
-        public static Font Tecnica(float pt) { return new Font("Consolas", pt); }
-    }
-
-    /// <summary>Placas com canto em degrau de pixel e relevo de 1 px, no espírito das letras do logo.</summary>
-    static class Pixel
-    {
-        public static Point[] Degrau(Rectangle r, int d)
-        {
-            int x = r.X, y = r.Y, w = r.Right, h = r.Bottom;
-            return new[]
-            {
-                new Point(x + d, y), new Point(w - d, y), new Point(w - d, y + d), new Point(w, y + d),
-                new Point(w, h - d), new Point(w - d, h - d), new Point(w - d, h), new Point(x + d, h),
-                new Point(x + d, h - d), new Point(x, h - d), new Point(x, y + d), new Point(x + d, y + d)
-            };
-        }
-
-        public static void Placa(Graphics g, Rectangle r, int d, Color cor, Color luz, Color sombra)
-        {
-            g.SmoothingMode = SmoothingMode.None;
-            g.PixelOffsetMode = PixelOffsetMode.Half;
-            int u = Math.Max(1, d / 2);
-            using (var b = new SolidBrush(sombra)) g.FillPolygon(b, Degrau(r, d));
-            using (var b = new SolidBrush(luz)) g.FillPolygon(b, Degrau(new Rectangle(r.X, r.Y, r.Width, r.Height - u), d));
-            using (var b = new SolidBrush(cor)) g.FillPolygon(b, Degrau(new Rectangle(r.X, r.Y + u, r.Width, r.Height - 2 * u), d));
-        }
-    }
-
     class Janela : Form
     {
+        const int Largura = 560, Altura = 500;
         readonly Opcoes op;
         readonly float k;
         Instalador inst;
-        bool ocupado;
+        bool ocupado, falhou, primeiraVez;
+        internal bool Livre { get { return !ocupado; } }
+        string avisoQualidade;
 
         readonly Image logo;
-        readonly Font fonteSub;
-        string subtitulo = "Minecraft · Fabric · atualização automática";
+        readonly Panel principal;
+        internal EscolhaInicial Pergunta;
+        readonly StringBuilder textoRegistro = new StringBuilder();
+        Registro registro;
 
-        readonly Label status, detalhe;
+        readonly Label versao, status, detalhe, titulo, descricao;
         readonly Barra barra;
-        readonly TextBox registro;
-        readonly Botao jogar, pasta, verificar;
-        readonly ComboBox abrirCom;
-        readonly Rectangle cartao, poco, areaLogo;
+        readonly Opcao[] niveis;
+        readonly Botao jogar;
+        readonly Elo avancadas, pasta, verificar, verRegistro;
+        readonly Seletor abrirCom;
 
         int S(int v) { return (int)Math.Round(v * k); }
 
@@ -98,68 +42,81 @@ namespace Galaxico.Launcher
         {
             this.op = op;
             AutoScaleMode = AutoScaleMode.None;
-            using (var g = CreateGraphics()) k = g.DpiX / 96f;
+            var area = Screen.PrimaryScreen.WorkingArea;
+            using (var g = CreateGraphics()) k = op.Escala > 0 ? op.Escala : g.DpiX / 96f;
+            k = Math.Min(k, Math.Min((area.Height - 44f) / Altura, (area.Width - 16f) / Largura));
 
             SuspendLayout();
             Text = "Galáxico";
-            ClientSize = new Size(S(560), S(482));
+            ClientSize = new Size(S(Largura), S(Altura));
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Cores.Petroleo;
             ForeColor = Cores.Marfim;
-            Font = Fontes.Texto(10F, false);
+            Font = Fontes.Texto(10F, false, k);
             DoubleBuffered = true;
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
-
             logo = Recurso.Imagem("Galaxico.cabecalho.png");
-            fonteSub = Fontes.Texto(10F, false);
-            int altLogo = S(80);
-            int largLogo = logo == null ? 0 : (int)Math.Round(logo.Width * altLogo / (double)logo.Height);
-            areaLogo = new Rectangle(S(24), S(22), largLogo, altLogo);
 
-            cartao = new Rectangle(S(24), S(140), S(512), S(80));
-            poco = new Rectangle(S(24), S(232), S(512), S(120));
-
-            status = new Label { Text = "Abrindo…", AutoSize = false, Location = new Point(S(40), S(150)), Size = new Size(S(480), S(26)), Font = Fontes.Texto(12.5F, true), ForeColor = Cores.Marfim, BackColor = Cores.Placa };
-            barra = new Barra { Location = new Point(S(40), S(180)), Size = new Size(S(480), S(8)), BackColor = Cores.Placa };
-            detalhe = new Label { Text = "", AutoSize = false, Location = new Point(S(40), S(192)), Size = new Size(S(480), S(20)), ForeColor = Cores.Secundario, BackColor = Cores.Placa, AutoEllipsis = true };
-
-            registro = new TextBox
+            // Os y abaixo contam a partir do topo do painel, que começa em 112.
+            principal = new Panel { Location = new Point(0, S(112)), Size = new Size(S(Largura), S(Altura - 112)), BackColor = Cores.Petroleo };
+            titulo = Rotulo("Qualidade gráfica", 24, 14, 340, 24, 12, true, Cores.Marfim);
+            avancadas = new Elo("Opções avançadas", k);
+            avancadas.Location = new Point(S(536) - avancadas.Width, S(12));
+            niveis = new Opcao[Niveis.Ids.Length];
+            for (int i = 0; i < niveis.Length; i++)
             {
-                Multiline = true, ReadOnly = true, BorderStyle = BorderStyle.None, ScrollBars = ScrollBars.Vertical,
-                BackColor = Cores.Poco, ForeColor = Cores.Secundario, Font = Fontes.Tecnica(8.75F), TabStop = false,
-                Location = new Point(poco.X + S(14), poco.Y + S(10)), Size = new Size(poco.Width - S(20), poco.Height - S(20))
-            };
+                niveis[i] = new Opcao(Niveis.Ids[i], false, k) { Location = new Point(S(24 + i * 174), S(44)), Size = new Size(S(164), S(44)) };
+                niveis[i].Click += (s, e) => TrocarNivel(((Opcao)s).Nivel);
+            }
+            descricao = Rotulo("", 24, 94, 512, 20, 10, false, Cores.Secundario);
+            jogar = new Botao("JOGAR", true, k, 17) { Location = new Point(S(24), S(126)), Size = new Size(S(512), S(66)), Enabled = false };
+            barra = new Barra { Location = new Point(S(24), S(202)), Size = new Size(S(512), S(8)) };
+            status = Rotulo("Abrindo…", 24, 216, 512, 24, 12.5F, true, Cores.Marfim);
+            detalhe = Rotulo("", 24, 242, 512, 38, 10, false, Cores.Secundario);
+            Rotulo("Jogar com", 24, 299, 90, 24, 10.5F, false, Cores.Marfim);
+            abrirCom = new Seletor("Jogar com", k) { Location = new Point(S(116), S(294)), Width = S(420), Enabled = false };
+            verificar = new Elo("Verificar arquivos", k);
+            pasta = new Elo("Abrir pasta do jogo", k);
+            verRegistro = new Elo("Ver registro", k);
+            verificar.Location = new Point(S(20), S(342));
+            pasta.Location = new Point((S(Largura) - pasta.Width) / 2, S(342));
+            verRegistro.Location = new Point(S(540) - verRegistro.Width, S(342));
 
-            jogar = new Botao("JOGAR", true) { Location = new Point(S(24), S(414)), Size = new Size(S(166), S(48)), Font = Fontes.Texto(11.5F, true) };
-            pasta = new Botao("Abrir pasta", false) { Location = new Point(S(322), S(414)), Size = new Size(S(106), S(48)), Font = Fontes.Texto(10.5F, true) };
-            verificar = new Botao("Verificar", false) { Location = new Point(S(438), S(414)), Size = new Size(S(98), S(48)), Font = Fontes.Texto(10.5F, true) };
-            jogar.Enabled = false;
-
-            var qualidade = new Botao("Qualidade", false) { Location = new Point(S(200), S(414)), Size = new Size(S(112), S(48)), Font = Fontes.Texto(10.5F, true) };
-            qualidade.Click += delegate {
-                if (ocupado) return;
-                try {
-                    using (var janela = new Qualidade(op.Jogo, k))
-                        if (janela.ShowDialog(this) == DialogResult.OK) Iniciar();
-                } catch (Exception erro) { MessageBox.Show(this, erro.Message, "Qualidade"); }
-            };
-            jogar.Click += delegate { Jogar(); };
+            jogar.Click += delegate { if (falhou) Iniciar(true); else Jogar(); };
+            avancadas.Click += delegate { AbrirAvancadas(); };
             pasta.Click += delegate { AbrirPasta(); };
             verificar.Click += delegate { Iniciar(true); };
-
-            abrirCom = new Seletor("Jogar com", k)
-            {
-                Location = new Point(S(116), S(368)), Width = S(420), Enabled = false
-            };
+            verRegistro.Click += delegate { AbrirRegistro(); };
             abrirCom.SelectionChangeCommitted += delegate { SalvarPreferencia(); };
 
-            Controls.AddRange(new Control[] { status, barra, detalhe, registro, abrirCom, jogar, qualidade, pasta, verificar });
+            principal.Controls.AddRange(niveis);
+            principal.Controls.AddRange(new Control[] { avancadas, jogar, barra, abrirCom, verificar, pasta, verRegistro });
+            versao = new Label { Text = "Launcher " + Config.Versao, Location = new Point(S(24), S(84)), Size = new Size(S(512), S(20)), ForeColor = Cores.Secundario };
+            Controls.AddRange(new Control[] { principal, versao });
+            AcceptButton = jogar;
             ResumeLayout(false);
-            Shown += delegate { Iniciar(); };
-            KeyPreview = true;
-            KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter && !abrirCom.DroppedDown && jogar.Enabled) Jogar(); };
+            MostrarNivel();
+
+            if (Preferencias.Ler(op.Jogo, "qualidadePerguntada") == null) MostrarPergunta();
+            Shown += delegate { if (Pergunta == null) Iniciar(); };
+            FormClosing += delegate
+            {
+                // Quem já jogava vê a pergunta uma vez só. Fechar sem responder não muda nada.
+                if (Pergunta != null && Pergunta.JaJogava) Preferencias.Gravar(op.Jogo, "qualidadePerguntada", "sim");
+            };
+        }
+
+        Label Rotulo(string texto, int x, int y, int w, int h, float pt, bool forte, Color cor)
+        {
+            var l = new Label
+            {
+                Text = texto, UseMnemonic = false, Location = new Point(S(x), S(y)), Size = new Size(S(w), S(h)),
+                Font = Fontes.Texto(pt, forte, k), ForeColor = cor, BackColor = Cores.Petroleo
+            };
+            principal.Controls.Add(l);
+            return l;
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -172,25 +129,97 @@ namespace Galaxico.Launcher
         {
             base.OnPaint(e);
             var g = e.Graphics;
-            int d = S(4);
-
             if (logo != null)
             {
                 g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                g.DrawImage(logo, areaLogo);
+                int h = S(60);
+                g.DrawImage(logo, new Rectangle(S(24), S(16), (int)Math.Round(logo.Width * h / (double)logo.Height), h));
             }
-            TextRenderer.DrawText(g, subtitulo, fonteSub, new Point(S(26), S(108)), Cores.Secundario);
-            TextRenderer.DrawText(g, "Jogar com", Fontes.Texto(10.5F, true), new Point(S(24), S(372)), Cores.Marfim);
-
             // Régua sob o cabeçalho: espessura verde com o acento âmbar do anel.
             g.SmoothingMode = SmoothingMode.None;
-            using (var b = new SolidBrush(Cores.VerdeFundo)) g.FillRectangle(b, S(24), S(128), S(512), Math.Max(1, S(2)));
-            using (var b = new SolidBrush(Cores.Ambar)) g.FillRectangle(b, S(24), S(128), S(56), Math.Max(1, S(2)));
-
-            Pixel.Placa(g, cartao, d, Cores.Placa, Cores.PlacaLuz, Cores.Sombra);
-            Pixel.Placa(g, poco, d, Cores.Poco, Cores.Sombra, Cores.PlacaLuz);
+            using (var b = new SolidBrush(Cores.VerdeFundo)) g.FillRectangle(b, S(24), S(108), S(512), Math.Max(1, S(2)));
+            using (var b = new SolidBrush(Cores.Ambar)) g.FillRectangle(b, S(24), S(108), S(56), Math.Max(1, S(2)));
         }
+
+        // ---------- Qualidade ----------
+
+        void MostrarPergunta()
+        {
+            bool antigo = Preferencias.JogadorAntigo(op.Jogo);
+            string atual = antigo ? Niveis.Atual(ArquivoQualidade.Ler(op.Jogo)) : null;
+            Pergunta = new EscolhaInicial(atual, Memoria.RamDoPc(), Computador.VideoMb(), k)
+            {
+                Location = principal.Location, Size = principal.Size
+            };
+            Pergunta.Continuar.Click += delegate
+            {
+                try
+                {
+                    // Manter a escolha atual não regrava nada.
+                    if (Pergunta.Escolhido != atual) Niveis.Aplicar(op.Jogo, Pergunta.Escolhido, Memoria.RamDoPc());
+                }
+                catch (Exception erro)
+                {
+                    MessageBox.Show(this, Erros.Explicar(erro), "Não deu para salvar a qualidade", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                Preferencias.Gravar(op.Jogo, "qualidadePerguntada", "sim");
+                var painel = Pergunta;
+                Pergunta = null;
+                principal.Visible = true;
+                Controls.Remove(painel);
+                AcceptButton = jogar;
+                MostrarNivel();
+                Iniciar();
+                BeginInvoke((Action)painel.Dispose);
+            };
+            principal.Visible = false;
+            Controls.Add(Pergunta);
+            AcceptButton = Pergunta.Continuar;
+        }
+
+        void MostrarNivel()
+        {
+            var dados = ArquivoQualidade.Ler(op.Jogo);
+            string atual = Niveis.Atual(dados);
+            foreach (var n in niveis) n.Ligada = n.Nivel == atual;
+            titulo.Text = "Qualidade gráfica" + (atual == Niveis.Personalizada ? ": personalizada" : "");
+            int mb = Memoria.Escolha(dados);
+            descricao.Text = Niveis.Descricao(atual) + " Memória: " + Memoria.Texto(mb == 0 ? Memoria.PadraoMb : mb) + ".";
+        }
+
+        void TrocarNivel(string nivel)
+        {
+            string atual = Niveis.Atual(ArquivoQualidade.Ler(op.Jogo));
+            if (ocupado || nivel == atual) return;
+            if (atual == Niveis.Personalizada && MessageBox.Show(this,
+                    "Você ajustou partes nas opções avançadas. Usar a qualidade " + Niveis.Nome(nivel) + " troca esses ajustes.\n\nTrocar?",
+                    "Galáxico", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            try { Niveis.Aplicar(op.Jogo, nivel, Memoria.RamDoPc()); }
+            catch (Exception erro) { Falhar("Não deu para salvar a qualidade", Erros.Explicar(erro), erro); return; }
+            QualidadeMudou();
+        }
+
+        void QualidadeMudou()
+        {
+            MostrarNivel();
+            avisoQualidade = "Qualidade salva. Se o Minecraft estiver aberto, feche e abra de novo.";
+            Iniciar();
+        }
+
+        void AbrirAvancadas()
+        {
+            if (ocupado) return;
+            try
+            {
+                using (var janela = new Qualidade(op.Jogo, k))
+                    if (janela.ShowDialog(this) == DialogResult.OK) QualidadeMudou();
+            }
+            catch (Exception erro) { Falhar("Não deu para abrir as opções", Erros.Explicar(erro), erro); }
+        }
+
+        // ---------- Atualização ----------
 
         void Ui(Action a)
         {
@@ -200,25 +229,37 @@ namespace Galaxico.Launcher
 
         void AdicionarLog(string s)
         {
-            if (registro.TextLength > 0) registro.AppendText(Environment.NewLine);
-            registro.AppendText(s);
+            textoRegistro.Append(s).Append(Environment.NewLine);
+            if (registro != null) registro.Adicionar(s);
+        }
+
+        void Habilitar(bool livre)
+        {
+            foreach (var n in niveis) n.Enabled = livre;
+            verificar.Enabled = avancadas.Enabled = livre;
+            abrirCom.Enabled = livre && abrirCom.Items.Count > 0;
+            jogar.Enabled = livre;
         }
 
         void Iniciar(bool manual = false)
         {
             if (ocupado) return;
             ocupado = true;
-            jogar.Enabled = false;
-            verificar.Enabled = false;
+            falhou = false;
+            primeiraVez = !File.Exists(Path.Combine(op.Jogo, "launcher", "estado.json"));
+            Habilitar(false);
+            jogar.Text = "PREPARANDO…";
+            status.Text = "Procurando atualizações…";
             status.ForeColor = Cores.Marfim;
             detalhe.Text = "";
-            barra.Cor = Cores.Menta;
+            barra.Visible = true;
             barra.Valor = -1;
-            registro.Clear();
+            textoRegistro.Length = 0;
+            if (registro != null) registro.Limpar();
 
             inst = new Instalador(op, manual);
             inst.AoLog += s => Ui(() => AdicionarLog(s));
-            inst.AoEtapa += (s, p) => Ui(() => { status.Text = s; barra.Valor = p; });
+            inst.AoEtapa += (s, p) => Ui(() => Andar(s, p));
             var t = new Thread(() =>
             {
                 Resultado r = inst.Sincronizar();
@@ -228,66 +269,67 @@ namespace Galaxico.Launcher
             t.Start();
         }
 
-        void Terminou(Resultado r)
+        void Andar(string etapa, double p)
         {
-            ocupado = false;
-            verificar.Enabled = true;
-            switch (r)
-            {
-                case Resultado.Reiniciar:
-                    Close();
-                    return;
-                case Resultado.Falha:
-                    status.Text = "Não deu certo";
-                    status.ForeColor = Cores.Ambar;
-                    detalhe.Text = inst.Erro ?? "Veja o registro abaixo.";
-                    barra.Cor = Cores.Cobre;
-                    barra.Valor = 1;
-                    jogar.Enabled = false;
-                    return;
-                default:
-                    if (inst.Subtitulo != null) { subtitulo = inst.Subtitulo; Invalidate(); }
-                    detalhe.Text = inst.Resumo ?? "";
-                    barra.Cor = r == Resultado.Offline ? Cores.Ambar : Cores.Menta;
-                    barra.Valor = 1;
-                    jogar.Enabled = true;
-                    PreencherLaunchers();
-                    return;
-            }
+            status.Text = etapa;
+            barra.Valor = p;
+            detalhe.Text = (p < 0 ? "" : (int)(p * 100) + "%. ") +
+                (primeiraVez ? "A primeira vez demora mais, porque baixa o jogo inteiro." : "");
         }
 
-        string ArquivoPreferencias { get { return Path.Combine(op.Jogo, "launcher", "preferencias.json"); } }
+        void Falhar(string titulo, string texto, Exception tecnico)
+        {
+            status.Text = titulo;
+            status.ForeColor = Cores.Ambar;
+            detalhe.Text = texto;
+            if (tecnico != null) AdicionarLog("ERRO: " + tecnico);
+        }
+
+        void Terminou(Resultado r)
+        {
+            if (r == Resultado.Reiniciar) { Close(); return; }
+            ocupado = false;
+            falhou = r == Resultado.Falha;
+            if (falhou)
+            {
+                Falhar("Não deu certo", inst.Erro ?? "Abra o registro para ver o que aconteceu.", null);
+                jogar.Text = "TENTAR DE NOVO";
+            }
+            else
+            {
+                if (inst.Subtitulo != null) versao.Text = inst.Subtitulo;
+                bool faltam = !inst.TexturasProntas;
+                status.Text = faltam ? "Dá para jogar, mas faltam texturas" : r == Resultado.Offline ? "Sem internet, mas dá para jogar" : "Pronto para jogar";
+                status.ForeColor = faltam || r == Resultado.Offline ? Cores.Ambar : Cores.Menta;
+                detalhe.Text = faltam ? "Clique em Verificar arquivos para baixar o que falta. Se jogar agora, o servidor envia ao entrar."
+                    : avisoQualidade ?? inst.Resumo ?? "";
+                jogar.Text = "JOGAR";
+                PreencherLaunchers();
+            }
+            barra.Visible = false;
+            avisoQualidade = null;
+            Habilitar(true);
+            jogar.Select();
+        }
 
         void PreencherLaunchers()
         {
-            string escolhido = "oficial";
-            try
-            {
-                if (File.Exists(ArquivoPreferencias))
-                    escolhido = Json.Str(Json.Objeto(File.ReadAllText(ArquivoPreferencias)), "abrirCom", "oficial");
-            }
-            catch { }
+            string escolhido = Preferencias.Ler(op.Jogo, "abrirCom") ?? "oficial";
             abrirCom.Items.Clear();
             foreach (var a in inst.Alvos)
                 if (a.Presente()) abrirCom.Items.Add(a);
             abrirCom.SelectedIndex = 0;
             for (int i = 0; i < abrirCom.Items.Count; i++)
                 if (((Alvo)abrirCom.Items[i]).Id == escolhido) abrirCom.SelectedIndex = i;
-            abrirCom.Enabled = true;
         }
 
         void SalvarPreferencia()
         {
             var a = abrirCom.SelectedItem as Alvo;
-            if (a == null) return;
-            try
-            {
-                var d = new System.Collections.Generic.Dictionary<string, object>();
-                d["abrirCom"] = a.Id;
-                File.WriteAllText(ArquivoPreferencias, Json.Escrever(d), Utf8.SemBom);
-            }
-            catch { }
+            if (a != null) Preferencias.Gravar(op.Jogo, "abrirCom", a.Id);
         }
+
+        // ---------- Ações ----------
 
         void Jogar()
         {
@@ -299,7 +341,7 @@ namespace Galaxico.Launcher
                 if (alvo is AlvoOficial && MinecraftLauncher.Aberto())
                 {
                     var resp = MessageBox.Show(this,
-                        "O Minecraft Launcher está aberto. Ele só mostra a instalação Galáxico atualizada depois de reaberto.\n\nFechar e abrir de novo agora?",
+                        "O Minecraft Launcher já está aberto. Ele precisa ser reaberto para mostrar o Galáxico atualizado.\n\nFechar e abrir de novo agora?",
                         "Galáxico", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                     if (resp != DialogResult.Yes) return;
                     status.Text = "Fechando o Minecraft Launcher…";
@@ -328,31 +370,25 @@ namespace Galaxico.Launcher
                 string erro = alvo.Abrir(inst.Ctx);
                 if (erro != null)
                 {
-                    status.Text = "Não deu para abrir o " + alvo.Nome;
-                    status.ForeColor = Cores.Ambar;
-                    detalhe.Text = erro;
+                    Falhar("Não deu para abrir o " + alvo.Nome, erro, null);
                     AdicionarLog(erro);
                     return;
                 }
                 status.Text = "Abrindo: " + alvo.Nome;
+                status.ForeColor = Cores.Menta;
                 detalhe.Text = alvo.Dica(inst.Ctx);
                 AdicionarLog(alvo.Dica(inst.Ctx));
                 // Fecha sozinho só quando o launcher já abre direto na instalação certa.
                 if (alvo is AlvoOficial || alvo is AlvoPrism)
                 {
-                    jogar.Enabled = false;
+                    Habilitar(false);
+                    jogar.Text = "ABRINDO…";
                     var timer = new System.Windows.Forms.Timer { Interval = 2500 };
                     timer.Tick += delegate { timer.Stop(); Close(); };
                     timer.Start();
                 }
             }
-            catch (Exception e)
-            {
-                status.Text = "Não deu certo";
-                status.ForeColor = Cores.Ambar;
-                detalhe.Text = e.Message;
-                AdicionarLog("ERRO: " + e);
-            }
+            catch (Exception e) { Falhar("Não deu para abrir o jogo", Erros.Explicar(e), e); }
         }
 
         void AbrirPasta()
@@ -362,105 +398,18 @@ namespace Galaxico.Launcher
                 Directory.CreateDirectory(op.Jogo);
                 Process.Start("explorer.exe", "\"" + op.Jogo + "\"");
             }
-            catch (Exception e) { AdicionarLog("ERRO: " + e.Message); }
-        }
-    }
-
-    /// <summary>Botão-placa com degrau de pixel. Principal = âmbar (acento); secundário = verde de espessura.</summary>
-    class Botao : Control
-    {
-        readonly bool principal;
-        bool sobre, apertado;
-
-        public Botao(string texto, bool principal)
-        {
-            this.principal = principal;
-            Text = texto;
-            Cursor = Cursors.Hand;
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-            BackColor = Cores.Petroleo;
+            catch (Exception e) { Falhar("Não deu para abrir a pasta", Erros.Explicar(e), e); }
         }
 
-        protected override void OnMouseEnter(EventArgs e) { sobre = true; Invalidate(); base.OnMouseEnter(e); }
-        protected override void OnMouseLeave(EventArgs e) { sobre = apertado = false; Invalidate(); base.OnMouseLeave(e); }
-        protected override void OnMouseDown(MouseEventArgs e) { apertado = true; Invalidate(); base.OnMouseDown(e); }
-        protected override void OnMouseUp(MouseEventArgs e) { apertado = false; Invalidate(); base.OnMouseUp(e); }
-        protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
-
-        protected override void OnPaint(PaintEventArgs e)
+        void AbrirRegistro()
         {
-            var g = e.Graphics;
-            g.Clear(BackColor);
-            int d = Math.Max(2, (int)Math.Round(Height / 12.0));
-            Color cor, luz, sombra, texto;
-            if (!Enabled) { cor = Cores.Placa; luz = Cores.PlacaLuz; sombra = Cores.Sombra; texto = Cores.Inativo; }
-            else if (principal) { cor = sobre ? Cores.Mistura(Cores.Ambar, Cores.Marfim, 0.3) : Cores.Ambar; luz = Cores.Marfim; sombra = Cores.Cobre; texto = Cores.Petroleo; }
-            else { cor = sobre ? Cores.VerdeSombra : Cores.VerdeFundo; luz = sobre ? Cores.VerdeMedio : Cores.VerdeSombra; sombra = Cores.Sombra; texto = Cores.Marfim; }
-            int desce = apertado ? Math.Max(1, d / 2) : 0;
-            Pixel.Placa(g, new Rectangle(0, desce, Width - 1, Height - 1 - desce), d, cor, luz, sombra);
-            TextRenderer.DrawText(g, Text, Font, new Rectangle(0, desce, Width, Height - desce), texto,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-        }
-    }
-
-    /// <summary>Régua de progresso em degraus. Valor &lt; 0 = sem porcentagem (animada).</summary>
-    class Barra : Control
-    {
-        double valor;
-        float fase;
-        public Color Cor = Cores.Menta;
-        readonly System.Windows.Forms.Timer anima = new System.Windows.Forms.Timer { Interval = 16 };
-
-        public Barra()
-        {
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-            anima.Tick += delegate { fase = (fase + 0.012f) % 1.3f; Invalidate(); };
-        }
-
-        public double Valor
-        {
-            get { return valor; }
-            set
+            if (registro == null)
             {
-                valor = value;
-                if (valor < 0) { if (!anima.Enabled) { fase = 0; anima.Start(); } }
-                else anima.Stop();
-                Invalidate();
+                registro = new Registro(textoRegistro.ToString(), k);
+                registro.FormClosed += delegate { registro = null; };
+                registro.Show(this);
             }
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = e.Graphics;
-            g.Clear(BackColor);
-            g.SmoothingMode = SmoothingMode.None;
-            using (var b = new SolidBrush(Cores.Sombra)) g.FillRectangle(b, 0, 0, Width, Height);
-
-            const int passos = 40;
-            float passo = Width / (float)passos;
-            int vao = Math.Max(1, (int)(passo / 5));
-            int ini, fim;
-            if (valor < 0)
-            {
-                ini = (int)((fase - 0.3f) * passos);
-                fim = ini + (int)(passos * 0.3f);
-            }
-            else { ini = 0; fim = (int)Math.Round(passos * Math.Min(1, valor)); }
-            using (var b = new SolidBrush(Cor))
-            using (var base0 = new SolidBrush(Cores.Mistura(Cor, Cores.Petroleo, 0.35)))
-                for (int i = Math.Max(0, ini); i < Math.Min(passos, fim); i++)
-                {
-                    int x = (int)(i * passo);
-                    int w = Math.Max(1, (int)((i + 1) * passo) - x - vao);
-                    g.FillRectangle(b, x, 0, w, Height);
-                    g.FillRectangle(base0, x, Height - Math.Max(1, Height / 3), w, Math.Max(1, Height / 3));
-                }
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing) anima.Dispose();
-            base.Dispose(disposing);
+            registro.Activate();
         }
     }
 }

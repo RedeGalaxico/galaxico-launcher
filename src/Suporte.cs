@@ -236,6 +236,7 @@ namespace Galaxico.Launcher
         public const string Chave = "memoria.mb";
         public const int PadraoMb = 7 * 1024;
         public const string InicialPadrao = "256M";   // o Java cresce conforme precisa, até o máximo
+        const string ChaveAutomatica = "memoria.automatica";
         const string ChaveAntiga = "memoria.perfil";  // até a 1.5.16 só existia o perfil de 5 GB
         static readonly System.Text.RegularExpressions.Regex Xmx = new System.Text.RegularExpressions.Regex(@"(?:^|\s)-Xmx(\S+)");
         static readonly System.Text.RegularExpressions.Regex Xms = new System.Text.RegularExpressions.Regex(@"(?:^|\s)-Xms(\S+)");
@@ -244,15 +245,7 @@ namespace Galaxico.Launcher
         /// <summary>Máximo escolhido pelo jogador em MB. Sem escolha, 0: vale o padrão do pacote.</summary>
         public static int Ler(string jogo)
         {
-            string caminho = Path.Combine(jogo, "launcher", "qualidade.properties");
-            var dados = new Dictionary<string, string>();
-            if (File.Exists(caminho))
-                foreach (var linha in File.ReadLines(caminho))
-                {
-                    int i = linha.IndexOf('=');
-                    if (i > 0) dados[linha.Substring(0, i).Trim()] = linha.Substring(i + 1).Trim();
-                }
-            return Escolha(dados);
+            return Escolha(ArquivoQualidade.Ler(jogo));
         }
 
         public static int Escolha(Dictionary<string, string> dados)
@@ -265,8 +258,36 @@ namespace Galaxico.Launcher
         public static void Guardar(Dictionary<string, string> dados, int mb)
         {
             dados.Remove(ChaveAntiga);
+            dados.Remove(ChaveAutomatica);
             if (mb == PadraoMb) dados.Remove(Chave); else dados[Chave] = mb.ToString(CultureInfo.InvariantCulture);
         }
+
+        /// <summary>Marca que o valor saiu da conta do launcher. Sem a marca, foi o jogador que escolheu.</summary>
+        public static void GuardarAutomatica(Dictionary<string, string> dados, int mb)
+        {
+            Guardar(dados, mb);
+            dados[ChaveAutomatica] = "sim";
+        }
+
+        public static bool Marcada(Dictionary<string, string> dados) { return dados.ContainsKey(ChaveAutomatica); }
+
+        /// <summary>Verdadeiro também para quem nunca mexeu na memória.</summary>
+        public static bool EhAutomatica(Dictionary<string, string> dados)
+        {
+            return Marcada(dados) || Escolha(dados) == 0;
+        }
+
+        /// <summary>Máximo seguro em GB: deixa 4 GB para o Windows, ou 3 GB num PC de 8 GB. 0 = RAM desconhecida.</summary>
+        public static int Limite(int ramGb) { return ramGb <= 0 ? 0 : ramGb >= 9 ? ramGb - 4 : ramGb == 8 ? 5 : 4; }
+
+        /// <summary>Megabytes para as texturas escolhidas, sem passar do que o computador aguenta.</summary>
+        public static int Automatica(int necessarioGb, int ramGb)
+        {
+            int limite = Limite(ramGb);
+            return (limite == 0 ? necessarioGb : Math.Min(necessarioGb, limite)) * 1024;
+        }
+
+        public static string Texto(int mb) { return (mb / 1024.0).ToString("0.#", CultureInfo.GetCultureInfo("pt-BR")) + " GB"; }
 
         public static string Valor(int mb) { return mb % 1024 == 0 ? mb / 1024 + "G" : mb + "M"; }
 
