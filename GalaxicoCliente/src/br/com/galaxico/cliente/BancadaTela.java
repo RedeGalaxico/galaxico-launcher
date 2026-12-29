@@ -41,6 +41,7 @@ import org.slf4j.LoggerFactory;
  * e cada clique volta com a chave do toque; quem confere materiais, travas e resultado continua sendo a bancada.
  */
 public final class BancadaTela extends Screen {
+    private static final String MINERADORA = "galaxico_mineradora_66", MELHORIA = "galaxico_melhoria_66";
     private static final int CORAL = 0xffff7d6b, BARRA = 38;
     private static final Pattern QTD = Pattern.compile("(.*)(?: · |: )(\\d+)(?:/(\\d+)| no inventário, (\\d+) necessária\\(s\\))(?: · (.*))?", Pattern.DOTALL);
     private static final Pattern MATERIAL = Pattern.compile("ficha/(?:.*/)?material/(?:[a-z0-9]+/)?(\\d+)");
@@ -155,9 +156,11 @@ public final class BancadaTela extends Screen {
     private boolean girando;
     private boolean noPalco(double x, double y) { return x >= palco[0] && x < palco[2] && y >= palco[1] && y < palco[3]; }
     private boolean seloAntes;
+    /** Máquina que produz sozinha: parte pronta quando a cena chegou e duração de cada unidade (0 = parada). */
+    private float prodParte = -1; private int prodMs; private long prodLido;
     private final List<Integer> pecas = new ArrayList<>();
 
-    private String tema() { String t = bancada.replaceFirst("^galaxico_", "").replaceFirst("_66$", "").replace("estaleiro", "hangar").replace("terminal", "hangar").replace("jetpack", "oficina"); return Sons.BANCADAS.contains(t) ? t : "montagem"; }
+    private String tema() { String t = bancada.replaceFirst("^galaxico_", "").replaceFirst("_66$", "").replace("estaleiro", "hangar").replace("terminal", "hangar").replace("jetpack", "oficina").replace("mineradora", "ferramentas"); return Sons.BANCADAS.contains(t) ? t : "montagem"; }
     boolean recente() { return System.currentTimeMillis() - aberta < 1500; }
     void negar() { negado = System.currentTimeMillis(); Sons.tocar("negado"); }
     /** 0 → 1 desde o instante dado, com chegada suave. */
@@ -176,6 +179,8 @@ public final class BancadaTela extends Screen {
         for (var e : j.getAsJsonArray("h")) { var a = e.getAsJsonArray(); String r = a.get(0).getAsString(); toques.put(r, new Toque(r, a.get(1).getAsString(), a.get(2).getAsString())); }
         for (var e : j.has("a") ? j.getAsJsonArray("a") : new JsonArray()) { var a = e.getAsJsonArray(); artes.put(a.get(0).getAsString(), 0xff000000 | a.get(1).getAsInt()); }
         for (var e : j.getAsJsonArray("i")) icones.add(e.getAsString());
+        prodMs = 0; prodParte = -1;
+        for (var a : artes.keySet()) if (a.startsWith("producao/")) { var q = a.split("/"); prodParte = numero(q[1]) / 1000f; prodMs = numero(q[2]); prodLido = System.currentTimeMillis(); }
         cor = cores.getOrDefault("l/nome", cores.getOrDefault("b/nome", CIANO));
         var antes = visor;
         visor = ItemStack.EMPTY;
@@ -232,6 +237,7 @@ public final class BancadaTela extends Screen {
             case "galaxico_armamentos_66" -> modo.startsWith("fabricar") ? 13 : 10;
             case "galaxico_terminal_66" -> 15;
             case "galaxico_hangar_66" -> artes.keySet().stream().anyMatch(a -> a.startsWith("ficha/cinco/")) ? 16 : 11;
+            case MINERADORA, MELHORIA -> 30;
             case "galaxico_oficina_66" -> 6;
             case "galaxico_acabamentos_66" -> 7;
             default -> 1;
@@ -471,7 +477,7 @@ public final class BancadaTela extends Screen {
             return;
         }
         if (!cats.isEmpty() || toques.containsKey("l/anterior")) {
-            String t = trilho ? I18n.get("galaxico.bancada.categorias") : maiuscula(textos.getOrDefault("l/nome", "")), p = textos.getOrDefault("l/pag", "");
+            String t = trilho ? textos.containsKey("ficha/niveis/secao") ? texto("ficha/niveis/secao") : I18n.get("galaxico.bancada.categorias") : maiuscula(textos.getOrDefault("l/nome", "")), p = textos.getOrDefault("l/pag", "");
             cabeca(g, x, y, w, t, p, toques.get(trilho ? "pagina/projetos/anterior" : "l/anterior"), toques.get(trilho ? "pagina/projetos/proxima" : "l/proxima"));
             y += 17;
             boolean lista = chao() - 10 - y - precisa >= cats.size() * 26;
@@ -509,7 +515,7 @@ public final class BancadaTela extends Screen {
                 int i = indice(t2); if (i >= linhas * colunas) continue;
                 Integer marca = artes.get("b/" + i + "/marca");
                 boolean pronto = marca != null ? marca == cor : base == 8 && !artes.containsKey("base/marca/" + i + "/falta") && arte("base/marca/" + i + "/", "");
-                celula(g, x + i % colunas * cel, y + i / colunas * cel, cel, t2, base + i, "", pronto ? MENTA : 0);
+                celula(g, x + i % colunas * cel, y + i / colunas * cel, cel, t2, base + i, textos.getOrDefault(t2.ref + "/qtd", ""), pronto ? MENTA : 0);
             }
         } else if (conjunto) {
             var emp = serie("ficha/emp/"); var cri = serie("ficha/cristal/"); x += (w - cel * colunas) / 2;
@@ -533,6 +539,7 @@ public final class BancadaTela extends Screen {
         boolean sel = artes.containsKey(t.ref + "/ativo") || artes.containsKey(t.ref + "/ativa") || !t.vivo(), s = sob(x, y, c, c);
         moldura(g, sel ? "botao_sel" : s ? "botao_sob" : "botao", x, y, c, c, 5);
         g.item(icone(slot), x + (c - 16) / 2, y + (c - 16) / 2);
+        if (artes.containsKey(t.ref + "/preso")) { g.nextStratum(); g.fill(x + 2, y + 2, x + c - 3, y + c - 3, 0x9006090e); sprite(g, MapaMissoes.arte("cadeado"), 8, x + c - 7, y + c - 7, 4, NEVOA); }
         if (ponto != 0) { g.fill(x + c - 6, y + 2, x + c - 2, y + 6, 0xff04090c); g.fill(x + c - 5, y + 3, x + c - 3, y + 5, ponto); }
         if (!qtd.isEmpty()) { g.nextStratum(); g.text(font, qtd, x + c - 2 - font.width(qtd), y + c - 9, qtd.equals("0") ? APAGADO : MENTA, true); }
         zona(x, y, c, c, t, t.dica, real(slot, t.linha(), false));
@@ -669,7 +676,7 @@ public final class BancadaTela extends Screen {
         if (!mats.isEmpty()) {
             String prontos = ""; int cp = CORAL;
             for (var e : textos.entrySet()) if (e.getKey().endsWith("prontos")) { var m = Pattern.compile("(\\d+) de (\\d+).*").matcher(e.getValue()); prontos = m.matches() ? m.group(1) + " / " + m.group(2) : e.getValue(); cp = cores.get(e.getKey()); }
-            secao(r, rotulo(bancada.contains("laminas") && !icones.isEmpty() && icones.getFirst().startsWith("extrair") ? "devolve" : "materiais"), prontos, cp);
+            secao(r, textos.containsKey("ficha/secao") ? texto("ficha/secao") : rotulo(bancada.contains("laminas") && !icones.isEmpty() && icones.getFirst().startsWith("extrair") ? "devolve" : "materiais"), prontos, cp);
             int b = baseMateriais(); pecas.clear();
             for (var t : mats) {
                 var m = QTD.matcher(t.dica); boolean tem = m.matches();
@@ -710,7 +717,7 @@ public final class BancadaTela extends Screen {
     /** Seções do terminal do hangar, da fabricação de peças e do painel do jetpack. */
     private void hangar(List<Bloco> r, int w) {
         boolean term = bancada.equals("galaxico_terminal_66"), jato = bancada.equals("galaxico_jetpack_66");
-        if (!term && !jato && !bancada.equals("galaxico_hangar_66")) return;
+        if (!term && !jato && !bancada.equals("galaxico_hangar_66") && !MINERADORA.equals(bancada) && !MELHORIA.equals(bancada)) return;
         for (var a : artes.keySet()) {
             // Avisos que na tela antiga eram parte do desenho.
             String k = a.startsWith("ficha/vazio/") ? a.substring(12) : a.startsWith("ficha/garagem/vazio/") ? "garagem." + a.substring(20) : a.startsWith("ficha/pin/vazio/") ? a.substring(16)
@@ -946,6 +953,12 @@ public final class BancadaTela extends Screen {
                 float px = cx + (float) Math.cos(an) * rx, pz = py + (float) Math.sin(an) * ry;
                 boolean luz = i % (n / 4) == 0; ponto(g, px, pz, luz ? 1.5f : .75f, alfa(luz ? misturar(cor, 0xffffff, .4f) : cor, (Math.sin(an) > 0 ? .85f : .35f) * (luz ? 1 : .7f)));
             }
+        }
+        if (prodParte >= 0) {
+            float feito = prodMs > 0 ? (prodParte + (System.currentTimeMillis() - prodLido) / (float) prodMs) % 1 : prodParte;
+            for (int i = 0; i < 72; i++) { double an = i * Math.PI / 36 - Math.PI / 2; ponto(g, cx + (float) Math.cos(an) * r * .98f, cy + (float) Math.sin(an) * r * .98f, 1.2f, i < feito * 72 ? cor : 0x40ffffff); }
+            // Lascas e poeira saindo do pé da máquina enquanto ela perfura.
+            float raio = r; if (prodMs > 0) particulas(g, 22, 1.1f, t, (i, v, k) -> { int l = i % 2 * 2 - 1; ponto(g, cx + l * raio * (.22f + .5f * k) * (.5f + acaso(i, v, 9)), cy + raio * (.55f - (.5f + .5f * acaso(i, v, 10)) * k + .9f * k * k), 1.5f * (1 - k * .5f), alfa(misturar(cor, 0xffd27a, acaso(i, v, 11)), .8f * (1 - k))); });
         }
         if (cargaVista > .01f || brilho > 0) {
             int n = 72; float parte = brilho > 0 ? 1 : cargaVista, raio = r * (.98f + brilho * .12f);

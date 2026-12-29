@@ -141,7 +141,7 @@ public final class Vitrine implements SpecialModelRenderer<Vitrine.Peca> {
             var partes = id.getPath().substring(AO_VIVO.length()).split("/", 2);
             var item = pilha.copy();
             item.set(DataComponents.ITEM_MODEL, Identifier.fromNamespaceAndPath(partes[0], partes[1]));
-            peca = doItem(resolvedor, item, mundo, dono, semente);
+            peca = doItem(resolvedor, item, mundo, semente);
             peca.centro.set(.5f);
             peca.lado = .9f * AREA;
             peca.pontos = new Vector3fc[]{new Vector3f(.5f - AREA * .75f), new Vector3f(.5f + AREA * .75f)};
@@ -173,7 +173,7 @@ public final class Vitrine implements SpecialModelRenderer<Vitrine.Peca> {
             if (net.minecraft.client.Minecraft.getInstance().getResourceManager().getResource(original.withPath(c -> "items/" + c + ".json")).isPresent()) {
                 var item = pilha.copy();
                 item.set(DataComponents.ITEM_MODEL, original);
-                return doItem(resolvedor, item, mundo, dono, semente);
+                return doItem(resolvedor, item, mundo, semente);
             }
         }
         var p = new Peca();
@@ -187,10 +187,11 @@ public final class Vitrine implements SpecialModelRenderer<Vitrine.Peca> {
         return pronta(p);
     }
 
-    private static Peca doItem(ItemModelResolver resolvedor, ItemStack item, Level mundo, ItemOwner dono, int semente) {
+    /** Sem dono: em nome do jogador, todos os itens 3D do mod dividiriam uma pose só, e cada peça guardada viraria a última montada. */
+    private static Peca doItem(ItemModelResolver resolvedor, ItemStack item, Level mundo, int semente) {
         var p = new Peca();
         p.item = new ItemStackRenderState();
-        resolvedor.appendItemLayers(p.item, item, ItemDisplayContext.FIXED, mundo, dono, semente);
+        resolvedor.appendItemLayers(p.item, item, ItemDisplayContext.FIXED, mundo, null, semente);
         return pronta(p);
     }
 

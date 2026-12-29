@@ -2,6 +2,10 @@
 
 O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
 
+## Mineradora Automática e níveis das bancadas (2.10.71)
+
+A Mineradora Automática produz fragmentos de minério e sobe até o nível V. Os modelos ficam em `galaxico_mineradora`; a textura média está nesse espaço de nomes, e a alta e a baixa vão em `galaxico/mineradora-alta.zip` e `galaxico/mineradora-baixa.zip`, escolhidas pela qualidade de texturas dos itens. As bancadas e a Bancada de Hangar ganharam uma tela de melhoria. O visor 3D das bancadas não prende mais a pose de um item no seguinte.
+
 ## FPS com shader e rampas nos pátios (2.10.70)
 
 Com shader ligado, as peças 3D grandes (plataformas, bancadas do hangar e enfeites) agora são calculadas na placa de vídeo, como as armaduras. Voar sobre o pátio de Náris fica bem mais leve. Os vãos entre as plataformas da beirada ganharam rampas nos oito planetas.

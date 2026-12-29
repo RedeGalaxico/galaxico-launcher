@@ -47,6 +47,9 @@ public final class TexturasProntas {
                     if (pack != null) pacotes.add(pack);
                 }
             }
+            // A média da mineradora já está no mod; alta e baixa são pacotes dentro dele e seguem a qualidade dos itens.
+            String nivel = Qualidade.texturas("itens");
+            if ("alta".equals(nivel) || "baixa".equals(nivel)) { Pack m = interno("mineradora-" + nivel + ".zip", "mineradora_" + nivel, "Mineradora · " + nivel); if (m != null) pacotes.add(m); }
             return pacotes;
         } catch (IOException | RuntimeException e) {
             System.err.println("[GX_PACOTE_TEXTURA] Catálogo indisponível: " + e.getMessage());
@@ -55,18 +58,21 @@ public final class TexturasProntas {
     }
 
     // O cliente precisa reconhecer os IDs de entidade mesmo com o cache vazio.
-    private static Pack vilas() {
-        try (var in = TexturasProntas.class.getResourceAsStream("/assets/galaxico/vilas.bin")) {
+    private static Pack vilas() { return interno("vilas.bin", "vilas_reserva", "Habitantes"); }
+    /** Pacote guardado dentro do mod. */
+    private static Pack interno(String arquivo, String id, String nome) {
+        try (var in = TexturasProntas.class.getResourceAsStream("/assets/galaxico/" + arquivo)) {
             if (in == null) return null;
-            Path zip = Files.createTempFile("galaxico-vilas-", ".zip");
+            Path zip = Files.createTempFile("galaxico-pacote-", ".zip");
             zip.toFile().deleteOnExit();
             try (var out = Files.newOutputStream(zip)) { in.transferTo(out); }
-            var info = new PackLocationInfo(PREFIXO + "vilas_reserva",
-                    Component.literal("Galáxico · Habitantes"), PackSource.BUILT_IN, java.util.Optional.empty());
-            return Pack.readMetaAndCreate(info, new FilePackResources.FileResourcesSupplier(zip),
+            var info = new PackLocationInfo(PREFIXO + id, Component.literal("Galáxico · " + nome), PackSource.BUILT_IN, java.util.Optional.empty());
+            Pack pack = Pack.readMetaAndCreate(info, new FilePackResources.FileResourcesSupplier(zip),
                     PackType.CLIENT_RESOURCES, new PackSelectionConfig(true, Pack.Position.TOP, true));
+            if (pack != null) System.out.println("[GX_PACOTE_TEXTURA] interno " + id);
+            return pack;
         } catch (IOException | RuntimeException e) {
-            System.err.println("[GX_PACOTE_TEXTURA] Reserva dos habitantes indisponível: " + e.getMessage());
+            System.err.println("[GX_PACOTE_TEXTURA] Pacote interno " + id + " indisponível: " + e.getMessage());
             return null;
         }
     }
