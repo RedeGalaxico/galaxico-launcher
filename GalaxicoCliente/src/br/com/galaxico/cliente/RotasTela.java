@@ -91,7 +91,7 @@ public final class RotasTela extends Screen {
         return false;
     }
     static boolean marcarFoco() { if (!(Minecraft.getInstance().gui.screen() instanceof RotasTela t)) return false; t.marcar(); return true; }
-    @Override public void removed() { if (!avisado) { avisado = true; Sons.tocar("toque", .8f, .7f); mandar(fechar); } }
+    @Override public void removed() { if (!avisado) { avisado = true; Sons.tocar("fecha"); mandar(fechar); } }
     @Override public boolean isPauseScreen() { return false; }
     @Override public void extractBackground(GuiGraphicsExtractor g, int x, int y, float dt) { }
 

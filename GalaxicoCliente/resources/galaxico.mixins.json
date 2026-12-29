@@ -8,6 +8,8 @@
     "IrisVeios",
     "PlacarMixin",
     "SabreSomMixin",
+    "CliqueMixin",
+    "JadeAlvo",
     "PilhaMixin",
     "CarregamentoMixin",
     "AtlasMixin",

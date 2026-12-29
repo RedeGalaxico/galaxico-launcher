@@ -335,7 +335,7 @@ public final class EditorHuds extends Screen {
         return true;
     }
     private void clique() {
-        minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1f));
+        Sons.tocar("toque");
     }
 
     @Override public boolean mouseDragged(MouseButtonEvent e, double ax, double ay) {

@@ -77,6 +77,9 @@ public final class JadeGalaxico implements IWailaPlugin {
             if (dono != null) return r.blockAccessor().level(mc.level).player(mc.player).blockState(Blocks.BARRIER.defaultBlockState())
                 .hit(new BlockHitResult(e.getLocation(), Direction.UP, area.blockPosition(), false)).serversideRep(dono.item).build();
         }
+        var maquina = noCaminho(mc);
+        if (maquina != null) return r.blockAccessor().level(mc.level).player(mc.player).blockState(Blocks.BARRIER.defaultBlockState())
+            .hit(new BlockHitResult(Vec3.atCenterOf(maquina.barril), Direction.UP, maquina.barril, false)).serversideRep(maquina.item).build();
         // A criatura de verdade fica invisível por baixo do modelo, e o Jade ignora entidades invisíveis.
         if (mc.hitResult instanceof EntityHitResult e) {
             var vivo = criatura(e.getEntity());
@@ -99,6 +102,49 @@ public final class JadeGalaxico implements IWailaPlugin {
             if (dono != null) item = dono.item;
         }
         return item == null ? atual : r.blockAccessor().from(b).serversideRep(item).build();
+    }
+
+    private record Maquina(net.minecraft.core.BlockPos barril, ItemStack item) {}
+    /** A mineradora é um barril com o corpo desenhado no bloco de cima, onde não há nada para a mira acertar: segue o olhar até o primeiro alvo. */
+    private static Maquina noCaminho(Minecraft mc) {
+        var olho = mc.player.getEyePosition(1);
+        var rumo = mc.player.getViewVector(1);
+        double fim = Math.min(4.6, mc.hitResult == null || mc.hitResult.getType() == HitResult.Type.MISS ? 4.6 : mc.hitResult.getLocation().distanceTo(olho) + .05);
+        net.minecraft.core.BlockPos antes = null;
+        for (double d = 0; d <= fim; d += .1) {
+            var p = net.minecraft.core.BlockPos.containing(olho.add(rumo.scale(d)));
+            if (p.equals(antes)) continue;
+            antes = p;
+            var barril = mc.level.getBlockState(p).is(Blocks.BARREL) ? p : mc.level.getBlockState(p.below()).is(Blocks.BARREL) ? p.below() : null;
+            var item = barril == null ? null : mineradora(barril);
+            if (item != null) return new Maquina(barril, item);
+        }
+        return null;
+    }
+
+    /** O Jade desiste quando a mira não encosta em nada; o corpo da mineradora precisa contar como alvo. */
+    public static HitResult alvo(HitResult atual) {
+        var mc = Minecraft.getInstance();
+        if (atual != null || mc.level == null || mc.player == null) return atual;
+        var maquina = noCaminho(mc);
+        return maquina == null ? null : new BlockHitResult(Vec3.atCenterOf(maquina.barril), Direction.UP, maquina.barril, false);
+    }
+
+    private static final String[] NIVEIS = {"", "I", "II", "III", "IV", "V"};
+    /** O corpo da máquina fica no bloco de cima do barril e traz o nível no nome do modelo: corpo_3. */
+    private static ItemStack mineradora(net.minecraft.core.BlockPos barril) {
+        for (var peca : Minecraft.getInstance().level.getEntitiesOfClass(Display.ItemDisplay.class, new AABB(barril.above()))) {
+            if (peca.itemRenderState() == null) continue;
+            var modelo = peca.itemRenderState().itemStack().get(DataComponents.ITEM_MODEL);
+            if (modelo == null || !modelo.getNamespace().equals("galaxico_mineradora") || !modelo.getPath().matches("corpo_[1-5]")) continue;
+            int nivel = modelo.getPath().charAt(6) - '0';
+            indexar();
+            var item = porId.containsKey("mineradora") ? porId.get("mineradora").copy() : new ItemStack(Items.PAPER);
+            item.set(DataComponents.CUSTOM_NAME, Component.literal("Mineradora Automática · nível " + NIVEIS[nivel]).withStyle(e -> e.withItalic(false)));
+            item.set(DataComponents.ITEM_MODEL, Identifier.fromNamespaceAndPath("galaxico_mineradora", "maquina_" + nivel));
+            return item;
+        }
+        return null;
     }
 
     /** Meio bloco invisível do hangar. O jogador não consegue a laje petrificada, e a fogueira de almas só é nossa apagada. */

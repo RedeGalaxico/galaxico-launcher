@@ -19,6 +19,7 @@ public final class Sons {
     private Sons() { }
     private static Identifier id(String n) { return Identifier.fromNamespaceAndPath("galaxico_sons", n); }
 
+    public static void clique() { tocar("toque"); }
     static void tocar(String n) { tocar(n, 1, 1); }
     static void tocar(String n, float volume, float tom) {
         Minecraft.getInstance().getSoundManager().play(new SimpleSoundInstance(id(n), SoundSource.UI, volume, tom, RandomSource.create(), false, 0, SoundInstance.Attenuation.NONE, 0, 0, 0, true));
@@ -57,11 +58,75 @@ public final class Sons {
         }
     }
 
+    /** Telas em que o clique do jogo vira o do Galáxico: as nossas e os diálogos do servidor. */
+    public static boolean nossaTela() {
+        var t = Minecraft.getInstance().gui.screen();
+        return t instanceof net.minecraft.client.gui.screens.dialog.DialogScreen || t != null && t.getClass().getName().startsWith("br.com.galaxico.");
+    }
+
+    /** Diálogos, terrenos e editor de HUD não têm som próprio de entrada e saída; passar de um para outro não repete a abertura. */
+    private static long saiu;
+    static void ligar() {
+        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((mc, tela, w, h) -> {
+            if (!(tela instanceof net.minecraft.client.gui.screens.dialog.DialogScreen || tela instanceof TelaTerreno || tela instanceof EditorHuds)) return;
+            if (tela != aberta && System.currentTimeMillis() - saiu > 400) tocar("abre");
+            aberta = tela;
+            net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.remove(tela).register(t -> {
+                if (aberta != t) return;
+                aberta = null; saiu = System.currentTimeMillis();
+                mc.schedule(() -> { if (!nossaTela()) tocar("fecha"); });
+            });
+        });
+    }
+    private static net.minecraft.client.gui.screens.Screen aberta;
+
+    /** Som contínuo da broca. O servidor avisa a cada dois segundos de trabalho; sem aviso, a máquina parou ou ficou longe. */
+    private static final java.util.Map<net.minecraft.core.BlockPos, Broca> BROCAS = new java.util.HashMap<>();
+    public static boolean broca(Identifier som, double x, double y, double z) {
+        if (!som.getNamespace().equals("galaxico_sons") || !som.getPath().startsWith("broca_")) return false;
+        var onde = net.minecraft.core.BlockPos.containing(x, y, z);
+        var b = BROCAS.get(onde);
+        if (b == null || b.isStopped() || !b.nome.equals(som.getPath())) {
+            if (b != null) b.prazo = 0;
+            BROCAS.values().removeIf(Broca::isStopped);
+            BROCAS.put(onde, b = new Broca(som.getPath(), onde));
+            Minecraft.getInstance().getSoundManager().play(b);
+        }
+        b.prazo = 60;
+        return true;
+    }
+    private static final class Broca extends AbstractTickableSoundInstance {
+        final String nome; int prazo = 60;
+        Broca(String nome, net.minecraft.core.BlockPos p) {
+            super(SoundEvent.createVariableRangeEvent(id(nome)), SoundSource.BLOCKS, RandomSource.create());
+            this.nome = nome; looping = true; delay = 0; volume = .01f; x = p.getX() + .5; y = p.getY() + 1.2; z = p.getZ() + .5;
+            // Duas máquinas iguais lado a lado não soam como uma só.
+            pitch = .97f + Math.floorMod(p.hashCode(), 7) * .01f;
+        }
+        @Override public boolean canStartSilent() { return true; }
+        @Override public void tick() {
+            var nivel = Minecraft.getInstance().level;
+            if (nivel == null) { stop(); return; }
+            prazo--;
+            volume += ((prazo > 0 ? .5f : 0) - volume) * .12f;
+            if (prazo <= 0 && volume < .01f) stop();
+        }
+    }
+
     /** true quando a tela já tocou o som dela e o do servidor deve calar. */
-    public static boolean trocar(Identifier som) {
-        if (!som.getNamespace().startsWith("galaxico_") || !som.getNamespace().endsWith("_66") || !(Minecraft.getInstance().gui.screen() instanceof BancadaTela b)) return false;
+    public static boolean trocar(Identifier som, boolean interfaceDoServidor) {
+        // Clique pedido pelo servidor: relógio do jetpack, painel de terrenos, rotas e menus.
+        if (som.getNamespace().equals("minecraft") && som.getPath().equals("ui.button.click")) { tocar("toque"); return true; }
+        if (!som.getNamespace().startsWith("galaxico_") || !som.getNamespace().endsWith("_66") || !interfaceDoServidor) return false;
         String n = som.getPath();
-        if (n.equals("ui_negado")) { b.negar(); return true; }
-        return n.equals("ui_aba") || n.equals("ui_clique") || n.endsWith("_concluido") || n.endsWith("_abre") && b.recente();
+        n = n.substring(n.lastIndexOf('.') + 1);
+        if (Minecraft.getInstance().gui.screen() instanceof BancadaTela b) {
+            // A tela já toca abertura, cliques, trabalho e conclusão; daqui só interessam a recusa e a troca de visual.
+            if (n.equals("ui_negado")) b.negar();
+            else if (n.endsWith("_aparencia") || n.endsWith("_ensaio")) tocar("diario_no");
+        } else if (n.equals("ui_clique") || n.equals("clique")) tocar("toque");
+        else if (n.equals("ui_aba")) tocar("aba");
+        else if (n.equals("ui_negado")) tocar("negado");
+        return true;
     }
 }

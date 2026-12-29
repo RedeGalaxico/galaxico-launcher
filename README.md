@@ -2,6 +2,10 @@
 
 O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
 
+## Sons novos e correções da mineradora (2.10.72)
+
+Todas as interfaces usam o mesmo conjunto de sons, em `galaxico_sons`, e cada nível da Mineradora Automática tem um som próprio de broca. O Jade mostra o nome e o nível da máquina na base e na broca. A visualização 3D da bancada mostra também os itens novos, e 32 materiais ganharam arte própria.
+
 ## Mineradora Automática e níveis das bancadas (2.10.71)
 
 A Mineradora Automática produz fragmentos de minério e sobe até o nível V. Os modelos ficam em `galaxico_mineradora`; a textura média está nesse espaço de nomes, e a alta e a baixa vão em `galaxico/mineradora-alta.zip` e `galaxico/mineradora-baixa.zip`, escolhidas pela qualidade de texturas dos itens. As bancadas e a Bancada de Hangar ganharam uma tela de melhoria. O visor 3D das bancadas não prende mais a pose de um item no seguinte.

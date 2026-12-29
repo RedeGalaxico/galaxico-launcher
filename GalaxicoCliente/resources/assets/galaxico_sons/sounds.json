@@ -2,13 +2,20 @@
  "foco": {
   "sounds": [
    {
-    "name": "galaxico_sons:foco1"
+    "name": "galaxico_sons:foco1",
+    "pitch": 1
    },
    {
-    "name": "galaxico_sons:foco2"
+    "name": "galaxico_sons:foco1",
+    "pitch": 1.07
    },
    {
-    "name": "galaxico_sons:foco3"
+    "name": "galaxico_sons:foco2",
+    "pitch": 1
+   },
+   {
+    "name": "galaxico_sons:foco2",
+    "pitch": 1.07
    }
   ]
  },
@@ -39,79 +46,65 @@
    }
   ]
  },
- "diario_abre": {
+ "abre": {
   "sounds": [
    {
-    "name": "galaxico_sons:diario_abre"
+    "name": "galaxico_sons:abre"
    }
   ]
  },
- "diario_fecha": {
+ "fecha": {
   "sounds": [
    {
-    "name": "galaxico_sons:diario_fecha"
+    "name": "galaxico_sons:fecha"
    }
   ]
  },
- "diario_no": {
+ "pagina": {
   "sounds": [
    {
-    "name": "galaxico_sons:diario_no1"
+    "name": "galaxico_sons:pagina"
+   }
+  ]
+ },
+ "ponto": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:ponto1"
    },
    {
-    "name": "galaxico_sons:diario_no2"
+    "name": "galaxico_sons:ponto2"
    },
    {
-    "name": "galaxico_sons:diario_no3"
+    "name": "galaxico_sons:ponto3"
    }
   ]
  },
- "diario_trancado": {
+ "objetivo": {
   "sounds": [
    {
-    "name": "galaxico_sons:diario_trancado"
+    "name": "galaxico_sons:objetivo"
    }
   ]
  },
- "diario_planeta": {
+ "planeta": {
   "sounds": [
    {
-    "name": "galaxico_sons:diario_planeta"
+    "name": "galaxico_sons:planeta"
    }
   ]
  },
- "diario_pagina": {
+ "conclui": {
   "sounds": [
    {
-    "name": "galaxico_sons:diario_pagina"
+    "name": "galaxico_sons:conclui"
    }
   ]
  },
- "diario_seguir": {
+ "pronto": {
   "sounds": [
    {
-    "name": "galaxico_sons:diario_seguir"
-   }
-  ]
- },
- "diario_escolha": {
-  "sounds": [
-   {
-    "name": "galaxico_sons:diario_escolha"
-   }
-  ]
- },
- "diario_objetivo": {
-  "sounds": [
-   {
-    "name": "galaxico_sons:diario_objetivo"
-   }
-  ]
- },
- "diario_conclui": {
-  "sounds": [
-   {
-    "name": "galaxico_sons:diario_conclui"
+    "name": "galaxico_sons:pronto"
    }
   ]
  },
@@ -122,171 +115,306 @@
    }
   ]
  },
- "laminas_abre": {
+ "trabalho": {
   "sounds": [
    {
-    "name": "galaxico_sons:laminas_abre"
+    "name": "galaxico_sons:trabalho"
    }
   ]
  },
- "laminas_trabalho": {
+ "broca_1": {
   "sounds": [
    {
-    "name": "galaxico_sons:laminas_trabalho"
+    "name": "galaxico_sons:broca_1",
+    "attenuation_distance": 16
+   }
+  ]
+ },
+ "broca_2": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:broca_2",
+    "attenuation_distance": 16
+   }
+  ]
+ },
+ "broca_3": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:broca_3",
+    "attenuation_distance": 16
+   }
+  ]
+ },
+ "broca_4": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:broca_4",
+    "attenuation_distance": 16
+   }
+  ]
+ },
+ "broca_5": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:broca_5",
+    "attenuation_distance": 16
+   }
+  ]
+ },
+ "laminas_abre": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:abre"
    }
   ]
  },
  "laminas_pronto": {
   "sounds": [
    {
-    "name": "galaxico_sons:laminas_pronto"
+    "name": "galaxico_sons:pronto"
+   }
+  ]
+ },
+ "laminas_trabalho": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:trabalho"
    }
   ]
  },
  "ferramentas_abre": {
   "sounds": [
    {
-    "name": "galaxico_sons:ferramentas_abre"
-   }
-  ]
- },
- "ferramentas_trabalho": {
-  "sounds": [
-   {
-    "name": "galaxico_sons:ferramentas_trabalho"
+    "name": "galaxico_sons:abre"
    }
   ]
  },
  "ferramentas_pronto": {
   "sounds": [
    {
-    "name": "galaxico_sons:ferramentas_pronto"
+    "name": "galaxico_sons:pronto"
+   }
+  ]
+ },
+ "ferramentas_trabalho": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:trabalho"
    }
   ]
  },
  "armamentos_abre": {
   "sounds": [
    {
-    "name": "galaxico_sons:armamentos_abre"
-   }
-  ]
- },
- "armamentos_trabalho": {
-  "sounds": [
-   {
-    "name": "galaxico_sons:armamentos_trabalho"
+    "name": "galaxico_sons:abre"
    }
   ]
  },
  "armamentos_pronto": {
   "sounds": [
    {
-    "name": "galaxico_sons:armamentos_pronto"
+    "name": "galaxico_sons:pronto"
+   }
+  ]
+ },
+ "armamentos_trabalho": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:trabalho"
    }
   ]
  },
  "forja_abre": {
   "sounds": [
    {
-    "name": "galaxico_sons:forja_abre"
-   }
-  ]
- },
- "forja_trabalho": {
-  "sounds": [
-   {
-    "name": "galaxico_sons:forja_trabalho"
+    "name": "galaxico_sons:abre"
    }
   ]
  },
  "forja_pronto": {
   "sounds": [
    {
-    "name": "galaxico_sons:forja_pronto"
+    "name": "galaxico_sons:pronto"
+   }
+  ]
+ },
+ "forja_trabalho": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:trabalho"
    }
   ]
  },
  "oficina_abre": {
   "sounds": [
    {
-    "name": "galaxico_sons:oficina_abre"
-   }
-  ]
- },
- "oficina_trabalho": {
-  "sounds": [
-   {
-    "name": "galaxico_sons:oficina_trabalho"
+    "name": "galaxico_sons:abre"
    }
   ]
  },
  "oficina_pronto": {
   "sounds": [
    {
-    "name": "galaxico_sons:oficina_pronto"
+    "name": "galaxico_sons:pronto"
+   }
+  ]
+ },
+ "oficina_trabalho": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:trabalho"
    }
   ]
  },
  "acabamentos_abre": {
   "sounds": [
    {
-    "name": "galaxico_sons:acabamentos_abre"
-   }
-  ]
- },
- "acabamentos_trabalho": {
-  "sounds": [
-   {
-    "name": "galaxico_sons:acabamentos_trabalho"
+    "name": "galaxico_sons:abre"
    }
   ]
  },
  "acabamentos_pronto": {
   "sounds": [
    {
-    "name": "galaxico_sons:acabamentos_pronto"
+    "name": "galaxico_sons:pronto"
+   }
+  ]
+ },
+ "acabamentos_trabalho": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:trabalho"
    }
   ]
  },
  "montagem_abre": {
   "sounds": [
    {
-    "name": "galaxico_sons:montagem_abre"
-   }
-  ]
- },
- "montagem_trabalho": {
-  "sounds": [
-   {
-    "name": "galaxico_sons:montagem_trabalho"
+    "name": "galaxico_sons:abre"
    }
   ]
  },
  "montagem_pronto": {
   "sounds": [
    {
-    "name": "galaxico_sons:montagem_pronto"
+    "name": "galaxico_sons:pronto"
+   }
+  ]
+ },
+ "montagem_trabalho": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:trabalho"
    }
   ]
  },
  "hangar_abre": {
   "sounds": [
    {
-    "name": "galaxico_sons:hangar_abre"
-   }
-  ]
- },
- "hangar_trabalho": {
-  "sounds": [
-   {
-    "name": "galaxico_sons:hangar_trabalho"
+    "name": "galaxico_sons:abre"
    }
   ]
  },
  "hangar_pronto": {
   "sounds": [
    {
-    "name": "galaxico_sons:hangar_pronto"
+    "name": "galaxico_sons:pronto"
+   }
+  ]
+ },
+ "hangar_trabalho": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:trabalho"
+   }
+  ]
+ },
+ "diario_abre": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:abre"
+   }
+  ]
+ },
+ "diario_fecha": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:fecha"
+   }
+  ]
+ },
+ "diario_pagina": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:pagina"
+   }
+  ]
+ },
+ "diario_no": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:ponto1"
+   },
+   {
+    "name": "galaxico_sons:ponto2"
+   },
+   {
+    "name": "galaxico_sons:ponto3"
+   }
+  ]
+ },
+ "diario_escolha": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:ponto1"
+   },
+   {
+    "name": "galaxico_sons:ponto2"
+   },
+   {
+    "name": "galaxico_sons:ponto3"
+   }
+  ]
+ },
+ "diario_seguir": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:toque1"
+   },
+   {
+    "name": "galaxico_sons:toque2"
+   },
+   {
+    "name": "galaxico_sons:toque3"
+   }
+  ]
+ },
+ "diario_objetivo": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:objetivo"
+   }
+  ]
+ },
+ "diario_planeta": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:planeta"
+   }
+  ]
+ },
+ "diario_conclui": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:conclui"
+   }
+  ]
+ },
+ "diario_trancado": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:negado"
    }
   ]
  }

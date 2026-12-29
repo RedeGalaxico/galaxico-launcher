@@ -342,7 +342,7 @@ public final class TelaTerreno extends Screen {
         if (e.button() != InputConstants.MOUSE_BUTTON_LEFT) return false;
         int antes = campo;
         for (int i = botoes.size() - 1; i >= 0; i--) if (botoes.get(i).sob(e.x(), e.y())) {
-            minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1f));
+            Sons.tocar("toque");
             botoes.get(i).acao.run(); return true;
         }
         if (antes >= 0) largar();

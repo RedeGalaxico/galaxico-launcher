@@ -43,7 +43,7 @@ public final class GalaxicoCliente implements ClientModInitializer {
         };
         public Type<Pronto> type(){return TYPE;}
     }
-    @Override public void onInitializeClient() { br.com.galaxico.cliente.anim.FerrumFX.init();
+    @Override public void onInitializeClient() { Sons.ligar(); br.com.galaxico.cliente.anim.FerrumFX.init();
         Opcoes.carregar();
         Huds.carregar();
         Telas.iniciar();

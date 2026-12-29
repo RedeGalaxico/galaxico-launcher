@@ -289,8 +289,8 @@ public final class BancadaTela extends Screen {
     @Override public void removed() {
         if (atras == this) return;
         // A caixa do código de cor é um Dialog que o próprio terminal abriu: ele continua valendo no servidor.
-        if (bancada.equals("galaxico_terminal_66")) minecraft().schedule(() -> { if (minecraft().gui.screen() instanceof net.minecraft.client.gui.screens.dialog.DialogScreen<?>) Sons.parar(); else if (minecraft().gui.screen() != this) { Sons.tocar("toque", .8f, .7f); encerrar(); } });
-        else { Sons.tocar("toque", .8f, .7f); encerrar(); }
+        if (bancada.equals("galaxico_terminal_66")) minecraft().schedule(() -> { if (minecraft().gui.screen() instanceof net.minecraft.client.gui.screens.dialog.DialogScreen<?>) Sons.parar(); else if (minecraft().gui.screen() != this) { Sons.tocar("fecha"); encerrar(); } });
+        else { Sons.tocar("fecha"); encerrar(); }
     }
     @Override public void added() { super.added(); if (atras == this) atras = null; }
     /** A bancada fechou no servidor enquanto o JEI estava na frente. */
@@ -1106,6 +1106,8 @@ public final class BancadaTela extends Screen {
             for (var t : serie("b/")) if (!t.vivo()) {
                 aoVivo(g, icone(63 + indice(t)), cx, cy, lado); return;
             }
+            // Bancada de Ferramentas: a prateleira tem outro nome e começa no ícone 8.
+            for (var t : serie("base/slot/")) if (!t.vivo()) { aoVivo(g, icone(8 + indice(t)), cx, cy, lado); return; }
             return;
         }
         if (m == null || !m.getNamespace().equals("galaxico_visor_66")) { aoVivo(g, visor, cx, cy, lado); return; }
