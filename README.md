@@ -2,6 +2,10 @@
 
 O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
 
+## Missões novas e árvore de habilidades (2.10.75)
+
+O Diário tem uma árvore de missões maior, com ramos opcionais. O mouse em cima de um item mostra para que ele serve, e R abre a receita no JEI. `/skills` e `/habilidades` abrem a árvore de habilidades.
+
 ## Quatro cores nas naves, ajuda e loja (2.10.74)
 
 A pintura das naves ganhou a cor terciária, do metal de destaque. Na Bancada de Hangar dá para escolher as quatro cores, ver a nave pronta e aplicar tudo de uma vez. Pintar exige a Licença de pintura livre, do site. A ajuda e a loja abrem em telas próprias do mod.

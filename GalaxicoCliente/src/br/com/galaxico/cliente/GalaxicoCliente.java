@@ -55,6 +55,7 @@ public final class GalaxicoCliente implements ClientModInitializer {
         br.com.galaxico.cliente.itens.Itens3D.registrar();
         br.com.galaxico.cliente.jei.Receitas.registrar();
         MapaMissoes.registrar();
+        ArvoreHabilidades.registrar();
         BancadaTela.registrar();
         RotasTela.registrar();
         LimiteVoo.registrar();

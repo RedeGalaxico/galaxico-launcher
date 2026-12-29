@@ -1,5 +1,6 @@
 package br.com.galaxico.cliente;
 
+import br.com.galaxico.cliente.jei.Atalhos;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -44,9 +45,10 @@ public final class MapaMissoes extends Screen {
     static final int BLOQUEADA = 0, ABERTA = 1, FEITA = 2, TOPO = 34, BASE = 48;
     static final Identifier LOGO = Identifier.fromNamespaceAndPath("galaxico", "carregamento/logo.png"), CEU = id("ceu");
     private static final List<String> ORDEM = List.of("naris", "ferrum", "viridia", "aurea", "pelagia", "ignea", "umbra", "aster");
-    private static final int MAPA_X = 5400, MAPA_Y = 540;
+    /** Tamanho do mapa, tirado dos pontos que o servidor manda. */
+    private int mapaX = 5400, mapaY = 540;
 
-    private static final Set<String> PLANETARIO = Set.of("principal", "ponte", "cadeia", "mundo", "frota", "guia");
+    private static final Set<String> PLANETARIO = Set.of("principal", "ponte", "cadeia", "mundo", "frota", "guia", "ramo");
     private static final Map<String, Identifier> ARTE = new HashMap<>();
     static Identifier arte(String n) { return ARTE.computeIfAbsent(n, MapaMissoes::id); }
 
@@ -135,10 +137,10 @@ public final class MapaMissoes extends Screen {
         Botao(int x, int y, int w, int h, String nome, String dica, int cor, boolean cheio, Runnable acao) { this(x, y, w, h, nome, dica, cor, cheio, acao, null, false, false); }
         boolean sob(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
     }
-    private record Linha(FormattedCharSequence texto, int cor, int recuo, ItemStack item, int altura, String dica) {
-        Linha(FormattedCharSequence texto, int cor, int recuo, ItemStack item, int altura) { this(texto, cor, recuo, item, altura, ""); }
+    private record Linha(FormattedCharSequence texto, int cor, int recuo, ItemStack item, int altura, String dica, String eco) {
+        Linha(FormattedCharSequence texto, int cor, int recuo, ItemStack item, int altura) { this(texto, cor, recuo, item, altura, "", ""); }
     }
-    private record Selo(String mundo, int x, int y, int feitas, int total) { }
+    private record Selo(String mundo, int x, int y, int feitas, int total, int centro, int inicio, int de, int ate) { }
 
     private final Map<String, No> nos = new LinkedHashMap<>();
     private final List<Selo> selos = new ArrayList<>();
@@ -160,7 +162,7 @@ public final class MapaMissoes extends Screen {
     /** Missões já concluídas na última vez que o mapa chegou, para festejar as novas. */
     private static final Set<String> CONCLUIDAS = new HashSet<>();
     private static boolean conhecidas; private static long festejou;
-    private int mouseX, mouseY; private String dicaItem = "", focado = "", som = "";
+    private int mouseX, mouseY; private String dicaItem = "", ecoItem = "", nomeItem = "", focado = "", som = "";
 
     /** true quando há missão concluída desde a última abertura. */
     private boolean mapa(JsonObject j) {
@@ -174,19 +176,26 @@ public final class MapaMissoes extends Screen {
             for (var p : o.getAsJsonArray("p")) n.pais.add(p.getAsString());
             nos.put(n.id, n);
         }
+        mapaX = 400; mapaY = 200;
+        for (var n : nos.values()) { mapaX = Math.max(mapaX, n.x); mapaY = Math.max(mapaY, Math.abs(n.y) + 60); }
         boolean nova = false; int antes = CONCLUIDAS.size();
         for (var n : nos.values()) if (n.estado == FEITA) nova |= CONCLUIDAS.add(n.id);
         // Outro personagem ou servidor: a lista antiga não vale.
         if (CONCLUIDAS.removeIf(i -> nos.get(i) == null || nos.get(i).estado != FEITA)) nova = false;
         nova &= conhecidas && CONCLUIDAS.size() - antes <= 3; conhecidas = true;
         for (var w : ORDEM) {
-            int soma = 0, qtd = 0, topo = Integer.MAX_VALUE, base = Integer.MIN_VALUE, f = 0, t = 0;
+            int soma = 0, qtd = 0, topo = Integer.MAX_VALUE, base = Integer.MIN_VALUE, f = 0, t = 0, centro = 0, de = Integer.MAX_VALUE, ate = Integer.MIN_VALUE; No atual = null;
             for (var n : nos.values()) if (n.mundo.equals(w)) {
                 t++; if (n.estado == FEITA) f++;
                 topo = Math.min(topo, n.y); base = Math.max(base, n.y);
-                if (n.cat.equals("principal")) { soma += n.x; qtd++; }
+                if (n.cat.equals("principal")) {
+                    soma += n.x; centro += n.y; qtd++; de = Math.min(de, n.x); ate = Math.max(ate, n.x);
+                    // Ir até o planeta leva à etapa em que o jogador está nele.
+                    if (atual == null || atual.estado == FEITA && n.x > atual.x) atual = n;
+                    else if (n.estado != FEITA && n.x < atual.x && atual.estado != FEITA) atual = n;
+                }
             }
-            if (qtd > 0) selos.add(new Selo(w, soma / qtd, w.equals("aurea") || w.equals("umbra") ? base + 62 : topo - 62, f, t));
+            if (qtd > 0) selos.add(new Selo(w, soma / qtd, w.equals("aurea") || w.equals("umbra") ? base + 62 : topo - 62, f, t, centro / qtd, atual.x, de, ate));
         }
         return nova;
     }
@@ -205,7 +214,7 @@ public final class MapaMissoes extends Screen {
     private int esq() { return colunaL() + 6; }
     private int dir() { return width - painelL(); }
     private int chao() { return height - BASE; }
-    private float zoomMin() { return Math.min(.3f, (dir() - esq() - 24) / 5500f); }
+    private float zoomMin() { return Math.min(.3f, (dir() - esq() - 24) / (mapaX + 160f)); }
 
     private void centrar(No n, boolean agora) {
         if (n == null) return;
@@ -214,7 +223,25 @@ public final class MapaMissoes extends Screen {
     }
 
     @Override public boolean isPauseScreen() { return false; }
-    @Override public void removed() { zoomSalvo = alvoZoom; figuras.soltar(); Sons.tocar("diario_fecha"); }
+    @Override public void removed() { zoomSalvo = alvoZoom; figuras.soltar(); if (!consultando) Sons.tocar("diario_fecha"); }
+    @Override public void added() { super.added(); consultando = false; }
+
+    // ---- JEI -----------------------------------------------------------------
+
+    /** O JEI está na frente e volta para este mapa ao fechar. */
+    private boolean consultando;
+    private ItemStack real() { return ecoItem.isEmpty() ? ItemStack.EMPTY : Atalhos.achar("eco:" + ecoItem, nomeItem.replaceFirst("^[0-9]+× ", ""), false); }
+    private boolean consultar(boolean usos) {
+        var s = real();
+        if (s.isEmpty()) return false;
+        consultando = true;
+        Atalhos.abrir(s, usos);
+        if (minecraft.gui.screen() == this) {
+            consultando = false;
+            aviso = Component.translatable(usos ? "galaxico.bancada.sem_usos" : "galaxico.bancada.sem_receita", s.getHoverName()); avisoAte = System.currentTimeMillis() + 5000;
+        }
+        return true;
+    }
     @Override public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float dt) { }
 
     /** Pelo canal do mod: um comando por clique conta como spam. */
@@ -273,7 +300,7 @@ public final class MapaMissoes extends Screen {
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float dt) {
-        botoes.clear(); mouseX = mx; mouseY = my; dicaItem = "";
+        botoes.clear(); mouseX = mx; mouseY = my; dicaItem = ecoItem = nomeItem = "";
         boolean mapa = !nos.isEmpty(), livre = pagina == null && povo == null;
         if (!mapa) g.fill(0, 0, width, height, 0xa005080f);
         else {
@@ -298,7 +325,12 @@ public final class MapaMissoes extends Screen {
             focar(sob != null ? sob.id : null);
             if (sob != null && !arrastando) { g.nextStratum(); balao(g, sob, mx, my); }
         }
-        if (!livre) dicaItem = "";
+        if (!livre) dicaItem = ecoItem = "";
+        if (!ecoItem.isEmpty() && Atalhos.ativo()) {
+            // Só promete a receita quando o JEI conhece o item.
+            String t = Atalhos.teclaReceita();
+            if (!t.isEmpty() && !real().isEmpty()) dicaItem += "\n" + I18n.get("galaxico.bancada.tecla_receita", t);
+        }
         if (povo != null) { g.nextStratum(); botoes.clear(); povo(g); g.nextStratum(); for (var b : botoes) botao(g, b, b.sob(mx, my)); }
         else if (pagina != null) { g.nextStratum(); botoes.clear(); pagina(g); g.nextStratum(); for (var b : botoes) botao(g, b, b.sob(mx, my)); }
         for (var b : botoes) if (b.sob(mx, my) && !b.dica.isBlank() && !b.dica.equals(b.nome)) { g.nextStratum(); dica(g, b.dica, mx, my); }
@@ -327,8 +359,7 @@ public final class MapaMissoes extends Screen {
             g.blit(RenderPipelines.GUI_TEXTURED, CEU, x, y, 0f, 0f, 512, 256, 512, 256, 512, 256, -1);
         g.enableScissor(0, TOPO, width, height);
         if (zoom >= .3f) for (var s : selos) {
-            boolean baixo = s.mundo.equals("aurea") || s.mundo.equals("umbra");
-            float x = telaX(s.x), y = telaY(s.y + (baixo ? -190 : 190)), r = 300 * zoom;
+            float x = telaX(s.x), y = telaY(s.centro), r = 300 * zoom;
             if (x + r * 1.6f < 0 || x - r * 1.6f > width) continue;
             sprite(g, BRILHO, x, y, r * 1.7f, alfa(CORES.get(s.mundo), .22f));
             sprite(g, arte(s.mundo + "_g"), 256, x, y, r, s.feitas > 0 || s.mundo.equals(mundo) ? 0xff465058 : 0xff283036);
@@ -400,9 +431,10 @@ public final class MapaMissoes extends Screen {
             float x = telaX(n.x), y = telaY(n.y);
             if (x < -80 || x > limite + 80 || y < -20 || y > height + 20) continue;
             boolean nota = n.id.equals(escolhido) || n.id.equals(foco);
-            if (n.tronco() && (zoom >= .92f || nota && zoom > .5f)) {
+            boolean opcional = n.cat.equals("ramo") && (zoom >= 1.45f || nota && zoom > .5f);
+            if (n.tronco() && (zoom >= .92f || nota && zoom > .5f) || opcional) {
                 var ls = font.split(Component.literal(n.nome), 84);
-                float e = Math.clamp(zoom * .62f, .6f, 1f), ly = y + n.raio() * Math.min(zoom, 2f) * 1.25f + 3;
+                float e = opcional ? Math.clamp(zoom * .4f, .55f, .8f) : Math.clamp(zoom * .62f, .6f, 1f), ly = y + n.raio() * Math.min(zoom, 2f) * 1.25f + 3;
                 boolean acima = n.cat.equals("ponte") && n.id.endsWith("_p1") && !n.mundo.equals("aurea") && !n.mundo.equals("umbra");
                 if (acima) ly = y - n.raio() * Math.min(zoom, 2f) * 1.3f - ls.size() * 9 * e - 2;
                 int cor = n.estado == BLOQUEADA ? APAGADO : n.id.equals(foco) ? OURO : MARFIM;
@@ -487,20 +519,19 @@ public final class MapaMissoes extends Screen {
             String id = ORDEM.get(i); int y = y0 + 7 + i * passo;
             var s = selos.stream().filter(q -> q.mundo.equals(id)).findFirst().orElse(null);
             if (s == null) continue;
-            boolean perto = Math.abs(camX - s.x) < 380 && (Math.abs(centroY(id)) < 100 || Math.signum(centroY(id)) == Math.signum(camY) && Math.abs(camY) > 100);
+            boolean perto = camX > s.de - 90 && camX < s.ate + 90 && selos.stream().noneMatch(q -> q != s && camX > q.de - 90 && camX < q.ate + 90 && Math.abs(camY - q.centro) < Math.abs(camY - s.centro));
             String cheio = PLANETAS.get(id) + " · " + I18n.get("galaxico.mapa.missoes", s.feitas, s.total) + (id.equals(mundo) ? "\n" + I18n.get("galaxico.mapa.aqui") : "");
             botoes.add(new Botao(8, y, w - 10, passo - 1, id, cheio, 0, false, () -> irPlaneta(id), arte(id), perto, false));
         }
     }
-    private float centroY(String m) { return m.equals("viridia") || m.equals("ignea") ? -330 : m.equals("aurea") || m.equals("umbra") ? 330 : 0; }
     private void irPlaneta(String m) {
         som = "diario_planeta";
-        for (var s : selos) if (s.mundo.equals(m)) { alvoX = s.x; alvoY = centroY(m); alvoZoom = Math.clamp((dir() - esq()) / 820f, .5f, 1.1f); deslizando = true; }
+        for (var s : selos) if (s.mundo.equals(m)) { alvoX = s.inicio; alvoY = s.centro; alvoZoom = Math.clamp((dir() - esq()) / 820f, .5f, 1.1f); deslizando = true; }
     }
 
     private void andar(float dx, float dy) {
         if (!deslizando) { alvoX = camX; alvoY = camY; }
-        alvoX = Math.clamp(alvoX + dx / zoom, 0, MAPA_X); alvoY = Math.clamp(alvoY + dy / zoom, -MAPA_Y, MAPA_Y); deslizando = true;
+        alvoX = Math.clamp(alvoX + dx / zoom, 0, mapaX); alvoY = Math.clamp(alvoY + dy / zoom, -mapaY, mapaY); deslizando = true;
     }
     private void aproximar(float f) { alvoZoom = Math.clamp(alvoZoom * f, zoomMin(), 2.2f); }
 
@@ -512,7 +543,7 @@ public final class MapaMissoes extends Screen {
         botoes.add(new Botao(x0 + 9, y, b, b, "", I18n.get("galaxico.mapa.nav.esquerda"), MENTA, false, () -> andar(-9, 0), arte("esquerda"), false, true));
         zoomL = l > 430 ? 58 : l > 330 ? 40 : 0;
         int fim = x0 + l - 9;
-        botoes.add(new Botao(fim - b, y, b, b, "", I18n.get("galaxico.mapa.nav.tudo"), MENTA, false, () -> { alvoZoom = zoomMin(); alvoX = 2690; alvoY = 0; deslizando = true; }, arte("tudo"), false, false));
+        botoes.add(new Botao(fim - b, y, b, b, "", I18n.get("galaxico.mapa.nav.tudo"), MENTA, false, () -> { alvoZoom = zoomMin(); alvoX = mapaX / 2f; alvoY = 0; deslizando = true; }, arte("tudo"), false, false));
         botoes.add(new Botao(fim - b * 2 - 2, y, b, b, "", I18n.get("galaxico.mapa.nav.atual"), OURO, false, this::irAtual, arte("alvo"), false, false));
         int zx = fim - b * 2 - 8 - b;
         botoes.add(new Botao(zx, y, b, b, "", I18n.get("galaxico.mapa.nav.mais"), MENTA, false, () -> aproximar(1.035f), arte("mais"), false, true));
@@ -544,11 +575,11 @@ public final class MapaMissoes extends Screen {
         if (bx > ax + 2 && by > ay + 2) { g.fill(ax, ay, bx, by, 0x20fff0d6); g.outline(ax, ay, bx - ax, by - ay, 0xfffff0d6); }
         g.disableScissor();
     }
-    private int miniPx(float x) { return miniX + 5 + Math.round(Math.max(-1000, x) / 5367f * (miniL - 12)); }
-    private int miniPy(float y) { return miniY + miniA / 2 + Math.round(y / 1080f * (miniA - 4)); }
+    private int miniPx(float x) { return miniX + 5 + Math.round(Math.max(-1000, x) / mapaX * (miniL - 12)); }
+    private int miniPy(float y) { return miniY + miniA / 2 + Math.round(y / (mapaY * 2f) * (miniA - 4)); }
     private void irMini(double mx, double my) {
-        alvoX = Math.clamp((float) (mx - miniX - 5) / (miniL - 12) * 5367f, 0, MAPA_X);
-        alvoY = Math.clamp((float) (my - miniY - miniA / 2f) / (miniA - 4) * 1080f, -MAPA_Y, MAPA_Y); deslizando = true;
+        alvoX = Math.clamp((float) (mx - miniX - 5) / (miniL - 12) * mapaX, 0, mapaX);
+        alvoY = Math.clamp((float) (my - miniY - miniA / 2f) / (miniA - 4) * mapaY * 2, -mapaY, mapaY); deslizando = true;
     }
     private void puxarZoom(double mx) { alvoZoom = zoomMin() * (float) Math.pow(2.2f / zoomMin(), Math.clamp((mx - zoomX - 3) / (zoomL - 6), 0d, 1d)); }
     private void irAtual() {
@@ -665,14 +696,21 @@ public final class MapaMissoes extends Screen {
                 r.add(new Linha(Component.literal(ok ? "✔" : "◇").getVisualOrderText(), ok ? MENTA : OURO, 0, null, 0));
                 juntar(r, texto(o, "n"), ok ? MENTA : OURO, 11, w);
                 if (o.has("d")) { r.removeLast(); juntar(r, texto(o, "d"), NEVOA, 11, w); }
+                if (o.has("it")) for (var q : o.getAsJsonArray("it")) {
+                    var i = q.getAsJsonObject(); boolean tem = i.has("ok") && i.get("ok").getAsBoolean();
+                    item(r, i, tem ? MENTA : MARFIM, w, tem ? "✔ " : "");
+                }
             }
         }
         if (detalhe.has("fim") && !texto(detalhe, "fim").isBlank()) { secao(r, "fim"); juntar(r, texto(detalhe, "fim"), NEVOA, 0, w); }
         if (detalhe.has("premio")) { secao(r, "premio"); juntar(r, texto(detalhe, "premio"), MENTA, 0, w); }
         var itens = detalhe.has("itens") ? detalhe.getAsJsonArray("itens") : new JsonArray();
         if (!itens.isEmpty()) {
-            secao(r, estado == FEITA ? "liberou" : "desbloqueia");
-            itens(r, itens, estado == FEITA ? MARFIM : NEVOA, w);
+            // As peças intermediárias vão para o fim: o que interessa primeiro é o item pronto.
+            var prontos = new JsonArray(); var componentes = new JsonArray();
+            for (var e : itens) (e.getAsJsonObject().has("g") ? componentes : prontos).add(e);
+            if (!prontos.isEmpty()) { secao(r, estado == FEITA ? "liberou" : "desbloqueia"); itens(r, prontos, estado == FEITA ? MARFIM : NEVOA, w); }
+            if (!componentes.isEmpty()) { secao(r, "componentes"); itens(r, componentes, APAGADO, w); }
         }
         var achar = detalhe.has("achar") ? detalhe.getAsJsonArray("achar") : new JsonArray();
         if (!achar.isEmpty()) { secao(r, "achar"); itens(r, achar, MARFIM, w); }
@@ -680,15 +718,15 @@ public final class MapaMissoes extends Screen {
         rolaDetalhe = Math.clamp(rolaDetalhe, 0, maxDetalhe);
     }
 
-    /** Cada item com o ícone. A forma de conseguir aparece com o mouse em cima. */
+    /** Cada item com o ícone. Com o mouse em cima: para que serve e, pela tecla do JEI, a receita. */
     private void itens(List<Linha> r, JsonArray itens, int cor, int w) {
-        boolean ensina = false; for (var e : itens) ensina |= e.getAsJsonObject().has("d");
-        if (ensina) juntar(r, I18n.get("galaxico.mapa.mouse"), APAGADO, 0, w);
-        for (var e : itens) {
-            var o = e.getAsJsonObject(); String n = traduzir(texto(o, "n"));
-            String corte = font.width(n) > w - 24 ? font.plainSubstrByWidth(n, w - 30) + "…" : n;
-            r.add(new Linha(Component.literal(corte).getVisualOrderText(), cor, 22, icone(o), 18, n + (o.has("d") ? "\n" + traduzir(texto(o, "d")) : "")));
-        }
+        juntar(r, I18n.get("galaxico.mapa.mouse"), APAGADO, 0, w);
+        for (var e : itens) item(r, e.getAsJsonObject(), cor, w, "");
+    }
+    private void item(List<Linha> r, JsonObject o, int cor, int w, String marca) {
+        String n = traduzir(texto(o, "n")), linha = marca + n;
+        String corte = font.width(linha) > w - 24 ? font.plainSubstrByWidth(linha, w - 30) + "…" : linha;
+        r.add(new Linha(Component.literal(corte).getVisualOrderText(), cor, 22, icone(o), 18, n + (o.has("d") ? "\n" + traduzir(texto(o, "d")) : ""), texto(o, "e")));
     }
 
     private void lista(List<Linha> r, String chave, String titulo, int w) {
@@ -708,7 +746,7 @@ public final class MapaMissoes extends Screen {
         for (var l : r) {
             if (yy > y - 20 && yy < base) {
                 int ly = Math.round(yy);
-                if (!l.dica.isEmpty() && mouseX >= x - 2 && mouseX < x + w && mouseY >= Math.max(y, ly) && mouseY < Math.min(base, ly + l.altura)) { dicaItem = l.dica; g.fill(x - 2, ly - 1, x + w, ly + l.altura - 1, 0x30ffffff); }
+                if (!l.dica.isEmpty() && mouseX >= x - 2 && mouseX < x + w && mouseY >= Math.max(y, ly) && mouseY < Math.min(base, ly + l.altura)) { dicaItem = l.dica; ecoItem = l.eco; nomeItem = l.dica.split("\n")[0]; g.fill(x - 2, ly - 1, x + w, ly + l.altura - 1, 0x30ffffff); }
                 if (l.item != null) g.item(l.item, x, ly);
                 if (l.texto != null) g.text(font, l.texto, x + l.recuo, ly + (l.item != null ? 4 : 0), l.cor, false);
             }
@@ -988,7 +1026,7 @@ public final class MapaMissoes extends Screen {
         if (!arrastando) return false;
         if (!moveu && Math.hypot(e.x() - apertoX, e.y() - apertoY) < 3) return true;
         moveu = true; deslizando = false;
-        camX = Math.clamp(camX - (float) ax / zoom, 0, MAPA_X); camY = Math.clamp(camY - (float) ay / zoom, -MAPA_Y, MAPA_Y);
+        camX = Math.clamp(camX - (float) ax / zoom, 0, mapaX); camY = Math.clamp(camY - (float) ay / zoom, -mapaY, mapaY);
         return true;
     }
 
@@ -1020,6 +1058,7 @@ public final class MapaMissoes extends Screen {
     }
 
     @Override public boolean keyPressed(KeyEvent e) {
+        if (!ecoItem.isEmpty()) { int jei = Atalhos.tecla(InputConstants.getKey(e)); if (jei > 0 && consultar(jei == 2)) return true; }
         if (e.key() == InputConstants.KEY_ESCAPE && (pagina != null || povo != null)) { voltarMapa(); Sons.tocar("diario_pagina"); return true; }
         if (!nos.isEmpty() && pagina == null && povo == null) {
             int k = e.key(); var o = minecraft.options;
