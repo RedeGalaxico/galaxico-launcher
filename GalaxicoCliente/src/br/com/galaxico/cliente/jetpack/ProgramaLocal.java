@@ -55,7 +55,7 @@ public final class ProgramaLocal {
                         vec3 Normal=a.xyz*gxN.x+b.xyz*gxN.y+c.xyz*gxN.z;
                         Normal=Normal*(1.0/sqrt(dot(Normal,Normal)+1e-12));
                         Normal=trunc(clamp(Normal,-1.0,1.0)*127.0)/127.0;
-                        int tinta = gxBone >> 10;
+                        int tinta = (gxBone >> 10) & 63;
                         vec4 Color=tinta==0 ? vec4(1.0) : texelFetch(GxDados,inicio+int(cab.z)+tinta);
                         ivec2 UV1=ivec2(cab.xy);
                         ivec2 UV2=ivec2(texelFetch(GxDados,inicio+(gxCell & 32767)).xy);

@@ -2,6 +2,10 @@
 
 O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
 
+## Quatro cores nas naves, ajuda e loja (2.10.74)
+
+A pintura das naves ganhou a cor terciária, do metal de destaque. Na Bancada de Hangar dá para escolher as quatro cores, ver a nave pronta e aplicar tudo de uma vez. Pintar exige a Licença de pintura livre, do site. A ajuda e a loja abrem em telas próprias do mod.
+
 ## Acesso da mineradora e bancadas sólidas (2.10.73)
 
 O dono da Mineradora Automática escolhe quem entra nela na aba Acesso: ninguém, só visualizar ou acesso total. Dá para escolher quantas células colocar ao abastecer, e o Jade reconhece a máquina também pela parte de cima. As bancadas ficaram sólidas e clicáveis em todo o corpo.

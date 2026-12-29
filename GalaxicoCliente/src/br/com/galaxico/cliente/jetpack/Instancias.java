@@ -48,7 +48,7 @@ public final class Instancias implements SubmitNodeCollector.CustomGeometryRende
         for(int i=0;i<f.pecas.length;i++)if(f.pecas[i]==id){
             int bits=1;
             for(int j=0;j<f.tinta[i].length;j++)if(f.tinta[i][j]!=-1)bits|=2<<j;
-            mascara|=(long)bits<<(i*4);
+            mascara|=(long)bits<<(i*5);
         }
         chave=new Chave(f.modelo(),mascara,f.pintado(),null);
     }
@@ -132,15 +132,15 @@ public final class Instancias implements SubmitNodeCollector.CustomGeometryRende
             int n=a.ossos.length;
             limites=new Caixa[n];offset=new int[n];quantidade=new int[n];
             cores=1+4*n;
-            passo=cores+1+(a.casco==null?0:3*a.casco.pecas.length);
+            passo=cores+1+(a.casco==null?0:4*a.casco.pecas.length);
             int max=0;
             for(int b=0;b<n;b++){
                 if(a.casco==null&&!a.chave.presentes.get(b))continue;
                 float[] d=a.base[b];if(d!=null)max+=d.length/(a.casco==null?23:24);
                 if(a.acesos!=null&&a.acesos[b]!=null)max+=a.acesos[b].length/23;
             }
-            // Dez bits para o osso, cinco para a posição da cor. A luz usa quinze bits e o sinal indica a face da Vaga-Lume.
-            if(max==0||max>400000||n>1024||passo-cores>31)return;
+            // Dez bits para o osso, seis para a posição da cor. A luz usa quinze bits e o sinal indica a face da Vaga-Lume.
+            if(max==0||max>400000||n>1024||passo-cores>62)return;
             ByteBuffer buf=MemoryUtil.memAlloc(max*192);
             try{
                 int ambiente=passo++,pleno=passo++;
@@ -149,7 +149,7 @@ public final class Instancias implements SubmitNodeCollector.CustomGeometryRende
                     float[] d=l==0?a.base[b]:a.acesos[b];
                     if(d==null||d.length==0)continue;
                     boolean nave=a.casco!=null;
-                    int slot=nave?a.slot(b):0,mask=(int)(a.chave.mascara>>>(slot*4))&15;
+                    int slot=nave?a.slot(b):0,mask=(int)(a.chave.mascara>>>(slot*5))&31;
                     if(nave&&(mask&1)==0)continue;
                     int passoFace=nave?24:23;
                     Set<Face> vistas=new HashSet<>();
@@ -160,7 +160,7 @@ public final class Instancias implements SubmitNodeCollector.CustomGeometryRende
                         int hash=1;
                         for(int q=j;q<j+passoFace;q++)hash=31*hash+Float.floatToIntBits(d[q]);
                         if(!vistas.add(new Face(d,j,passoFace,hash))){eliminadas++;continue;}
-                        int cor=nave&&a.chave.pintado?cores+1+slot*3+ch:
+                        int cor=nave&&a.chave.pintado?cores+1+slot*4+ch:
                             a.nomes!=null&&"agua_lab".equals(a.nomes[b])&&l==0?cores:0;
                         int luz=nave?offset[b]+a.casco.ambiente.celula(b,j/24):l==0?ambiente:pleno;
                         int v0=j+passoFace-20;
@@ -218,7 +218,7 @@ public final class Instancias implements SubmitNodeCollector.CustomGeometryRende
             buf.putFloat(tmp.m30()).putFloat(tmp.m31()).putFloat(tmp.m32()).putFloat(1);
         }
         cor(buf,0x429aff);
-        if(casco!=null)for(int[] slot:casco.tinta)for(int i=0;i<3;i++)cor(buf,slot[i]);
+        if(casco!=null)for(int[] slot:casco.tinta)for(int i=0;i<4;i++)cor(buf,slot[i]);
         par(buf,luz);par(buf,LightCoordsUtil.FULL_BRIGHT);
         if(casco!=null)for(int i=0;i<ossos.length;i++)if(m.quantidade[i]>0){
             var v=casco.luz[i];

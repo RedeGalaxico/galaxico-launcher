@@ -65,7 +65,7 @@ public final class BancadaTela extends Screen {
         ClientPlayNetworking.registerGlobalReceiver(Dados.TIPO, (d, c) -> receber(d.bruto));
         // Quem sai do JEI sem voltar para a bancada (desconectou, outra tela abriu) também encerra a sessão dela.
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
-            var b = atras; if (b == null || mc.gui.screen() == b || Atalhos.doJei(mc.gui.screen())) return;
+            var b = atras; if (b == null || mc.gui.screen() == b || Atalhos.doJei(mc.gui.screen()) || mc.gui.screen() instanceof net.minecraft.client.gui.screens.ConfirmLinkScreen) return;
             atras = null; b.encerrar();
         });
         // A recusa da campanha ("conclua a missão tal") vai para o chat, que fica atrás da tela: repete no rodapé.
@@ -259,6 +259,17 @@ public final class BancadaTela extends Screen {
         String ref = ""; for (var t : toques.values()) if (t.chave.equals(chave)) { ref = t.ref; break; }
         // Fechar não depende de resposta: a tela sai na hora e avisa o servidor.
         if (ref.equals("fechar")) { onClose(); return; }
+        // Página do site: o jogo pede confirmação e volta para esta tela. Só vale o endereço do Galáxico.
+        if (chave.startsWith("https://")) {
+            if (!chave.startsWith("https://redegalaxico.com.br/")) return;
+            Sons.tocar("toque"); atras = this;
+            var uri = java.net.URI.create(chave); var mc = minecraft();
+            // ESC e "Não" voltam para a bancada; o ESC do jogo fecharia tudo e deixaria a bancada aberta no servidor.
+            mc.gui.setScreen(new net.minecraft.client.gui.screens.ConfirmLinkScreen(sim -> { if (sim) com.mojang.blaze3d.Blaze3D.openUri(uri); mc.gui.setScreen(this); }, uri, true) {
+                @Override public void onClose() { mc.gui.setScreen(BancadaTela.this); }
+            });
+            return;
+        }
         // As chaves mudam a cada cena: o clique feito antes da resposta espera a próxima. Repetir o mesmo botão não conta duas vezes.
         if (System.currentTimeMillis() < espera) { if (!ref.equals(ultimo)) guardar(ref); return; }
         clicado = System.currentTimeMillis(); espera = clicado + 500; recadoAte = 0; pendente = ""; ultimo = ref;
@@ -1018,7 +1029,11 @@ public final class BancadaTela extends Screen {
             for (int i = 0; i < extras.size(); i++) {
                 var t = extras.get(i); int nl = Math.min(porLinha, extras.size() - i / porLinha * porLinha);
                 boolean canal = t.ref.startsWith("base/canal/"), preso = artes.containsKey(t.ref + "/bloqueado") || artes.containsKey(t.ref + "/off");
-                botao(g, Math.round(cx - nl * bw / 2f) + i % porLinha * bw, ey + i / porLinha * 19, bw - 2, 17, curto(t), preso ? new Toque(t.ref, t.dica, "") : t, false, canal ? artes.containsKey(t.ref + "/ativo") : !t.vivo() && !preso);
+                int bx = Math.round(cx - nl * bw / 2f) + i % porLinha * bw, by = ey + i / porLinha * 19;
+                botao(g, bx, by, bw - 2, 17, curto(t), preso ? new Toque(t.ref, t.dica, "") : t, false, canal ? artes.containsKey(t.ref + "/ativo") : !t.vivo() && !preso);
+                // A tinta de cada canal no pé do botão: faixa inteira para a escolha nova, curta para a que já está na nave.
+                Integer tinta = canal && !preso ? artes.get(t.ref + "/amostra") : null;
+                if (tinta != null) { int fx = artes.containsKey(t.ref + "/nova") ? 4 : (bw - 2) / 2 - 5; g.fill(bx + fx, by + 13, bx + bw - 2 - fx, by + 15, tinta); }
             }
             base = ey - 2;
         }
@@ -1194,6 +1209,11 @@ public final class BancadaTela extends Screen {
             for (var t : serie("base/slot/")) if (!t.vivo()) { aoVivo(g, icone(8 + indice(t)), cx, cy, lado); return; }
             return;
         }
+        // Nave do hangar: o mod monta a mesma que voa, com a terciária. Sem os modelos no item, fica a do pacote.
+        if (m != null && m.getPath().endsWith("/nave66") && br.com.galaxico.cliente.jetpack.NaveVitrine.serve(visor.get(DataComponents.CUSTOM_MODEL_DATA))) {
+            var nave = visor.copy(); nave.set(DataComponents.ITEM_MODEL, Identifier.fromNamespaceAndPath("galaxico_bancada_66_hangar", "nave66"));
+            aoVivo(g, nave, cx, cy, lado); return;
+        }
         if (m == null || !m.getNamespace().equals("galaxico_visor_66")) { aoVivo(g, visor, cx, cy, lado); return; }
         float e = lado / 58;
         g.pose().pushMatrix(); g.pose().translate(cx, cy); g.pose().scale(e, e);
@@ -1201,7 +1221,7 @@ public final class BancadaTela extends Screen {
         g.item(visor, 0, 0); g.pose().popMatrix();
     }
     /** Item sem peça de visor (os Marcos de Colônia, por exemplo): gira o próprio modelo dele. */
-    private static void aoVivo(GuiGraphicsExtractor g, ItemStack item, float cx, float cy, float lado) {
+    static void aoVivo(GuiGraphicsExtractor g, ItemStack item, float cx, float cy, float lado) {
         var m = item.get(DataComponents.ITEM_MODEL); if (m == null) return;
         var s = item.copy(); s.set(DataComponents.ITEM_MODEL, Vitrine.modelo(m)); float e = lado / 58;
         g.pose().pushMatrix(); g.pose().translate(cx, cy); g.pose().scale(e, e); g.item(s, -8, -8); g.pose().popMatrix();

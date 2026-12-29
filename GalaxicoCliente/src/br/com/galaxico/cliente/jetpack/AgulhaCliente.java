@@ -25,7 +25,7 @@ public final class AgulhaCliente {
     static final Vector3f[] ORIGIN=new Vector3f[N];
     static final Model[] models=new Model[5];
     static final Map<UUID,Hull> fleet=new LinkedHashMap<>();
-    static final int BYTES=16+6*13+90;
+    static final int BYTES=16+6*17+90;
     static Object world;
     static boolean sent,ready;
     static long last,start;
@@ -33,7 +33,7 @@ public final class AgulhaCliente {
         static final Type<Hello> TYPE=new Type<>(Identifier.fromNamespaceAndPath("galaxiconaves","agulha_ola4"));
         static final StreamCodec<FriendlyByteBuf,Hello> CODEC=new StreamCodec<>(){
             public Hello decode(FriendlyByteBuf b){b.readByte();return new Hello();}
-            public void encode(FriendlyByteBuf b,Hello h){b.writeByte(4);}
+            public void encode(FriendlyByteBuf b,Hello h){b.writeByte(5);}
         };
         public Type<Hello> type(){return TYPE;}
     }
@@ -106,7 +106,7 @@ public final class AgulhaCliente {
                 for(int i=0;i<6;i++){
                     int v=d.readUnsignedByte();if(v>=5){fleet.clear();return;}
                     ship.parts[i]=v;
-                    for(int k=0;k<3;k++)ship.paint[i][k]=d.readInt();
+                    for(int k=0;k<4;k++)ship.paint[i][k]=d.readInt();
                 }
                 ship.id=ship.parts[1];
                 Pose pose=new Pose(tick,d.readDouble(),d.readDouble(),d.readDouble(),new Quaternionf(d.readFloat(),d.readFloat(),d.readFloat(),d.readFloat()).normalize(),
@@ -196,7 +196,8 @@ public final class AgulhaCliente {
         }
         int id;
         final int[] parts=new int[6];
-        final int[][] paint=new int[6][3];
+        // Camadas: 0 e 1 chapas e detalhes, 2 emissiva, 3 terciária.
+        final int[][] paint=new int[6][4];
         final LuzesNaves luzes=new LuzesNaves();
         Instrumentos.Leitura instrumentos;
         Pose latest,cur;final Pose[] hist=new Pose[8];long clock,frame;

@@ -24,7 +24,7 @@ public final class VagaLumeCliente {
     static final Vector3f[] ORIGIN=new Vector3f[N];
     static final Model[] models=new Model[8];
     static final Map<UUID,Hull> fleet=new LinkedHashMap<>();
-    static final int BYTES=16+10*13+90+9;
+    static final int BYTES=16+10*17+90+9;
     static Object world;
     static boolean sent,ready;
     static long last,start;
@@ -32,7 +32,7 @@ public final class VagaLumeCliente {
         static final Type<Hello> TYPE=new Type<>(Identifier.fromNamespaceAndPath("galaxiconaves","vaga_ola1"));
         static final StreamCodec<FriendlyByteBuf,Hello> CODEC=new StreamCodec<>(){
             public Hello decode(FriendlyByteBuf b){b.readByte();return new Hello();}
-            public void encode(FriendlyByteBuf b,Hello h){b.writeByte(4);}
+            public void encode(FriendlyByteBuf b,Hello h){b.writeByte(5);}
         };
         public Type<Hello> type(){return TYPE;}
     }
@@ -98,7 +98,7 @@ public final class VagaLumeCliente {
                 for(int i=0;i<10;i++){
                     int v=d.readUnsignedByte();if(v>=8){fleet.clear();return;}
                     ship.parts[i]=v;
-                    for(int k=0;k<3;k++)ship.paint[i][k]=d.readInt();
+                    for(int k=0;k<4;k++)ship.paint[i][k]=d.readInt();
                 }
                 ship.id=ship.parts[0];
                 Pose pose=new Pose(tick,d.readDouble(),d.readDouble(),d.readDouble(),new Quaternionf(d.readFloat(),d.readFloat(),d.readFloat(),d.readFloat()).normalize(),
@@ -178,7 +178,8 @@ public final class VagaLumeCliente {
         static int slot(int b){return SLOT[b];}
         int id;
         final int[] parts=new int[10];
-        final int[][] paint=new int[10][3];
+        // Camadas: 0 e 1 chapas e detalhes, 2 emissiva, 3 terciária.
+        final int[][] paint=new int[10][4];
         final LuzesNaves luzes=new LuzesNaves();
         Instrumentos.Leitura instrumentos;
         Pose latest,cur;final Pose[] hist=new Pose[8];long clock,frame;

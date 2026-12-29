@@ -59,6 +59,8 @@ public final class GalaxicoCliente implements ClientModInitializer {
         RotasTela.registrar();
         LimiteVoo.registrar();
         TelaTerreno.registrar();
+        TelaAjuda.registrar();
+        TelaLoja.registrar();
         var grupo = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("galaxico", "visual"));
         teclaAnimacoes = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.galaxico.animacoes",
             InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), grupo));

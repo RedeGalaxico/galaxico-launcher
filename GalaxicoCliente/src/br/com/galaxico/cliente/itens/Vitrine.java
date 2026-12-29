@@ -5,6 +5,7 @@ import br.com.galaxico.cliente.armadura.Desenho;
 import br.com.galaxico.cliente.armadura.Modelo;
 import br.com.galaxico.cliente.armadura.movel.Movel;
 import br.com.galaxico.cliente.jetpack.JatoVitrine;
+import br.com.galaxico.cliente.jetpack.NaveVitrine;
 import br.com.galaxico.cliente.mixin.CamadaItemAccessor;
 import br.com.galaxico.cliente.mixin.ItemEstadoAccessor;
 import br.com.galaxico.cliente.mixin.ItemStateAccessor;
@@ -42,6 +43,8 @@ public final class Vitrine implements SpecialModelRenderer<Vitrine.Peca> {
         "(?:visor|estado/([a-z0-9_]+))/galaxicoequipamentos/(?:jetpack/(ignea|umbra|aster)(?:_v(\\d+))?|([a-z]+)(?:/v(\\d+))?/(helmet|chestplate|leggings|boots))");
     /** galaxico:vitrine/<namespace>/<caminho>: o item sem peça de visor, no modelo em uso. */
     private static final String AO_VIVO = "vitrine/";
+    /** Itens do hangar que mostram a nave inteira. */
+    private static final java.util.Set<String> NAVES = java.util.Set.of("nave66", "pintura66");
     private static final Pattern LAMINA = Pattern.compile("(?:visor|estado/(acesa|apagada)_([a-z]+))/ecoitems/((?:[a-z0-9_]+/)*[a-z0-9_]+)");
     /** Largura e altura da área do visor, em blocos: as mesmas 58 unidades das peças do pacote. */
     private static final float AREA = 58 / 16f;
@@ -81,6 +84,7 @@ public final class Vitrine implements SpecialModelRenderer<Vitrine.Peca> {
         int lugar;
         JatoVitrine jato;
         SabreNovo sabre;
+        NaveVitrine nave;
         ItemStackRenderState item;
         /** Desfaz a pose que o pacote deu ao item, para ele girar em pé. */
         final Matrix4f base = new Matrix4f();
@@ -141,9 +145,17 @@ public final class Vitrine implements SpecialModelRenderer<Vitrine.Peca> {
             var partes = id.getPath().substring(AO_VIVO.length()).split("/", 2);
             var item = pilha.copy();
             item.set(DataComponents.ITEM_MODEL, Identifier.fromNamespaceAndPath(partes[0], partes[1]));
-            peca = doItem(resolvedor, item, mundo, semente);
+            var nave = NAVES.contains(partes[1]) ? NaveVitrine.de(pilha.get(DataComponents.CUSTOM_MODEL_DATA)) : null;
+            if (nave == null) peca = doItem(resolvedor, item, mundo, semente);
+            else {
+                peca = new Peca();
+                peca.nave = nave;
+                peca.escala = 1 / enquadrar(peca, 1.12f, 1);
+                // Cada combinação experimentada vira uma peça nova; as antigas não voltam.
+                PRONTAS.values().removeIf(p -> p != null && p.nave != null);
+            }
             peca.centro.set(.5f);
-            peca.lado = .9f * AREA;
+            peca.lado = (peca.nave != null ? 1.3f : .9f) * AREA;
             peca.pontos = new Vector3fc[]{new Vector3f(.5f - AREA * .75f), new Vector3f(.5f + AREA * .75f)};
             PRONTAS.put(chave, peca);
         }
@@ -272,6 +284,7 @@ public final class Vitrine implements SpecialModelRenderer<Vitrine.Peca> {
             var b = new Vector3f(-Float.MAX_VALUE);
             var vista = vista(p, i / (double) ANGULOS);
             if (p.jato != null) p.jato.medir(vista, a, b);
+            else if (p.nave != null) p.nave.medir(vista, a, b);
             else if (p.sabre != null) p.sabre.medir(vista.scale(1 / 16f, new Matrix4f()), a, b);
             else if (p.item != null) medirItem(p.item, vista, a, b);
             else {
@@ -293,6 +306,7 @@ public final class Vitrine implements SpecialModelRenderer<Vitrine.Peca> {
         float volta = (float) (fase * Math.PI * 2);
         // Sabre deitado na diagonal, girando em torno do próprio eixo; cristal e demais itens de pé, vistos um pouco de cima.
         if (p.sabre != null && p.sabre.P != null) return new Matrix4f().rotateX(.15f).rotateZ((float) -Math.PI / 4).rotateY(volta);
+        if (p.nave != null) return new Matrix4f().rotateX(.42f).rotateY(volta + .5f);
         if (p.sabre != null || p.item != null) return new Matrix4f().rotateX(p.item != null ? .42f : .2f).rotateY(volta + .5f).mul(p.base);
         return new Matrix4f().rotateX(.2f).rotateY((float) (fase * Math.PI * 2 + (p.jato == null ? Math.PI : 0) + .5)).rotateZ((float) Math.PI);
     }
@@ -359,6 +373,7 @@ public final class Vitrine implements SpecialModelRenderer<Vitrine.Peca> {
         var meio = p.meios[i].lerp(p.meios[(i + 1) % ANGULOS], (float) (fase * ANGULOS - i), new Vector3f());
         pilha.mulPose(new Matrix4f().scale(p.lado * p.escala).rotateX(inclina).translate(meio.negate()).mul(vista(p, fase)));
         if (p.jato != null) p.jato.desenhar(pilha, fila, luz, camada);
+        else if (p.nave != null) p.nave.desenhar(pilha, fila, luz);
         else if (p.item != null) p.item.submit(pilha, fila, luz, camada, contorno);
         else if (p.sabre != null) {
             p.sabre.tempo = System.nanoTime() % 1_000_000_000_000L / 1e9f;

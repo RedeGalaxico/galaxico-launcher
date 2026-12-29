@@ -68,7 +68,7 @@ public final class Sons {
     private static long saiu;
     static void ligar() {
         net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((mc, tela, w, h) -> {
-            if (!(tela instanceof net.minecraft.client.gui.screens.dialog.DialogScreen || tela instanceof TelaTerreno || tela instanceof EditorHuds)) return;
+            if (!(tela instanceof net.minecraft.client.gui.screens.dialog.DialogScreen || tela instanceof TelaTerreno || tela instanceof TelaPainel || tela instanceof EditorHuds)) return;
             if (tela != aberta && System.currentTimeMillis() - saiu > 400) tocar("abre");
             aberta = tela;
             net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.remove(tela).register(t -> {

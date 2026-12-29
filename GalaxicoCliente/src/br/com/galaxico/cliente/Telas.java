@@ -99,8 +99,6 @@ public final class Telas {
         for (String s : new String[] {"Bancada de Montagem", "Bancada de Ferramentas", "Bancada de Armamentos", "Calibrador de Lâminas",
             "Forja de Trajes", "Oficina de Propulsão", "Ateliê de Acabamentos", "Bancada de Hangar", "Jetpack"}) por(t, "Painel " + s, s, 384, 216);
         por(t, "Diário", traduzir("galaxico.telas.diario"), 384, 200);
-        por(t, "Shop (/)", traduzir("galaxico.telas.loja"), 176, 222);
-        por(t, "Painel Central de ajuda", "Central de ajuda", 384, 216);
         por(t, "Painel Rotas orbitais", "Rotas orbitais", 384, 216);
         por(t, "Painel Manopla Modular de Ferrum", "Manopla Modular de Ferrum", 384, 216);
         por(t, "Bolsa de Campo", "Bolsa de Campo", 176, 222);
