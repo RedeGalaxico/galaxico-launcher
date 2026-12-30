@@ -23,6 +23,15 @@ namespace Galaxico.Launcher
 
         public void AplicarShader(string jogo) { Shaders.Aplicar(Op.Jogo, jogo, Shader, Log); }
 
+        /// <summary>Servidor do manifesto que entra na lista de multijogador, ou null.</summary>
+        public Dictionary<string, object> Servidor;
+
+        public void AplicarServidor(string jogo)
+        {
+            if (Servidor != null && !string.IsNullOrEmpty(Json.Str(Servidor, "endereco")))
+                Servidores.Garantir(jogo, Json.Str(Servidor, "nome", "Galáxico"), Json.Str(Servidor, "endereco"), Log);
+        }
+
         /// <summary>Pasta única com os mods do pacote (%APPDATA%\.galaxico\mods).</summary>
         public string Mods { get { return Path.Combine(Op.Jogo, "mods"); } }
 
@@ -199,6 +208,7 @@ namespace Galaxico.Launcher
         {
             EscalaGui.Garantir(op.Jogo);
             c.AplicarShader(op.Jogo);
+            c.AplicarServidor(op.Jogo);
             Perfis.Garantir(op.Minecraft, op.Jogo, c.VersaoFabric, c.Nome, c.JavaArgsPacote, c.MemoriaMb, c.Log);
         }
 
@@ -332,6 +342,7 @@ namespace Galaxico.Launcher
                 ? Path.Combine(inst, ".minecraft") : Path.Combine(inst, "minecraft");
             EscalaGui.Garantir(jogo);
             c.AplicarShader(jogo);
+            c.AplicarServidor(jogo);
             EspelharMods(c, Path.Combine(jogo, "mods"));
 
             try
@@ -384,6 +395,7 @@ namespace Galaxico.Launcher
             if (pasta != null && !string.Equals(Path.GetFullPath(pasta).TrimEnd('\\'), Path.GetFullPath(op.Minecraft).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
                 GravarVersaoPropria(pasta, c);
             c.AplicarShader(pasta ?? op.Minecraft);
+            c.AplicarServidor(pasta ?? op.Minecraft);
         }
 
         string PastaJogo()
@@ -644,6 +656,7 @@ namespace Galaxico.Launcher
             {
                 EscalaGui.Garantir(pasta);
                 c.AplicarShader(pasta);
+                c.AplicarServidor(pasta);
                 EspelharMods(c, Path.Combine(pasta, "mods"));
                 c.Log("O CurseForge está aberto com a memória antiga. O botão Jogar fecha e abre de novo para aplicar " + c.Xmx + ".");
                 return;
@@ -651,6 +664,7 @@ namespace Galaxico.Launcher
             Directory.CreateDirectory(pasta);
             EscalaGui.Garantir(pasta);
             c.AplicarShader(pasta);
+            c.AplicarServidor(pasta);
             string arq = Path.Combine(pasta, "minecraftinstance.json");
             bool nova = !File.Exists(arq);
             Dictionary<string, object> d = null;

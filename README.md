@@ -2,6 +2,10 @@
 
 O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
 
+## Servidor já na lista (launcher 1.7.1 e Linux 1.4.1)
+
+O launcher coloca o Galáxico no topo da lista de Multijogador, com o endereço `redegalaxico.com.br`. Os servidores que o jogador já tinha continuam lá. Vale para todos os launchers instalados pelo Galáxico Launcher, e o `Galaxico.mrpack` também leva o servidor.
+
 ## Shaders pelo launcher (launcher 1.7.0 e Linux 1.4.0)
 
 **Opções avançadas** tem uma opção de shaders: Desligados, Leve, Médio e Alto. Ela baixa o [Complementary Unbound](https://modrinth.com/shader/complementary-unbound) e liga no Iris. Vem desligada, porque pesa na placa de vídeo.

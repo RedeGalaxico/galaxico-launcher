@@ -404,27 +404,116 @@ namespace Galaxico.Launcher
         }
     }
 
-    /// <summary>Coloca o servidor na lista de multijogador quando o jogador ainda não tem servers.dat.</summary>
+    /// <summary>Coloca o servidor no topo da lista de multijogador e preserva os que o jogador já tem.</summary>
     static class Servidores
     {
         public static void Garantir(string jogo, string nome, string endereco, Action<string> log)
         {
-            string arq = Path.Combine(jogo, "servers.dat");
-            if (File.Exists(arq)) return;
-            Directory.CreateDirectory(jogo);
-            using (var ms = new MemoryStream())
+            string arq = Path.Combine(jogo, "servers.dat"), temporario = arq + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
             {
-                Tag(ms, 10, "");                 // raiz
-                Tag(ms, 9, "servers");           // lista
-                ms.WriteByte(10); Int(ms, 1);    // de 1 compound
-                Tag(ms, 8, "name"); Str(ms, nome);
-                Tag(ms, 8, "ip"); Str(ms, endereco);
-                Tag(ms, 1, "acceptTextures"); ms.WriteByte(1);  // aceitar o pacote do servidor
-                ms.WriteByte(0);                 // fim do servidor
-                ms.WriteByte(0);                 // fim da raiz
-                File.WriteAllBytes(arq, ms.ToArray());
+                bool existe = File.Exists(arq);
+                if (existe && (File.GetAttributes(arq) & FileAttributes.ReparsePoint) != 0) return;
+                byte[] novo = Incluir(existe ? File.ReadAllBytes(arq) : new byte[0], nome, endereco);
+                if (novo == null) return;
+                Directory.CreateDirectory(jogo);
+                File.WriteAllBytes(temporario, novo);
+                if (existe) File.Replace(temporario, arq, null);
+                else File.Move(temporario, arq);
+                log("Servidor " + endereco + " adicionado à lista de multijogador.");
             }
-            log("Servidor " + endereco + " adicionado à lista de multijogador.");
+            catch (Exception e) { log("Lista de servidores mantida como estava. Para entrar, adicione " + endereco + " em Multijogador. " + e.Message); }
+            finally { try { if (File.Exists(temporario)) File.Delete(temporario); } catch { } }
+        }
+
+        /// <summary>Devolve o servers.dat com o servidor, ou null se ele já está na lista. Arquivo ilegível gera erro e não é regravado.</summary>
+        public static byte[] Incluir(byte[] b, string nome, string endereco)
+        {
+            var item = new MemoryStream();
+            Tag(item, 8, "name"); Str(item, nome);
+            Tag(item, 8, "ip"); Str(item, endereco);
+            Tag(item, 1, "acceptTextures"); item.WriteByte(1);  // aceitar o pacote do servidor
+            item.WriteByte(0);
+            if (b.Length == 0) b = new byte[] { 10, 0, 0, 0 };
+            int p = 0, inicio = -1, corte = 0, total = 0;
+            if (Byte(b, ref p) != 10) throw new InvalidDataException("Formato de lista desconhecido.");
+            Texto(b, ref p);
+            while (true)
+            {
+                int antes = p, tipo = Byte(b, ref p);
+                if (tipo == 0) { if (inicio < 0) inicio = corte = antes; break; }
+                string chave = Texto(b, ref p);
+                if (tipo != 9 || chave != "servers") { Pular(b, ref p, tipo, 0); continue; }
+                inicio = antes;
+                int elemento = Byte(b, ref p);
+                total = Inteiro(b, ref p);
+                corte = p;
+                if (total > 0 && elemento != 10) throw new InvalidDataException("Formato de lista desconhecido.");
+                for (int i = 0; i < total; i++)
+                    while ((tipo = Byte(b, ref p)) != 0)
+                    {
+                        chave = Texto(b, ref p);
+                        if (tipo != 8 || chave != "ip") { Pular(b, ref p, tipo, 0); continue; }
+                        if (string.Equals(Texto(b, ref p).Trim(), endereco, StringComparison.OrdinalIgnoreCase)) return null;
+                    }
+            }
+            var ms = new MemoryStream();
+            ms.Write(b, 0, inicio);
+            Tag(ms, 9, "servers");
+            ms.WriteByte(10); Int(ms, Math.Max(total, 0) + 1);
+            item.WriteTo(ms);
+            ms.Write(b, corte, b.Length - corte);
+            return ms.ToArray();
+        }
+
+        static int Byte(byte[] b, ref int p)
+        {
+            if (p >= b.Length) throw new InvalidDataException("Lista de servidores incompleta.");
+            return b[p++];
+        }
+
+        static int Inteiro(byte[] b, ref int p)
+        {
+            return Byte(b, ref p) << 24 | Byte(b, ref p) << 16 | Byte(b, ref p) << 8 | Byte(b, ref p);
+        }
+
+        static void Avancar(byte[] b, ref int p, long n)
+        {
+            if (n < 0 || p + n > b.Length) throw new InvalidDataException("Lista de servidores incompleta.");
+            p += (int)n;
+        }
+
+        static string Texto(byte[] b, ref int p)
+        {
+            int n = Byte(b, ref p) << 8 | Byte(b, ref p), de = p;
+            Avancar(b, ref p, n);
+            return Encoding.UTF8.GetString(b, de, n);
+        }
+
+        static void Pular(byte[] b, ref int p, int tipo, int nivel)
+        {
+            if (nivel > 64) throw new InvalidDataException("Formato de lista desconhecido.");
+            switch (tipo)
+            {
+                case 1: Avancar(b, ref p, 1); break;
+                case 2: Avancar(b, ref p, 2); break;
+                case 3: case 5: Avancar(b, ref p, 4); break;
+                case 4: case 6: Avancar(b, ref p, 8); break;
+                case 7: Avancar(b, ref p, Inteiro(b, ref p)); break;
+                case 8: Texto(b, ref p); break;
+                case 9:
+                    int elemento = Byte(b, ref p), n = Inteiro(b, ref p);
+                    if (n > 0 && elemento == 0) throw new InvalidDataException("Formato de lista desconhecido.");
+                    for (int i = 0; i < n; i++) Pular(b, ref p, elemento, nivel + 1);
+                    break;
+                case 10:
+                    int t;
+                    while ((t = Byte(b, ref p)) != 0) { Texto(b, ref p); Pular(b, ref p, t, nivel + 1); }
+                    break;
+                case 11: Avancar(b, ref p, 4L * Inteiro(b, ref p)); break;
+                case 12: Avancar(b, ref p, 8L * Inteiro(b, ref p)); break;
+                default: throw new InvalidDataException("Formato de lista desconhecido.");
+            }
         }
 
         static void Tag(Stream s, byte tipo, string nome) { s.WriteByte(tipo); Str(s, nome); }

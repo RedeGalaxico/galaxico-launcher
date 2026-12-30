@@ -225,7 +225,7 @@ namespace Galaxico.Launcher
                 Op = op, Mc = mc, Loader = loader, VersaoFabric = versaoFabric, Offline = offline, Log = Log,
                 Nome = Json.Str(m, "nomeInstalacao", "Galáxico"), JavaArgsPacote = Json.Str(m, "javaArgs"),
                 MemoriaMb = Memoria.Ler(op.Jogo),
-                Arquivos = nomes, Pacote = Pacote, Shader = shader,
+                Arquivos = nomes, Pacote = Pacote, Shader = shader, Servidor = Json.Obj(m, "servidor"),
                 MrpackUrl = Json.Str(mr, "url"), MrpackSha512 = Json.Str(mr, "sha512"),
             };
             string jsonFabric = Path.Combine(op.Minecraft, "versions", versaoFabric, versaoFabric + ".json");
@@ -242,11 +242,6 @@ namespace Galaxico.Launcher
                 try { alvo.Instalar(Ctx); }
                 catch (Exception e) { Log(alvo.Nome + ": não deu para atualizar (" + e.Message + ")."); }
             }
-
-            // 4. Servidor na lista de multijogador (só na primeira vez)
-            var sv = Json.Obj(m, "servidor");
-            if (sv != null && !string.IsNullOrEmpty(Json.Str(sv, "endereco")))
-                Servidores.Garantir(op.Jogo, Json.Str(sv, "nome", "Galáxico"), Json.Str(sv, "endereco"), Log);
 
             estado.Pacote = Pacote;
             estado.Mods = nomes;

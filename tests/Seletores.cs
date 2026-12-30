@@ -17,6 +17,7 @@ namespace Galaxico.Launcher
             VerificarMemoria(pasta);
             VerificarEscala(pasta);
             VerificarShader(pasta);
+            VerificarServidor(pasta);
             TesteQualidade.Rodar(pasta);
             if (args.Contains("--perfil")) return;
             foreach (float escala in new[] { 1f, 1.25f, 1.5f, 2f })
@@ -121,6 +122,38 @@ namespace Galaxico.Launcher
             var antes = File.GetLastWriteTimeUtc(arquivo);
             alvo.Instalar(c);
             if (File.GetLastWriteTimeUtc(arquivo) != antes) throw new Exception("A configuração foi regravada sem necessidade.");
+        }
+
+        static void VerificarServidor(string pasta)
+        {
+            var jogo = Path.Combine(pasta, "servidor");
+            var op = new Opcoes { Jogo = jogo, Minecraft = Path.Combine(pasta, "servidor-minecraft") };
+            var c = new Contexto { Op = op, VersaoFabric = "fabric-teste", Nome = "Galáxico", Log = Console.WriteLine,
+                Servidor = new Dictionary<string, object> { { "nome", "Galáxico" }, { "endereco", "redegalaxico.com.br" } } };
+            var arquivo = Path.Combine(jogo, "servers.dat");
+            Func<string, byte[]> bytes = s => System.Text.Encoding.GetEncoding(28591).GetBytes(s);
+            Func<byte[], string> texto = b => System.Text.Encoding.GetEncoding(28591).GetString(b);
+            string esperado = "\x0A\0\0\x09\0\x07servers\x0A\0\0\0\x01\x08\0\x04name\0\x09" + texto(System.Text.Encoding.UTF8.GetBytes("Galáxico"))
+                + "\x08\0\x02ip\0\x13" + "redegalaxico.com.br\x01\0\x0E" + "acceptTextures\x01\0\0";
+            new AlvoOficial(op).Instalar(c);
+            Exigir(texto(File.ReadAllBytes(arquivo)) == esperado, "Lista nova diferente do esperado.");
+            var data = File.GetLastWriteTimeUtc(arquivo);
+            new AlvoOficial(op).Instalar(c);
+            Exigir(File.GetLastWriteTimeUtc(arquivo) == data, "Lista regravada sem necessidade.");
+
+            string outro = "\x08\0\x02ip\0\x0B" + "outro.teste\x08\0\x04icon\0\x03" + "abc\x0A\0\x01x\x0B\0\x01y\0\0\0\x01" + "abcd\0\0", extra = "\x04\0\x01z12345678";
+            string antes = "\x0A\0\0" + extra + "\x09\0\x07servers\x0A\0\0\0\x01" + outro + extra + "\0";
+            File.WriteAllBytes(arquivo, bytes(antes));
+            c.AplicarServidor(jogo);
+            string depois = texto(File.ReadAllBytes(arquivo));
+            Exigir(depois.EndsWith(outro + extra + "\0", StringComparison.Ordinal) && depois.Contains("servers\x0A\0\0\0\x02\x08\0\x04name"), "Servidores do jogador não foram preservados.");
+            foreach (string ruim in new[] { "\x1F\x8B" + "123", antes.Substring(0, antes.Length - 1), antes.Substring(0, 40) })
+            {
+                File.WriteAllBytes(arquivo, bytes(ruim));
+                c.AplicarServidor(jogo);
+                Exigir(texto(File.ReadAllBytes(arquivo)) == ruim, "Lista ilegível foi alterada.");
+            }
+            Exigir(Directory.GetFiles(jogo, "*.tmp").Length == 0, "Sobrou arquivo temporário.");
         }
 
         static void Exigir(bool ok, string erro) { if (!ok) throw new Exception(erro); }

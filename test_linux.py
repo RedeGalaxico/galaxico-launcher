@@ -180,6 +180,37 @@ class Linux(unittest.TestCase):
         inst.abrir()
         self.assertEqual(arquivo.stat().st_mtime_ns, antes)
 
+    def test_servidor_na_lista(self):
+        novo = gx.incluir_servidor(b"", "Galáxico", "redegalaxico.com.br")
+        self.assertEqual(novo, bytes([10, 0, 0, 9, 0, 7]) + b"servers" + bytes([10, 0, 0, 0, 1])
+                         + b"\x08\0\x04name\0\x09" + "Galáxico".encode() + b"\x08\0\x02ip\0\x13redegalaxico.com.br"
+                         + b"\x01\0\x0eacceptTextures\x01\0\0")
+        self.assertIsNone(gx.incluir_servidor(novo, "Galáxico", "RedeGalaxico.com.br"))
+        # Lista de outro servidor, com ícone, campo aninhado e um campo a mais na raiz.
+        outro = (b"\x08\0\x02ip\0\x0boutro.teste" + b"\x08\0\x04icon\0\x03abc" + b"\x0a\0\x01x\x0b\0\x01y\0\0\0\x01abcd\0\0")
+        extra = b"\x04\0\x01z12345678"
+        antes = b"\x0a\0\0" + extra + b"\x09\0\x07servers\x0a\0\0\0\x01" + outro + extra + b"\0"
+        depois = gx.incluir_servidor(antes, "Galáxico", "redegalaxico.com.br")
+        self.assertTrue(depois.endswith(outro + extra + b"\0"))
+        self.assertIn(b"servers\x0a\0\0\0\x02\x08\0\x04name", depois)
+        self.assertIsNone(gx.incluir_servidor(depois, "Galáxico", "redegalaxico.com.br"))
+        vazia = b"\x0a\0\0\x09\0\x07servers\0\0\0\0\0\0"
+        self.assertEqual(gx.incluir_servidor(vazia, "Galáxico", "redegalaxico.com.br"), novo)
+        for ruim in (b"\x1f\x8b123", antes[:-1], antes[:40], b"\x0a\0\0\x63\0\0"):
+            with self.assertRaises(ValueError):
+                gx.incluir_servidor(ruim, "Galáxico", "redegalaxico.com.br")
+        jogo = self.home / "lista"
+        gx.gravar(jogo / "servers.dat", antes[:40])
+        log = []
+        gx.garantir_servidor(jogo, {"nome": "Galáxico", "endereco": "redegalaxico.com.br"}, log.append)
+        self.assertEqual((jogo / "servers.dat").read_bytes(), antes[:40])
+        self.assertIn("redegalaxico.com.br", log[-1])
+
+    def test_servidor_na_instalacao(self):
+        self.man["servidor"] = {"nome": "Galáxico", "endereco": "redegalaxico.com.br"}
+        self.rodar("--sincronizar", "--launcher", "prism")
+        self.assertIn(b"redegalaxico.com.br", next(self.prism.rglob("servers.dat")).read_bytes())
+
     def test_memoria_escolhida(self):
         jogo = self.home / "perfil"
         padrao = "-Xms256M -Xmx7G -XX:+UseG1GC"

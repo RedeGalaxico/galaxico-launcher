@@ -40,6 +40,9 @@ from pathlib import Path
 import build
 import versionar
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "linux"))
+from galaxico import incluir_servidor
+
 ROOT = Path(__file__).resolve().parent
 UA = "galaxico-launcher-publicar/1.0"
 API = "https://api.github.com"
@@ -218,6 +221,8 @@ def montar_mrpack(man, id_pacote):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("modrinth.index.json", json.dumps(indice, ensure_ascii=False, indent=2))
+        if man.get("servidor"):
+            z.writestr("overrides/servers.dat", incluir_servidor(b"", man["servidor"]["nome"], man["servidor"]["endereco"]))
     return buf.getvalue()
 
 

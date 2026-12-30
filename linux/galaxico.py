@@ -1000,6 +1000,96 @@ def garantir_escala_gui(jogo):
         gravar(arquivo, novo.encode("utf-8"))
 
 
+def incluir_servidor(b, nome, endereco):
+    """Devolve o servers.dat com o servidor no topo, ou None se ele já está na lista. Arquivo ilegível gera ValueError."""
+    p = 0
+
+    def ler_bytes(n):
+        nonlocal p
+        if n < 0 or p + n > len(b):
+            raise ValueError("Lista de servidores incompleta.")
+        p += n
+        return b[p-n:p]
+
+    def inteiro(n=4):
+        return int.from_bytes(ler_bytes(n), "big", signed=n == 4)
+
+    def texto():
+        return ler_bytes(inteiro(2)).decode("utf-8", "replace")
+
+    def pular(tipo, nivel=0):
+        if nivel > 64:
+            raise ValueError("Formato de lista desconhecido.")
+        if tipo in (1, 2, 3, 4, 5, 6):
+            ler_bytes((1, 2, 4, 8, 4, 8)[tipo-1])
+        elif tipo in (7, 11, 12):
+            ler_bytes(inteiro() * {7: 1, 11: 4, 12: 8}[tipo])
+        elif tipo == 8:
+            texto()
+        elif tipo == 9:
+            elemento, n = inteiro(1), inteiro()
+            if n > 0 and elemento == 0:
+                raise ValueError("Formato de lista desconhecido.")
+            for _ in range(n):
+                pular(elemento, nivel + 1)
+        elif tipo == 10:
+            while t := inteiro(1):
+                texto()
+                pular(t, nivel + 1)
+        else:
+            raise ValueError("Formato de lista desconhecido.")
+
+    def campo(tipo, chave):
+        chave = chave.encode()
+        return bytes([tipo]) + len(chave).to_bytes(2, "big") + chave
+
+    def valor(t):
+        return len(t.encode()).to_bytes(2, "big") + t.encode()
+
+    b = b or bytes([10, 0, 0, 0])
+    if inteiro(1) != 10:
+        raise ValueError("Formato de lista desconhecido.")
+    texto()
+    inicio, total = None, 0
+    while True:
+        antes, tipo = p, inteiro(1)
+        if not tipo:
+            if inicio is None:
+                inicio = corte = antes
+            break
+        if (texto(), tipo) != ("servers", 9):
+            pular(tipo)
+            continue
+        inicio, elemento, total = antes, inteiro(1), inteiro()
+        corte = p
+        if total > 0 and elemento != 10:
+            raise ValueError("Formato de lista desconhecido.")
+        for _ in range(total):
+            while tipo := inteiro(1):
+                if (texto(), tipo) != ("ip", 8):
+                    pular(tipo)
+                elif texto().strip().lower() == endereco.lower():
+                    return None
+    item = (campo(8, "name") + valor(nome) + campo(8, "ip") + valor(endereco)
+            + campo(1, "acceptTextures") + b"\x01\x00")
+    return (b[:inicio] + campo(9, "servers") + bytes([10]) + (max(total, 0) + 1).to_bytes(4, "big")
+            + item + b[corte:])
+
+
+def garantir_servidor(jogo, servidor, log):
+    endereco = (servidor or {}).get("endereco")
+    arquivo = jogo / "servers.dat"
+    if not endereco or arquivo.is_symlink():
+        return
+    try:
+        novo = incluir_servidor(arquivo.read_bytes() if arquivo.is_file() else b"", servidor.get("nome") or "Galáxico", endereco)
+        if novo:
+            gravar(arquivo, novo)
+            log(f"Servidor {endereco} adicionado à lista de multijogador.")
+    except (OSError, ValueError) as erro:
+        log(f"Lista de servidores mantida como estava. Para entrar, adicione {endereco} em Multijogador. {erro}")
+
+
 @dataclass
 class Instalacao:
     alvo: Alvo
@@ -1075,6 +1165,7 @@ def preparar(config, alvo, manifesto, log=print, etapa=lambda texto, fracao: Non
         log("Importação .mrpack sem acesso à pasta do jogo. As texturas serão oferecidas pelo servidor.")
     else:
         garantir_escala_gui(destino)
+        garantir_servidor(destino, man.get("servidor"), log)
         herdar_qualidade(alvo)
         aplicar_shader(destino, alvo, man.get("shader"), local, offline, log, trecho(0.4, 0.42))
         prontas = texturas(destino, alvo, config, log, trecho(0.4, 0.75), online=not (offline or local))
