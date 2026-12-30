@@ -47,6 +47,7 @@ public final class GalaxicoCliente implements ClientModInitializer {
         Opcoes.carregar();
         Huds.carregar();
         Telas.iniciar();
+        TelaSenha.iniciar();
         PayloadTypeRegistry.serverboundPlay().register(Pronto.TYPE,Pronto.CODEC);
         JetpackClient.register();
         Animador.registrarVoo();

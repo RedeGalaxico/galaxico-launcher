@@ -39,6 +39,10 @@ public final class Carregamento {
     private static int cor(int rgb,float a){return Math.round(255*Math.clamp(a,0,1))<<24|rgb&0xFFFFFF;}
 
     public static void cena(GuiGraphicsExtractor g,int branco){
+        int w=g.guiWidth(),h=g.guiHeight();cena(g,branco,Math.round(h*.36f),Math.min(Math.round(w*.58f),Math.round(h*1.05f)));
+    }
+    /** Com o logo em outro lugar: centro na altura logoY, ou sem ele quando logoY é negativo. */
+    static void cena(GuiGraphicsExtractor g,int branco,int logoY,int lw){
         int w=g.guiWidth(),h=g.guiHeight();float a=(branco>>>24)/255f;long t=Util.getMillis();
         float e=Math.max(w/1920f,h/1080f);int fw=(int)Math.ceil(1920*e),fh=(int)Math.ceil(1080*e);
         g.blit(RenderPipelines.GUI_TEXTURED,FUNDO,(w-fw)/2,h-fh,0,0,fw,fh,1920,1080,1920,1080,branco);
@@ -55,8 +59,8 @@ public final class Carregamento {
             int n=(int)(t/5200%3);float q=ciclo/620f;int x0=w*(2+n)/6+(int)(q*w*.22f),y0=h*(1+n)/14+(int)(q*h*.13f);
             for(int i=0;i<9;i++){int x=x0-i*2*p,y=y0-Math.round(i*1.05f*p);g.fill(x,y,x+2*p,y+p,cor(i<2?0xFFF0D6:0x7CF8B5,(1-i/9f)*(1-q*.6f)*a));}
         }
-        int lw=Math.min(Math.round(w*.58f),Math.round(h*1.05f)),lh=lw/4;
-        g.blit(RenderPipelines.GUI_TEXTURED,LOGO,(w-lw)/2,Math.round(h*.36f)-lh/2,0,0,lw,lh,1024,256,1024,256,branco);
+        if(logoY<0)return;int lh=lw/4;
+        g.blit(RenderPipelines.GUI_TEXTURED,LOGO,(w-lw)/2,logoY-lh/2,0,0,lw,lh,1024,256,1024,256,branco);
     }
 
     public static void barra(GuiGraphicsExtractor g,float progresso,float a){
