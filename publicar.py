@@ -131,6 +131,33 @@ def mod_modrinth(m, pacote):
     }
 
 
+def perfis_shader(zip_, niveis):
+    """Ajustes de cada nível, lidos dos perfis do próprio shader."""
+    with zipfile.ZipFile(io.BytesIO(zip_)) as z:
+        texto = z.read("shaders/shaders.properties").decode("utf8")
+    perfis = {}
+    for nivel, perfil in niveis.items():
+        linha = re.search(rf"(?m)^\s*profile\.{re.escape(perfil)}\s*=\s*(\S.*?)\s*$", texto)
+        pares = [p.split("=", 1) for p in linha[1].split()] if linha else []
+        if not pares or any(len(p) != 2 for p in pares):
+            raise SystemExit(f"Perfil {perfil} do shader ausente ou em formato novo.")
+        perfis[nivel] = dict(pares)
+    return perfis
+
+
+def shader_modrinth(m, pacote):
+    v = modrinth_versao(m["modrinth"])
+    if v["version_number"] != m["versao"] or pacote["minecraft"] not in v["game_versions"] or "iris" not in v["loaders"]:
+        raise SystemExit(f"{m['nome']}: confira versão, Minecraft e Iris no Modrinth.")
+    f = next((x for x in v["files"] if x.get("primary")), v["files"][0])
+    with urllib.request.urlopen(urllib.request.Request(f["url"], headers={"User-Agent": UA}), timeout=600) as r:
+        dados = r.read()
+    if hashlib.sha512(dados).hexdigest() != f["hashes"]["sha512"]:
+        raise SystemExit(f"SHA-512 incorreto em {f['filename']}.")
+    return {"nome": f"{m['nome']} {v['version_number']}", "arquivo": f["filename"], "url": f["url"],
+            "sha512": f["hashes"]["sha512"], "tamanho": f["size"], "perfis": perfis_shader(dados, m["perfis"])}
+
+
 def novidades(pacote):
     for m in pacote["mods"]:
         atual = modrinth_versao(m["modrinth"])
@@ -162,6 +189,8 @@ def montar_manifesto(pacote, id_pacote, notas, galaxico, exe, url_de):
         "mods": mods,
         "launcher": {"versao": pacote["launcher"], "url": url_de(exe), "sha512": sha512(exe)},
     }
+    if pacote.get("shader"):
+        man["shader"] = shader_modrinth(pacote["shader"], pacote)
     sv = pacote.get("servidor") or {}
     if sv.get("endereco"):
         man["servidor"] = sv
@@ -176,7 +205,7 @@ def montar_mrpack(man, id_pacote):
         "game": "minecraft",
         "versionId": id_pacote,
         "name": "Galáxico",
-        "summary": "Mods do servidor Galáxico: Galáxico, Fabric API, Sodium, Iris, Just Enough Items, MezzConfig, Xaero's Minimap, Xaero's World Map e Jade.",
+        "summary": "Mods do servidor Galáxico: Galáxico, Fabric API, Sodium, Iris, Just Enough Items, MezzConfig, Xaero's Minimap, Xaero's World Map, Jade e Shoulder Surfing Reloaded.",
         "files": [{
             "path": f"mods/{m['arquivo']}",
             "hashes": {"sha1": m["sha1"], "sha512": m["sha512"]},
@@ -305,6 +334,9 @@ def publicar_github(pacote, tag, id_pacote, notas, galaxico, exe, linux, sha, te
               f"Use Python 3.9 ou superior e Tk para a janela.\n\n~~~sh\npython3 {linux.name}\n~~~\n\n"
               "### Mods do pacote\n\n")
     corpo += "\n".join(f"- {m['nome']}" for m in man["mods"])
+    if man.get("shader"):
+        corpo += (f"\n\nShader opcional, desligado por padrão: {man['shader']['nome']}, de EminGT, "
+                  "baixado da [página oficial](https://modrinth.com/shader/complementary-unbound). Ligue em Opções avançadas.")
     corpo += ("\n\nWindows: baixe e abra o **GalaxicoLauncher.exe**. Ele instala e atualiza tudo sozinho "
               "(Minecraft Launcher oficial, Prism e outros launchers)."
               f"\n\nQuem prefere importar à mão no Modrinth App, ATLauncher ou HMCL: **{MRPACK}** (não se atualiza sozinho).")

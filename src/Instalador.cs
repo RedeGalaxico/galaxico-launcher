@@ -214,6 +214,8 @@ namespace Galaxico.Launcher
             bool pilha = Recursos.Preparar(op.Jogo, offline, Log, Etapa);
             Trecho(0.75, 0.97);
             TexturasProntas = VariantesTextura.Preparar(op.Jogo, m, offline, Log, Etapa) && pilha;
+            var shader = Json.Obj(m, "shader");
+            Shaders.Baixar(op.Jogo, shader, offline, Log, Etapa);
             Trecho(0.97, 1);
 
             // 3. Instalações nos launchers deste computador
@@ -223,7 +225,7 @@ namespace Galaxico.Launcher
                 Op = op, Mc = mc, Loader = loader, VersaoFabric = versaoFabric, Offline = offline, Log = Log,
                 Nome = Json.Str(m, "nomeInstalacao", "Galáxico"), JavaArgsPacote = Json.Str(m, "javaArgs"),
                 MemoriaMb = Memoria.Ler(op.Jogo),
-                Arquivos = nomes, Pacote = Pacote,
+                Arquivos = nomes, Pacote = Pacote, Shader = shader,
                 MrpackUrl = Json.Str(mr, "url"), MrpackSha512 = Json.Str(mr, "sha512"),
             };
             string jsonFabric = Path.Combine(op.Minecraft, "versions", versaoFabric, versaoFabric + ".json");

@@ -2,6 +2,12 @@
 
 O Galáxico Launcher instala e atualiza os mods do Galáxico no [Linux](#linux) e no [Windows](#windows).
 
+## Shaders pelo launcher (launcher 1.7.0 e Linux 1.4.0)
+
+**Opções avançadas** tem uma opção de shaders: Desligados, Leve, Médio e Alto. Ela baixa o [Complementary Unbound](https://modrinth.com/shader/complementary-unbound) e liga no Iris. Vem desligada, porque pesa na placa de vídeo.
+
+O pacote também traz o [Shoulder Surfing Reloaded](https://modrinth.com/mod/shoulder-surfing-reloaded): aperte F5 até a câmera ficar por cima do ombro. As teclas ficam em Opções > Controles.
+
 ## Qualidade em um clique (launcher 1.6.0 e Linux 1.3.0)
 
 Na primeira abertura, o launcher pergunta a qualidade gráfica antes de baixar as texturas e sugere uma para o PC. Depois não pergunta mais. A tela principal tem uma escolha só:
@@ -80,9 +86,11 @@ No editor de HUD, **Espaço** esconde e mostra o painel. É possível ocultar ou
 
 ## Brilho dos minérios com Complementary Unbound
 
-Atualize pelo launcher, abra o Minecraft e selecione o ZIP original do Complementary Unbound no Iris. Em **Glowing Ores**, deixe **Enable Glowing Ores** em **Set By Style** ou **ON** e habilite **Glowing Modded Ores** para os veios personalizados. Use **Ore Glow Strength** para ajustar a intensidade.
+No launcher, abra **Opções avançadas** e escolha um nível em **Shaders**. O ZIP original vem da página oficial do Complementary Unbound, de EminGT, no Modrinth. O launcher só muda o Iris quando você troca essa opção, então os ajustes feitos dentro do jogo ficam. Quem importa o pacote no Modrinth App, no ATLauncher ou no GDLauncher instala o shader por lá.
 
-A partir do mod 2.10.40, a compatibilidade é aplicada em memória ao carregar o shader. O ZIP e as preferências do jogador ficam intactos. O shader é opcional e precisa ser instalado separadamente. A versão de referência é a r5.10.1. Outras versões podem usar uma estrutura diferente e ficar sem o efeito.
+Em **Glowing Ores**, deixe **Enable Glowing Ores** em **Set By Style** ou **ON** e habilite **Glowing Modded Ores** para os veios personalizados. Use **Ore Glow Strength** para ajustar a intensidade.
+
+A partir do mod 2.10.40, a compatibilidade é aplicada em memória ao carregar o shader. O ZIP e as preferências do jogador ficam intactos. O shader é opcional e vem desligado. A versão de referência é a r5.10.1. Outras versões podem usar uma estrutura diferente e ficar sem o efeito.
 
 ## Pacotes de textura por qualidade
 

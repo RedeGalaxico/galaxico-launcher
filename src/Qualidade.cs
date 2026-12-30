@@ -15,10 +15,10 @@ namespace Galaxico.Launcher
         readonly Label conselho;
         readonly List<int> tamanhos = new List<int>();   // 0 = automática
         readonly Dictionary<string, string[]> estimativas;
-        readonly Seletor renderizacao, memoriaJava;
+        readonly Seletor renderizacao, memoriaJava, shader;
         readonly int ram = Memoria.RamDoPc();
 
-        public Qualidade(string jogo, float k) : base("Opções avançadas", 460, 682, k)
+        public Qualidade(string jogo, float k) : base("Opções avançadas", 460, 756, k)
         {
             this.jogo = jogo;
             dados = ArquivoQualidade.Ler(jogo);
@@ -61,14 +61,19 @@ namespace Galaxico.Launcher
             conselho = Rotulo("", 24, 548, 412, 38, 9.5F, false, Cores.Secundario);
             Aconselhar();
 
-            var impacto = new Elo("Ver quanto cada opção ocupa", escala) { Location = new Point(S(20), S(590)) };
+            shader = Campo("Shaders", 594);
+            shader.Items.AddRange(Shaders.Nomes);
+            shader.SelectedIndex = Array.IndexOf(Shaders.Ids, Shaders.Escolha(dados) ?? Shaders.Desligado);
+            Rotulo("Complementary Unbound, de EminGT: luz, sombras e água. Pesa bastante na placa de vídeo.", 24, 630, 412, 36, 9.5F, false, Cores.Secundario);
+
+            var impacto = new Elo("Ver quanto cada opção ocupa", escala) { Location = new Point(S(20), S(664)) };
             impacto.Click += delegate
             {
                 using (var janela = new ImpactoQualidade(chave => Valor(chave) ?? Valor("naves"), escala))
                     janela.ShowDialog(this);
             };
-            var cancelar = new Botao("Cancelar", false, escala, 11) { Location = new Point(S(24), S(626)), Size = new Size(S(142), S(42)) };
-            var salvar = new Botao("Salvar", true, escala, 11) { Location = new Point(S(178), S(626)), Size = new Size(S(258), S(42)) };
+            var cancelar = new Botao("Cancelar", false, escala, 11) { Location = new Point(S(24), S(700)), Size = new Size(S(142), S(42)) };
+            var salvar = new Botao("Salvar", true, escala, 11) { Location = new Point(S(178), S(700)), Size = new Size(S(258), S(42)) };
             cancelar.Click += delegate { Close(); };
             salvar.Click += delegate
             {
@@ -140,6 +145,7 @@ namespace Galaxico.Launcher
             dados["renderizacao"] = selecionado;
             int mb = tamanhos[memoriaJava.SelectedIndex];
             if (mb == 0) Memoria.GuardarAutomatica(dados, Automatica()); else Memoria.Guardar(dados, mb);
+            Shaders.Guardar(dados, Shaders.Ids[shader.SelectedIndex]);
             ArquivoQualidade.Gravar(jogo, dados);
         }
     }

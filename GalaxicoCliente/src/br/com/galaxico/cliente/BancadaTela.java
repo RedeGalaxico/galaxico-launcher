@@ -595,7 +595,22 @@ public final class BancadaTela extends Screen {
             y += lista ? cats.size() * 26 + 3 : cats.isEmpty() ? 0 : 26;
         }
         // Lâminas: empunhaduras, cristais e peças em partes separadas. A ordem dos índices vem do Laminas66.
-        if (grade && base == 63 && bancada.equals("galaxico_laminas_66") && itens.size() > 10 && textos.getOrDefault("b/pag", "").equals("1/1")) {
+        if (grade && base == 63 && bancada.equals("galaxico_laminas_66") && !icones.isEmpty() && icones.getFirst().startsWith("montar-2")) {
+            // Montar: só o que está no inventário. Casas 0 a 10 são empunhaduras e 11 a 17, cristais.
+            var ant = toques.get("b/anterior"); var pro = toques.get("b/proxima"); x += (w - cel * colunas) / 2;
+            for (int k = 0; k < 2; k++) {
+                int de = k * 11, ate = k == 0 ? 11 : 18, n = 0; String t = I18n.get("galaxico.bancada." + (k == 0 ? "empunhaduras" : "cristais"));
+                if (k == 0) cabeca(g, x - 2, y, cel * colunas + 2, t, textos.getOrDefault("b/pag", ""), ant, pro); else g.text(font, t, x, y + 3, cor, false);
+                y += 17;
+                for (var c : itens) {
+                    int i = indice(c); if (i < de || i >= ate) continue;
+                    var q = java.util.regex.Pattern.compile(" · (\\d+) no inventário").matcher(c.linha());
+                    celula(g, x + n % colunas * cel, y + n / colunas * cel, cel, c, base + i, q.find() ? q.group(1) : "", 0); n++;
+                }
+                if (n == 0) { escrever(g, I18n.get("galaxico.bancada.sem_" + (k == 0 ? "empunhaduras" : "cristais")), x, y + 4, cel * colunas, APAGADO); y += 20; }
+                else y += Math.ceilDiv(n, colunas) * cel + 5;
+            }
+        } else if (grade && base == 63 && bancada.equals("galaxico_laminas_66") && itens.size() > 10 && textos.getOrDefault("b/pag", "").equals("1/1")) {
             usados.add("b/anterior"); usados.add("b/proxima");
             int linhas = 3 + Math.ceilDiv(itens.size() - 10, colunas); cel = Math.clamp((chao() - 10 - y - 48) / linhas, 17, cel); x += (w - cel * colunas) / 2;
             int[] inicio = {0, 3, 10, 64}; String[] nomes = {"empunhaduras", "cristais", "pecas"};

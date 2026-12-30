@@ -1,5 +1,6 @@
 package br.com.galaxico.cliente;
 
+import br.com.galaxico.cliente.itens.Vitrine;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.netty.buffer.Unpooled;
 import java.io.ByteArrayInputStream;
@@ -12,6 +13,7 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -87,7 +89,7 @@ public final class TelaCatalogo extends TelaPainel {
         }
         if (!lista.contains(sel)) escolher(lista.isEmpty() ? null : lista.getFirst());
     }
-    private void escolher(Item i) { if (i == sel) return; sel = i; quantos = 1; direita.zerar(); }
+    private void escolher(Item i) { if (i == sel) return; Vitrine.endireitar(); trocou = System.currentTimeMillis(); sel = i; quantos = 1; direita.zerar(); }
     private void irPara(Categoria c) { busca.setLength(0); atual = c; ultima = c.nome; meio.zerar(); filtrar(); escolher(lista.isEmpty() ? null : lista.getFirst()); }
     private Categoria dona(Item i) { for (var c : categorias) if (c.itens.contains(i)) return c; return null; }
     private int maximo() { return sel == null ? 1 : sel.pilha.getMaxStackSize(); }
@@ -149,9 +151,11 @@ public final class TelaCatalogo extends TelaPainel {
         });
     }
     private void ficha(GuiGraphicsExtractor g, int x, int y, int w, int h) {
-        int max = maximo(), base = y + h - 19, fim = max > 1 ? base - 20 : base, lado = Math.clamp(h * 34 / 100, 40, 84); float cx = x + w / 2f, cy = y + lado / 2f, k = lado / 16f;
+        int max = maximo(), base = y + h - 19, fim = max > 1 ? base - 20 : base, lado = Math.clamp(h * 34 / 100, 40, 84); float cx = x + w / 2f, cy = y + lado / 2f;
         MapaMissoes.sprite(g, MapaMissoes.BRILHO, cx, cy, lado * .55f, MapaMissoes.alfa(CIANO, .28f));
-        g.pose().pushMatrix(); g.pose().translate(cx, cy); g.pose().scale(k, k); g.item(sel.pilha, -8, -8); g.pose().popMatrix();
+        float cresce = Math.min(1, (System.currentTimeMillis() - trocou) / 160f);
+        BancadaTela.aoVivo(g, sel.pilha, cx, cy, lado * (.8f + .2f * cresce));
+        previaX = x; previaY = y; previaL = w; previaA = lado; if (sob(x, y, w, lado)) dica = "Arraste para girar";
         int topo = y + lado + 5;
         coluna(g, direita, x, topo, w + 4, fim - topo - 4, ini -> {
             int ly = ini; for (var l : font.split(sel.pilha.getHoverName(), w)) { g.text(font, l, x, ly, MARFIM, false); ly += 10; }
@@ -170,10 +174,17 @@ public final class TelaCatalogo extends TelaPainel {
         botao(g, x, base, w, 19, esperando() ? "Aguarde" : "Pegar", CHEIO, MENTA, esperando() ? null : this::pegar);
         quantidadeX = x; quantidadeY = max > 1 ? base - 20 : -100; quantidadeL = w;
     }
-    private int quantidadeX, quantidadeY = -100, quantidadeL;
+    private int quantidadeX, quantidadeY = -100, quantidadeL, previaX, previaY = -1000, previaL, previaA; private long trocou; private boolean girando;
 
     // ---- Comandos -----------------------------------------------------------------
 
+    @Override public boolean mouseClicked(MouseButtonEvent e, boolean duplo) {
+        girando = sel != null && e.x() >= previaX && e.x() < previaX + previaL && e.y() >= previaY && e.y() < previaY + previaA;
+        if (girando) { if (duplo) Vitrine.endireitar(); return true; }
+        return super.mouseClicked(e, duplo);
+    }
+    @Override public boolean mouseDragged(MouseButtonEvent e, double dx, double dy) { if (girando) { Vitrine.arrastar(dx, dy); return true; } return super.mouseDragged(e, dx, dy); }
+    @Override public boolean mouseReleased(MouseButtonEvent e) { girando = false; return super.mouseReleased(e); }
     @Override public boolean mouseScrolled(double mx, double my, double sx, double sy) {
         if (sel != null && mx >= quantidadeX && mx < quantidadeX + quantidadeL && my >= quantidadeY && my < quantidadeY + 17) { int antes = quantos; mudar(quantos + (int) Math.signum(sy)); if (antes != quantos) Sons.foco(); return true; }
         return super.mouseScrolled(mx, my, sx, sy);

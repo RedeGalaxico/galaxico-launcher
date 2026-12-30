@@ -49,9 +49,11 @@ public final class TexturasProntas {
             }
             // A média destes itens já está no mod; alta e baixa são pacotes dentro dele e seguem a qualidade dos itens.
             String nivel = Qualidade.texturas("itens");
-            if ("alta".equals(nivel) || "baixa".equals(nivel)) for (var p : new String[][]{{"mineradora", "Mineradora"}, {"bancada_talismas", "Bancada de talismãs"}, {"talismas", "Talismãs"}, {"capsulas", "Cápsulas"}}) {
+            if ("alta".equals(nivel) || "baixa".equals(nivel)) for (var p : new String[][]{{"mineradora", "Mineradora"}, {"bancada_talismas", "Bancada de talismãs"}, {"talismas", "Talismãs"}, {"capsulas", "Cápsulas"}, {"pecas", "Peças de fabricação"}}) {
                 Pack m = interno(p[0] + "-" + nivel + ".zip", p[0] + "_" + nivel, p[1] + " · " + nivel); if (m != null) pacotes.add(m);
             }
+            // Seis personagens com o rosto assimétrico vinham com a frente espelhada no pacote grande.
+            Pack rostos = interno("rostos.zip", "rostos", "Rostos dos personagens"); if (rostos != null) pacotes.add(rostos);
             return pacotes;
         } catch (IOException | RuntimeException e) {
             System.err.println("[GX_PACOTE_TEXTURA] Catálogo indisponível: " + e.getMessage());

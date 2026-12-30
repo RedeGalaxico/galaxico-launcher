@@ -54,7 +54,7 @@ public final class TelaCaixas extends TelaPainel {
 
     /** Provisórios até a gravação dos sons de sons.md: caixa_abre_<cápsula> e caixa_premio_<cápsula>. */
     private static final Map<String, String> ABRE = Map.of("comum", "caixa_abre_comum", "rara", "caixa_abre_rara", "epica", "caixa_abre_epica"), PREMIO = Map.of("comum", "caixa_premio_comum", "rara", "caixa_premio_rara", "epica", "caixa_premio_epica");
-    private static final long GIRO = 1700, CADA = 130;
+    private static final long GIRO = 1700, CADA = 230;
     private static final int PASSO = 26, FITA = 34;
     private final List<Capsula> capsulas = new ArrayList<>();
     private final Rolagem esquerda = new Rolagem(), direita = new Rolagem();
@@ -62,7 +62,9 @@ public final class TelaCaixas extends TelaPainel {
     private int guardados, maximo = 10, avisoCor, ultimo; private long avisoAte, esperaAte, inicio;
     private boolean caminhos;
     /** Vazio quando não há resultado na tela. */
-    private List<Premio> saiu = List.of(); private final List<Premio> fita = new ArrayList<>(); private boolean parou;
+    private List<Premio> saiu = List.of(); private boolean parou;
+    /** Uma fita por prêmio. Todas rolam juntas e param uma depois da outra. */
+    private final List<List<Premio>> fitas = new ArrayList<>(); private int paradas;
 
     private TelaCaixas(JsonObject j) { super(Component.literal("Cápsulas")); ler(j); }
 
@@ -80,14 +82,12 @@ public final class TelaCaixas extends TelaPainel {
     private void abriu(JsonObject j) {
         esperaAte = 0; avisoAte = 0; doResultado = j.get("c").getAsString(); var l = new ArrayList<Premio>();
         for (var e : j.getAsJsonArray("l")) { var o = e.getAsJsonObject(); l.add(new Premio(o.get("n").getAsString(), o.get("i").getAsString(), o.get("g").getAsBoolean() ? "Guardado: falta espaço" : "", false)); }
-        saiu = l; parou = false; ultimo = -1; inicio = System.currentTimeMillis(); direita.zerar(); fita.clear(); Sons.tocar(ABRE.getOrDefault(doResultado, "abre"));
-        if (l.size() == 1) {
-            var c = achar(doResultado); var possiveis = c == null ? l : c.premios.stream().filter(p -> !p.travado).toList(); var r = new Random();
-            for (int i = 0; i < FITA + 8; i++) fita.add(i == FITA ? l.getFirst() : possiveis.get(r.nextInt(possiveis.size())));
-        }
+        saiu = l; parou = false; ultimo = -1; paradas = 0; inicio = System.currentTimeMillis(); direita.zerar(); fitas.clear(); Sons.tocar(ABRE.getOrDefault(doResultado, "abre"));
+        var c = achar(doResultado); var livres = c == null ? l : c.premios.stream().filter(p -> !p.travado).toList(); var possiveis = livres.isEmpty() ? l : livres; var r = new Random();
+        for (var p : l) { var fita = new ArrayList<Premio>(); for (int i = 0; i < FITA + 12; i++) fita.add(i == FITA ? p : possiveis.get(r.nextInt(possiveis.size()))); fitas.add(fita); }
     }
     private Capsula achar(String id) { for (var c : capsulas) if (c.id.equals(id)) return c; return null; }
-    private long duracao() { return saiu.size() == 1 ? GIRO : 250 + CADA * saiu.size(); }
+    private long duracao() { return saiu.size() == 1 ? GIRO : GIRO + CADA * (saiu.size() - 1) + 450; }
     private boolean girando() { return !saiu.isEmpty() && !parou; }
     private void parar() { if (parou) return; parou = true; Sons.tocar(PREMIO.getOrDefault(doResultado, "conclui")); }
     private void avisar(String x, boolean ok) { esperaAte = 0; aviso = x; avisoCor = ok ? MENTA : PERIGO; avisoAte = System.currentTimeMillis() + 5000; Sons.tocar(ok ? "conclui" : "negado"); }
@@ -181,13 +181,34 @@ public final class TelaCaixas extends TelaPainel {
         var c = achar(doResultado); if (c == null) return; int base = y + h - 20;
         g.item(figura(c.icone), x, y); escrever(g, c.nome, x + 21, y + 4, w - 21, c.cor); g.fill(x, y + 20, x + w, y + 21, 0xff1c5b55);
         if (saiu.size() == 1) unico(g, x, y + 26, w, base - y - 30, t, c);
-        else coluna(g, direita, x, y + 26, w + 4, base - y - 30, ini -> {
-            int n = parou ? saiu.size() : (int) Math.clamp((t - 120) / CADA, 0, saiu.size()), ly = ini; if (!parou && n > ultimo && n > 0) { ultimo = n; Sons.foco(); }
-            for (int i = 0; i < n; i++) ly = ganho(g, saiu.get(i), x, ly, w); return ly;
-        });
+        else if (!parou) varias(g, x, y + 25, w, base - y - 28, t, c);
+        else coluna(g, direita, x, y + 26, w + 4, base - y - 30, ini -> { int ly = ini; for (var p : saiu) ly = ganho(g, p, x, ly, w); return ly; });
         if (!parou) { botao(g, x, base, w, 19, "Pular", COMUM, MARFIM, this::parar); return; }
         if (c.chaves == 0) { botao(g, x, base, w, 19, "Voltar", CHEIO, MENTA, this::voltar); return; }
         int m = Math.min(70, w / 3); botao(g, x, base, m, 19, "Voltar", COMUM, MARFIM, this::voltar); botoes(g, c, x + m + 3, base, w - m - 3, "Abrir outra");
+    }
+    /** Posição da fita: corre e freia até o prêmio. */
+    private static float volta(long t, long giro) { float a = 1 - Math.clamp(t / (giro - 250f), 0, 1); return FITA * (1 - a * a * a); }
+    private void rolar(GuiGraphicsExtractor g, List<Premio> fita, int x, int cy, int w, int meia, float pos) {
+        int cx = x + w / 2, meio = Math.round(pos), lados = w / PASSO / 2 + 2;
+        g.fill(x, cy - meia, x + w, cy + meia, 0xff07141b); g.enableScissor(x, cy - meia, x + w, cy + meia);
+        for (int i = Math.max(0, meio - lados); i < Math.min(fita.size(), meio + lados + 1); i++) g.item(figura(fita.get(i).icone), Math.round(cx - 8 + (i - pos) * PASSO), cy - 8);
+        g.disableScissor();
+    }
+    private void varias(GuiGraphicsExtractor g, int x, int y, int w, int h, long t, Capsula c) {
+        int n = fitas.size(), cols = n > 5 || h / n < 20 ? 2 : 1, linhas = Math.ceilDiv(n, cols), alto = Math.min(34, h / linhas), lw = (w - 4 * (cols - 1)) / cols, prontas = 0; float primeira = -1;
+        int meia = Math.clamp((alto - 4) / 2, 8, 14); y += (h - alto * linhas) / 2;
+        for (int i = 0; i < n; i++) {
+            long giro = GIRO + CADA * i; int lx = x + i % cols * (lw + 4), cy = y + i / cols * alto + alto / 2, cx = lx + lw / 2; var p = saiu.get(i);
+            if (t >= giro) {
+                prontas++; float brilho = Math.clamp(1 - (t - giro) / 600f, .15f, 1); g.fill(lx, cy - meia, lx + lw, cy + meia, 0xff0b2229); g.fill(lx, cy - meia, lx + 2, cy + meia, c.cor);
+                MapaMissoes.sprite(g, MapaMissoes.BRILHO, lx + 15, cy, 13, MapaMissoes.alfa(c.cor, brilho)); g.item(figura(p.icone), lx + 7, cy - 8); escrever(g, p.nome, lx + 28, cy - 4, lw - 31, MARFIM); continue;
+            }
+            float pos = volta(t, giro); if (primeira < 0) primeira = pos; rolar(g, fitas.get(i), lx, cy, lw, meia, pos);
+            g.fill(cx - 11, cy - meia, cx + 11, cy - meia + 1, c.cor); g.fill(cx - 11, cy + meia - 1, cx + 11, cy + meia, c.cor);
+        }
+        int meio = Math.round(primeira);
+        if (prontas > paradas) { paradas = prontas; Sons.foco(); } else if (paradas == 0 && meio != ultimo) { ultimo = meio; Sons.foco(); }
     }
     private int ganho(GuiGraphicsExtractor g, Premio p, int x, int y, int w) {
         g.item(figura(p.icone), x, y); boolean s = !p.extra.isEmpty(); escrever(g, p.nome, x + 21, y + (s ? 0 : 4), w - 23, MARFIM); if (s) escrever(g, p.extra, x + 21, y + 9, w - 23, OURO); return y + 19;
@@ -195,11 +216,9 @@ public final class TelaCaixas extends TelaPainel {
     private void unico(GuiGraphicsExtractor g, int x, int y, int w, int h, long t, Capsula c) {
         int cy = y + Math.max(14, Math.min(h / 2 - 12, 48)), cx = x + w / 2; var p = saiu.getFirst();
         if (!parou) {
-            float a = 1 - Math.clamp(t / (GIRO - 250f), 0, 1); float pos = FITA * (1 - a * a * a); int meio = Math.round(pos);
+            float pos = volta(t, GIRO); int meio = Math.round(pos);
             if (meio != ultimo) { ultimo = meio; Sons.foco(); }
-            g.fill(x, cy - 14, x + w, cy + 14, 0xff07141b); g.enableScissor(x, cy - 14, x + w, cy + 14);
-            for (int i = Math.max(0, meio - 9); i < Math.min(fita.size(), meio + 10); i++) g.item(figura(fita.get(i).icone), Math.round(cx - 8 + (i - pos) * PASSO), cy - 8);
-            g.disableScissor(); g.fill(cx - 13, cy - 16, cx + 13, cy - 14, c.cor); g.fill(cx - 13, cy + 14, cx + 13, cy + 16, c.cor); return;
+            rolar(g, fitas.getFirst(), x, cy, w, 14, pos); g.fill(cx - 13, cy - 16, cx + 13, cy - 14, c.cor); g.fill(cx - 13, cy + 14, cx + 13, cy + 16, c.cor); return;
         }
         MapaMissoes.sprite(g, MapaMissoes.BRILHO, cx, cy, 26, MapaMissoes.alfa(c.cor, .6f)); g.item(figura(p.icone), cx - 8, cy - 8); int ly = cy + 20;
         for (var l : font.split(Component.literal(p.nome), w)) { g.text(font, l, cx - font.width(l) / 2, ly, MARFIM, false); ly += 10; }

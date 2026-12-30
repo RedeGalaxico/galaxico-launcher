@@ -18,6 +18,10 @@ namespace Galaxico.Launcher
         public string MrpackUrl, MrpackSha512, Pacote;
         public bool Offline;
         public Action<string> Log;
+        /// <summary>Shader opcional do manifesto, ou null.</summary>
+        public Dictionary<string, object> Shader;
+
+        public void AplicarShader(string jogo) { Shaders.Aplicar(Op.Jogo, jogo, Shader, Log); }
 
         /// <summary>Pasta única com os mods do pacote (%APPDATA%\.galaxico\mods).</summary>
         public string Mods { get { return Path.Combine(Op.Jogo, "mods"); } }
@@ -194,6 +198,7 @@ namespace Galaxico.Launcher
         public override void Instalar(Contexto c)
         {
             EscalaGui.Garantir(op.Jogo);
+            c.AplicarShader(op.Jogo);
             Perfis.Garantir(op.Minecraft, op.Jogo, c.VersaoFabric, c.Nome, c.JavaArgsPacote, c.MemoriaMb, c.Log);
         }
 
@@ -326,6 +331,7 @@ namespace Galaxico.Launcher
             string jogo = Directory.Exists(Path.Combine(inst, ".minecraft")) && !Directory.Exists(Path.Combine(inst, "minecraft"))
                 ? Path.Combine(inst, ".minecraft") : Path.Combine(inst, "minecraft");
             EscalaGui.Garantir(jogo);
+            c.AplicarShader(jogo);
             EspelharMods(c, Path.Combine(jogo, "mods"));
 
             try
@@ -377,6 +383,7 @@ namespace Galaxico.Launcher
             string pasta = PastaJogo();
             if (pasta != null && !string.Equals(Path.GetFullPath(pasta).TrimEnd('\\'), Path.GetFullPath(op.Minecraft).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
                 GravarVersaoPropria(pasta, c);
+            c.AplicarShader(pasta ?? op.Minecraft);
         }
 
         string PastaJogo()
@@ -636,12 +643,14 @@ namespace Galaxico.Launcher
             if (File.Exists(Path.Combine(pasta, "minecraftinstance.json")) && PrecisaReabrir(c))
             {
                 EscalaGui.Garantir(pasta);
+                c.AplicarShader(pasta);
                 EspelharMods(c, Path.Combine(pasta, "mods"));
                 c.Log("O CurseForge está aberto com a memória antiga. O botão Jogar fecha e abre de novo para aplicar " + c.Xmx + ".");
                 return;
             }
             Directory.CreateDirectory(pasta);
             EscalaGui.Garantir(pasta);
+            c.AplicarShader(pasta);
             string arq = Path.Combine(pasta, "minecraftinstance.json");
             bool nova = !File.Exists(arq);
             Dictionary<string, object> d = null;

@@ -33,6 +33,16 @@ class Publicacao(unittest.TestCase):
         self.git = self.enterContext(patch.object(versionar, "git"))
         self.api = self.enterContext(patch.object(publicar, "pedir"))
 
+    def test_perfis_do_shader(self):
+        import io
+        import zipfile
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("shaders/shaders.properties", "    profile.LOW   = A=0 dist=96.0\r\n    profile.LOWER = A=9\r\n")
+        self.assertEqual(publicar.perfis_shader(buf.getvalue(), {"leve": "LOW"}), {"leve": {"A": "0", "dist": "96.0"}})
+        with self.assertRaises(SystemExit):
+            publicar.perfis_shader(buf.getvalue(), {"alto": "HIGH"})
+
     def test_pendencias(self):
         self.git.side_effect = [self.sha, "main", " M publicar.py"]
         with self.assertRaisesRegex(SystemExit, "limpa"):

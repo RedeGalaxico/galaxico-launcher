@@ -1,6 +1,7 @@
 // Compile e rode com: python tests/rodar.py
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using System.IO;
 using System.Windows.Forms;
 
@@ -15,6 +16,7 @@ namespace Galaxico.Launcher
             string pasta = Path.Combine(Environment.CurrentDirectory, "qa-seletor-" + Guid.NewGuid().ToString("N"));
             VerificarMemoria(pasta);
             VerificarEscala(pasta);
+            VerificarShader(pasta);
             TesteQualidade.Rodar(pasta);
             if (args.Contains("--perfil")) return;
             foreach (float escala in new[] { 1f, 1.25f, 1.5f, 2f })
@@ -27,7 +29,7 @@ namespace Galaxico.Launcher
                     tela.Location = new System.Drawing.Point(area.Left + 12, area.Top + 24);
                     tela.Show();
                     var campos = tela.Controls.OfType<Seletor>().ToArray();
-                    if (campos.Length != 11) throw new Exception("Esperados os seletores de modelos, texturas, renderização e RAM.");
+                    if (campos.Length != 12) throw new Exception("Esperados os seletores de modelos, texturas, renderização, RAM e shaders.");
                     foreach (var campo in campos)
                     {
                         if (tela.Controls.OfType<Label>().Any(l => l.Bounds.IntersectsWith(campo.Bounds)))
@@ -45,6 +47,62 @@ namespace Galaxico.Launcher
                 }
             }
             Console.WriteLine("Seletores de qualidade e troca do perfil de memória validados.");
+        }
+
+        static void VerificarShader(string pasta)
+        {
+            string jogo = Path.Combine(pasta, "shader"), outro = Path.Combine(pasta, "shader-prism"), fonte = Path.Combine(pasta, "fonte.zip");
+            Directory.CreateDirectory(jogo);
+            string iris = Path.Combine(jogo, "config", "iris.properties"), packs = Path.Combine(jogo, "shaderpacks");
+            Func<string, string, Dictionary<string, object>> info = (arquivo, conteudo) =>
+            {
+                File.WriteAllText(fonte, conteudo);
+                var perfil = new Dictionary<string, object> { { "SHADOW_QUALITY", "0" } };
+                return new Dictionary<string, object> { { "nome", "Teste" }, { "arquivo", arquivo }, { "url", new Uri(fonte).AbsoluteUri },
+                    { "sha512", Hash.Sha512(fonte) }, { "tamanho", 3L }, { "perfis", new Dictionary<string, object> { { "leve", perfil } } } };
+            };
+            Action<Dictionary<string, object>> abrir = i =>
+            {
+                Shaders.Baixar(jogo, i, false, Console.WriteLine, (s, p) => { });
+                foreach (string d in new[] { jogo, outro }) Shaders.Aplicar(jogo, d, i, Console.WriteLine);
+            };
+            Action<string> escolher = nivel =>
+            {
+                using (var tela = new Qualidade(jogo, 1f))
+                {
+                    tela.Controls.OfType<Seletor>().Single(x => x.AccessibleName == "Shaders").SelectedIndex = Array.IndexOf(Shaders.Ids, nivel);
+                    tela.Gravar();
+                }
+            };
+            var v1 = info("um.zip", "abc");
+            Directory.CreateDirectory(Path.GetDirectoryName(iris));
+            File.WriteAllText(iris, "shaderPack=pessoal.zip\nenableShaders=true\ncolorSpace=SRGB\n");
+            escolher("desligado");
+            abrir(v1);
+            Exigir(File.ReadAllText(iris).Contains("shaderPack=pessoal.zip") && !Directory.Exists(packs), "Quem nunca escolheu teve o Iris alterado.");
+            escolher("leve");
+            abrir(v1);
+            foreach (string d in new[] { jogo, outro })
+                Exigir(File.ReadAllText(Path.Combine(d, "config", "iris.properties")).Contains("shaderPack=um.zip") && File.Exists(Path.Combine(d, "shaderpacks", "um.zip")) &&
+                    File.ReadAllText(Path.Combine(d, "shaderpacks", "um.zip.txt")).Contains("SHADOW_QUALITY=0"), "Shader não chegou em " + d);
+            Exigir(File.ReadAllText(iris).Contains("colorSpace=SRGB"), "Outra opção do Iris perdida.");
+            File.WriteAllText(Path.Combine(packs, "um.zip.txt"), "SHADOW_QUALITY=3\n");
+            abrir(v1);
+            Exigir(File.ReadAllText(Path.Combine(packs, "um.zip.txt")) == "SHADOW_QUALITY=3\n", "Ajuste feito no jogo foi perdido.");
+            var v2 = info("dois.zip", "def");
+            File.WriteAllText(Path.Combine(outro, "config", "iris.properties"), "shaderPack=pessoal.zip\nenableShaders=true\n");
+            abrir(v2);
+            Exigir(File.ReadAllText(iris).Contains("shaderPack=dois.zip") && File.ReadAllText(Path.Combine(packs, "dois.zip.txt")) == "SHADOW_QUALITY=3\n", "A versão nova do shader não entrou.");
+            Exigir(File.ReadAllText(Path.Combine(outro, "config", "iris.properties")).Contains("shaderPack=pessoal.zip"), "A versão nova trocou o shader do jogador.");
+            escolher("desligado");
+            abrir(v2);
+            Exigir(File.ReadAllText(iris).Contains("enableShaders=false"), "Desligar não funcionou.");
+            var ruim = info("..\\fora.zip", "abc");
+            escolher("leve");
+            abrir(ruim);
+            Exigir(File.ReadAllText(iris).Contains("enableShaders=false") && !File.Exists(Path.Combine(jogo, "fora.zip")), "Nome inválido foi aceito.");
+            abrir(null);
+            Console.WriteLine("Shaders: escolha, ajuste do jogador, versão nova e desligar validados.");
         }
 
         static void VerificarEscala(string pasta)

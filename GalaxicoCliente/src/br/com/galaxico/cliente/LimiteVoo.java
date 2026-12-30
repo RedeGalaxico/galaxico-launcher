@@ -105,7 +105,9 @@ public final class LimiteVoo {
         mostra += (quer - mostra) * Math.min(1, dt * 3); mostraB += ((bercos.isEmpty() ? 0 : 1) - mostraB) * Math.min(1, dt * 3);
         if (mostra < .01f && mostraB < .01f) return;
         float t = System.currentTimeMillis() % 3600000 / 1000f;
-        ctx.submitNodeCollector().order(2).submitCustomGeometry(ctx.poseStack(), RenderTypes.entityTranslucent(AgulhaCliente.WHITE), (pose, out) -> {
+        // De dentro da cabine, desenhar antes do vidro (ordem 2): ele grava a profundidade e esconderia tudo o que está lá fora.
+        int ordem = mc.options.getCameraType().isFirstPerson() ? 1 : 2;
+        ctx.submitNodeCollector().order(ordem).submitCustomGeometry(ctx.poseStack(), RenderTypes.entityTranslucent(AgulhaCliente.WHITE), (pose, out) -> {
             var p = new Pena(out, pose.pose(), olho.x, olho.y, olho.z);
             if (z != null && mostra >= .01f) { malha(p, z, nave.x, nave.y, nave.z, t); if (z.fechada()) cortina(p, z, nave.x, nave.z, t); else pista(p, z, nave.y, t); } for (var b : bercos) berco(p, b, t);
         });

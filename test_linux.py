@@ -515,6 +515,54 @@ class Linux(unittest.TestCase):
             self.assertEqual(gx.arquivo_qualidade(pasta).read_bytes(), original)
             tela.fechar()
 
+    def test_shader(self):
+        raiz = self.home / "mc"
+        jogo = raiz / "versions/Galaxico-26.3"
+        alvo = gx.Alvo("tlauncher", "TLauncher", raiz, [])
+
+        def info(nome, dados):
+            fonte = self.home / "fonte.zip"
+            fonte.write_bytes(dados)
+            return {"nome": "Teste", "arquivo": nome, "url": fonte.as_uri(), "sha512": gx.hash_arquivo(fonte),
+                    "perfis": {"leve": {"SHADOW_QUALITY": "0"}}}
+
+        def abrir(i):
+            gx.aplicar_shader(jogo, alvo, i, True, False, lambda s: None, lambda s, p: None)
+
+        def escolher(nivel):
+            gx.salvar_qualidade(jogo, {"naves": "alta"}, shader=nivel)
+        iris, packs = jogo / "config/iris.properties", jogo / "shaderpacks"
+        gx.gravar(iris, b"shaderPack=pessoal.zip\ncolorSpace=SRGB\n")
+        v1 = info("um.zip", b"abc")
+        escolher("desligado")
+        abrir(v1)
+        self.assertIn("shaderPack=pessoal.zip", iris.read_text())
+        self.assertFalse(packs.exists())
+        escolher("leve")
+        abrir(v1)
+        for pasta in (jogo, raiz):
+            texto = (pasta / "config/iris.properties").read_text()
+            self.assertIn("shaderPack=um.zip", texto)
+            self.assertIn("enableShaders=true", texto)
+            self.assertEqual((pasta / "shaderpacks/um.zip.txt").read_text(), "SHADOW_QUALITY=0\n")
+        self.assertIn("colorSpace=SRGB", iris.read_text())
+        (packs / "um.zip.txt").write_bytes(b"SHADOW_QUALITY=3\n")
+        abrir(v1)
+        self.assertEqual((packs / "um.zip.txt").read_bytes(), b"SHADOW_QUALITY=3\n")
+        (raiz / "config/iris.properties").write_bytes(b"shaderPack=pessoal.zip\n")
+        v2 = info("dois.zip", b"def")
+        abrir(v2)
+        self.assertIn("shaderPack=dois.zip", iris.read_text())
+        self.assertEqual((packs / "dois.zip.txt").read_bytes(), b"SHADOW_QUALITY=3\n")
+        self.assertIn("shaderPack=pessoal.zip", (raiz / "config/iris.properties").read_text())
+        escolher("desligado")
+        abrir(v2)
+        self.assertIn("enableShaders=false", iris.read_text())
+        escolher("leve")
+        abrir(info("../fora.zip", b"abc"))
+        self.assertIn("enableShaders=false", iris.read_text())
+        self.assertFalse((jogo / "fora.zip").exists())
+
     @unittest.skipUnless(os.environ.get("DISPLAY") or os.environ.get("TESTAR_TK"), "requer tela")
     def test_janela(self):
         import tkinter as tk
@@ -568,10 +616,10 @@ class Linux(unittest.TestCase):
             }
             self.assertEqual([c.get() for c in campos],
                              [*(opcoes[grupo][0] for grupo in ordem), "Alta · 40,4 MiB", "Igual às outras", "Igual às outras",
-                              "Automática", "Automática"])
+                              "Automática", "Automática", "Desligados"])
             for grupo, campo in zip(ordem, campos, strict=False):
                 self.assertEqual(tuple(campo["values"]), opcoes[grupo], grupo)
-            self.assertEqual([v.split(" · ")[0] for v in campos[-1]["values"][:7]], ["Automática", *(f"{n} GB" for n in range(2, 8))])
+            self.assertEqual([v.split(" · ")[0] for v in campos[-2]["values"][:7]], ["Automática", *(f"{n} GB" for n in range(2, 8))])
             for campo in (tela.seletor, *campos):
                 self.assertTrue(campo.instate(["readonly"]))
                 self.assertGreaterEqual(campo.winfo_height(), tela.s(24))
@@ -585,7 +633,7 @@ class Linux(unittest.TestCase):
                 self.assertEqual(str(campo.tk.call(lista, "cget", "-" + op)), cor)
             campo.tk.call("ttk::combobox::Unpost", str(campo))
             app.update()
-            for campo, valor in zip(campos, (0, 1, 1, 2, 2, 1, 1, 3, 0, 1, 2), strict=True):
+            for campo, valor in zip(campos, (0, 1, 1, 2, 2, 1, 1, 3, 0, 1, 2, 1), strict=True):
                 campo.current(valor)
             menu.impacto.invocar()
             app.update()
@@ -603,6 +651,7 @@ class Linux(unittest.TestCase):
                              "texturas.mobs": "media", "texturas.npcs": "baixa", "texturas.hud": "media"})
             self.assertEqual(gx.ler_renderizacao(tela.inst.pasta), "compativel")
             self.assertEqual(gx.ler_memoria(tela.inst.pasta), 3072)
+            self.assertEqual(gx.ler_shader(tela.inst.pasta), "leve")
             self.assertEqual(gx.ler(tela.inst.pasta / "minecraftinstance.json")["allocatedMemory"], 3072)
             self.assertIn("guiScale:3", (tela.inst.pasta / "options.txt").read_text(encoding="utf-8").splitlines())
             clicar(tela.verificar)

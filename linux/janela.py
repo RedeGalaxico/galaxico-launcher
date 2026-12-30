@@ -594,11 +594,12 @@ class Janela:
         try:
             atual = gx.ler_qualidade(inst.pasta)
             modo = gx.ler_renderizacao(inst.pasta)
+            shader_atual = gx.ler_shader(inst.pasta) or "desligado"
             escolhida, marcada = gx.ler_memoria(inst.pasta), gx.memoria_marcada(inst.pasta)
         except (OSError, ValueError) as erro:
             self.dizer("Não deu para abrir as opções", gx.explicar(erro), AMBAR)
             return
-        janela, s, k, rotulo, fechar = self.dialogo("Opções avançadas", 460, 682)
+        janela, s, k, rotulo, fechar = self.dialogo("Opções avançadas", 460, 756)
         janela.grab_set()
         rotulo("Aqui você ajusta cada parte. Na maioria dos casos, basta a qualidade geral da tela principal.", 24, 10, 412, cor=SECUNDARIO)
         estilo = configurar_seletores(self.app, s, self.sans, "Avancadas.TCombobox")
@@ -664,6 +665,10 @@ class Janela:
                 texto = "Este valor serve para estas opções."
             conselho.configure(text=texto, fg=AMBAR if demais or pouco else SECUNDARIO)
         aconselhar()
+        shader = campo("Shaders", 594, list(gx.SHADERS.values()))
+        shader.current(list(gx.SHADERS).index(shader_atual))
+        rotulo("Complementary Unbound, de EminGT: luz, sombras e água. Pesa bastante na placa de vídeo.",
+               24, 632, 412, 9.5, cor=SECUNDARIO)
 
         def salvar():
             opcoes = {k_: valores[c.current()] for k_, (c, valores) in campos.items()}
@@ -671,7 +676,8 @@ class Janela:
             try:
                 for pasta in reversed(gx.pastas_qualidade(inst.alvo)):
                     gx.salvar_qualidade(pasta, opcoes, "compativel" if grafico.current() == 1 else "auto",
-                                        mb or automatica(), automatica=not mb)
+                                        mb or automatica(), automatica=not mb,
+                                        shader=list(gx.SHADERS)[shader.current()])
             except (OSError, ValueError) as erro:
                 conselho.configure(text=gx.explicar(erro), fg=AMBAR)
                 return
@@ -680,11 +686,11 @@ class Janela:
 
         janela.impacto = Elo(janela, s, "Ver quanto cada opção ocupa", self.fonte(10, False, k),
                              lambda: self.mostrar_impacto(janela, escolha))
-        janela.impacto.place(x=s(18), y=s(590))
+        janela.impacto.place(x=s(18), y=s(664))
         janela.cancelar = Botao(janela, s, s(142), s(42), "Cancelar", self.fonte(11, True, k), fechar)
-        janela.cancelar.place(x=s(24), y=s(626))
+        janela.cancelar.place(x=s(24), y=s(700))
         janela.salvar = Botao(janela, s, s(258), s(42), "Salvar", self.fonte(11, True, k), salvar, True)
-        janela.salvar.place(x=s(178), y=s(626))
+        janela.salvar.place(x=s(178), y=s(700))
         janela.bind("<Return>", lambda e: janela.salvar.invocar())
         self.dialogo_aberto = janela
 

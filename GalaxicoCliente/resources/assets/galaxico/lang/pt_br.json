@@ -104,6 +104,8 @@
   "galaxico.bancada.vazio": "Nada por aqui",
   "galaxico.bancada.empunhaduras": "Empunhaduras",
   "galaxico.bancada.cristais": "Cristais iônicos",
+  "galaxico.bancada.sem_empunhaduras": "Nenhuma no inventário",
+  "galaxico.bancada.sem_cristais": "Nenhum no inventário",
   "galaxico.bancada.pecas": "Peças para fabricação",
   "galaxico.bancada.melhorias": "Melhorias",
   "galaxico.bancada.aparencias": "Aparências",

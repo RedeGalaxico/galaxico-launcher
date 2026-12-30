@@ -42,7 +42,9 @@ def arquivos(pasta, raiz=None):
                                "resources/assets/galaxico/mineradora-alta.zip", "resources/assets/galaxico/mineradora-baixa.zip",
                                "resources/assets/galaxico/bancada_talismas-alta.zip", "resources/assets/galaxico/bancada_talismas-baixa.zip",
                                "resources/assets/galaxico/capsulas-alta.zip", "resources/assets/galaxico/capsulas-baixa.zip",
-                               "resources/assets/galaxico/talismas-alta.zip", "resources/assets/galaxico/talismas-baixa.zip"}
+                               "resources/assets/galaxico/talismas-alta.zip", "resources/assets/galaxico/talismas-baixa.zip",
+                               "resources/assets/galaxico/pecas-alta.zip", "resources/assets/galaxico/pecas-baixa.zip",
+                               "resources/assets/galaxico/rostos.zip"}
                     or rel.startswith("resources/assets/") and rel.endswith(".png.mcmeta")
                     or rel == "resources/assets/galaxico/placar/sinal.ttf"
                     or rel.startswith("resources/resourcepacks/jei_galaxico/") and p.suffix == ".mcmeta"

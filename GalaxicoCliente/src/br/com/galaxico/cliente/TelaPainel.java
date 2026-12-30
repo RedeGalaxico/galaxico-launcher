@@ -86,17 +86,20 @@ abstract class TelaPainel extends Screen {
     abstract int cabecalho(GuiGraphicsExtractor g, int direita);
     abstract String vazio();
     int larguraMaxima() { return 560; }
+    int alturaMaxima() { return 312; }
+    /** Telas curtas não têm o campo de busca. */
+    boolean buscavel() { return true; }
 
     @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float dt) {
         this.mx = mx; this.my = my; zonas.clear(); colunas.clear(); dica = null;
         g.fill(0, 0, width, height, 0xa005080f);
-        pw = Math.min(larguraMaxima(), width - 8); ph = Math.min(312, height - 8); px = (width - pw) / 2; py = (height - ph) / 2;
+        pw = Math.min(larguraMaxima(), width - 8); ph = Math.min(alturaMaxima(), height - 8); px = (width - pw) / 2; py = (height - ph) / 2;
         MapaMissoes.moldura(g, "painel", px, py, pw, ph, 16);
         String t = title.getString(); g.text(font, t, px + 15, py + 14, MARFIM, true);
         int dir = px + pw - 27; botao(g, dir, py + 9, 17, 17, "", COMUM, MARFIM, this::onClose);
         MapaMissoes.sprite(g, MapaMissoes.arte("fechar"), 8, dir + 8.5f, py + 17.5f, 4, NEVOA);
         dir = cabecalho(g, dir - 5);
-        int bx = px + 15 + font.width(t) + 10; campo(g, bx, py + 9, dir - bx);
+        int bx = px + 15 + font.width(t) + 10; if (buscavel()) campo(g, bx, py + 9, dir - bx);
         g.fill(px + 10, py + TOPO - 3, px + pw - 10, py + TOPO - 2, 0xff1c5b55);
         for (var r : colunas) r.max = 0;
         miolo(g);
@@ -156,6 +159,7 @@ abstract class TelaPainel extends Screen {
         return true;
     }
     @Override public boolean charTyped(CharacterEvent e) {
+        if (!buscavel()) return true;
         String c = e.codepointAsString();
         if (busca.length() < 40 && !c.equals("§") && !Character.isISOControl(c.codePointAt(0)) && !(busca.isEmpty() && c.isBlank())) { busca.append(c); digitou(); }
         return true;

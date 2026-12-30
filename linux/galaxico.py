@@ -607,12 +607,79 @@ def ler_memoria(raiz):
     return 5120 if dados.get("memoria.perfil") == "5g" else 0  # perfil das versões antigas
 
 
+SHADERS = {"desligado": "Desligados", "leve": "Leve", "medio": "Médio", "alto": "Alto"}
+
+
+def ler_shader(raiz):
+    """Vazio se o jogador nunca escolheu: nesse caso o launcher não toca no Iris."""
+    valor = ler_opcoes(raiz).get("shader")
+    return valor if valor in SHADERS else ""
+
+
+def aplicar_shader(jogo, alvo, info, local, offline, log, etapa):
+    """Mesmas regras de src/Shaders.cs. Só mexe no Iris quando a opção mudou ou o pacote trocou o ZIP."""
+    escolha, revisao = ler_shader(jogo), ler_opcoes(jogo).get("shader.revisao", "")
+    if not info or not escolha:
+        return
+    ligado = escolha != "desligado"
+    pastas = [jogo] + ([alvo.pasta] if alvo.id in VERSOES and alvo.pasta != jogo else [])
+    try:
+        nome = info["arquivo"]
+        if not re.fullmatch(r"[\w.+ -]+\.zip", nome) or nome.startswith("."):
+            raise ValueError("Manifesto com nome de shader inválido.")
+        for pasta in pastas:
+            packs, iris, marca = pasta / "shaderpacks", pasta / "config/iris.properties", pasta / "launcher/shader.txt"
+            if any(p.is_symlink() for p in (packs, packs / nome, iris.parent, iris, marca)):
+                continue
+            feito = marca.read_text("utf-8").splitlines() if marca.is_file() else []
+            mesma = len(feito) == 2 and feito[0] == revisao
+            anterior = feito[1] if len(feito) == 2 else ""
+            if ligado:
+                if offline and (not (packs / nome).is_file() or hash_arquivo(packs / nome) != info["sha512"]):
+                    raise OSError("Falta baixar o arquivo.")
+                if not offline:
+                    baixar(info, packs / nome, local, lambda f: etapa("Baixando " + info["nome"], f))
+            if mesma and (not ligado or anterior == nome):
+                continue
+            linhas = iris.read_text("utf-8").splitlines() if iris.is_file() else []
+            opcoes = packs / (nome + ".txt")
+            if ligado and mesma:
+                # Só o ZIP mudou. Quem trocou de shader dentro do jogo continua com o dele.
+                if "shaderPack=" + anterior in linhas:
+                    if (packs / (anterior + ".txt")).is_file() and not opcoes.exists():
+                        gravar(opcoes, (packs / (anterior + ".txt")).read_bytes(), 0o644)
+                    trocar_linha(linhas, "shaderPack", nome)
+                    gravar(iris, ("\n".join(linhas) + "\n").encode(), 0o644)
+            else:
+                if ligado:
+                    ajustes = opcoes.read_text("utf-8").splitlines() if opcoes.is_file() else []
+                    for chave, valor in info.get("perfis", {}).get(escolha, {}).items():
+                        trocar_linha(ajustes, chave, valor)
+                    gravar(opcoes, ("\n".join(ajustes) + "\n").encode(), 0o644)
+                    trocar_linha(linhas, "shaderPack", nome)
+                if ligado or linhas:
+                    trocar_linha(linhas, "enableShaders", "true" if ligado else "false")
+                    gravar(iris, ("\n".join(linhas) + "\n").encode(), 0o644)
+                log(f"{info['nome']} ligado no nível {SHADERS[escolha].lower()}." if ligado else "Shaders desligados.")
+            gravar(marca, f"{revisao}\n{nome if ligado else anterior}\n".encode())
+    except (KeyError, OSError, ValueError, HTTPException) as erro:
+        log(f"Shader: {erro} O jogo abre com a configuração anterior.")
+
+
+def trocar_linha(linhas, chave, valor):
+    for i, linha in enumerate(linhas):
+        if linha.startswith(chave + "="):
+            linhas[i] = f"{chave}={valor}"
+            return
+    linhas.append(f"{chave}={valor}")
+
+
 def memoria_marcada(raiz):
     """O valor saiu da conta do launcher. Sem a marca, foi o jogador que escolheu."""
     return "memoria.automatica" in ler_opcoes(raiz)
 
 
-def salvar_qualidade(raiz, opcoes, renderizacao=None, memoria_mb=None, automatica=False):
+def salvar_qualidade(raiz, opcoes, renderizacao=None, memoria_mb=None, automatica=False, shader=None):
     arquivo = arquivo_qualidade(raiz)
     linhas = [l for l in linhas_qualidade(raiz) if l.partition("=")[0].strip() not in FAMILIAS]
     linhas.extend(f"{k}={v}" for k, v in opcoes.items() if k in FAMILIAS and v in NIVEIS)
@@ -630,6 +697,9 @@ def salvar_qualidade(raiz, opcoes, renderizacao=None, memoria_mb=None, automatic
             linhas.append(f"memoria.mb={memoria_mb}")
         if automatica:
             linhas.append("memoria.automatica=sim")
+    if shader is not None and shader != (ler_shader(raiz) or "desligado"):
+        linhas = [l for l in linhas if l.partition("=")[0].strip() not in ("shader", "shader.revisao")]
+        linhas += [f"shader={shader}", f"shader.revisao={os.urandom(16).hex()}"]
     gravar(arquivo, ("\n".join(linhas) + "\n").encode())
 
 
@@ -1006,6 +1076,7 @@ def preparar(config, alvo, manifesto, log=print, etapa=lambda texto, fracao: Non
     else:
         garantir_escala_gui(destino)
         herdar_qualidade(alvo)
+        aplicar_shader(destino, alvo, man.get("shader"), local, offline, log, trecho(0.4, 0.42))
         prontas = texturas(destino, alvo, config, log, trecho(0.4, 0.75), online=not (offline or local))
         prontas = variantes_textura(destino, alvo, man, local, offline, log, trecho(0.75, 1)) and prontas
     if not local:
