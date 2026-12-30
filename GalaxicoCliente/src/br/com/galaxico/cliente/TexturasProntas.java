@@ -47,9 +47,11 @@ public final class TexturasProntas {
                     if (pack != null) pacotes.add(pack);
                 }
             }
-            // A média da mineradora já está no mod; alta e baixa são pacotes dentro dele e seguem a qualidade dos itens.
+            // A média destes itens já está no mod; alta e baixa são pacotes dentro dele e seguem a qualidade dos itens.
             String nivel = Qualidade.texturas("itens");
-            if ("alta".equals(nivel) || "baixa".equals(nivel)) { Pack m = interno("mineradora-" + nivel + ".zip", "mineradora_" + nivel, "Mineradora · " + nivel); if (m != null) pacotes.add(m); }
+            if ("alta".equals(nivel) || "baixa".equals(nivel)) for (var p : new String[][]{{"mineradora", "Mineradora"}, {"bancada_talismas", "Bancada de talismãs"}, {"talismas", "Talismãs"}, {"capsulas", "Cápsulas"}}) {
+                Pack m = interno(p[0] + "-" + nivel + ".zip", p[0] + "_" + nivel, p[1] + " · " + nivel); if (m != null) pacotes.add(m);
+            }
             return pacotes;
         } catch (IOException | RuntimeException e) {
             System.err.println("[GX_PACOTE_TEXTURA] Catálogo indisponível: " + e.getMessage());

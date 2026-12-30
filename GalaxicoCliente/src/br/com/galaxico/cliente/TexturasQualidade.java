@@ -60,7 +60,7 @@ public final class TexturasQualidade {
             case "galaxico" -> {
                 if (pasta(caminho, "agulhas/", "vagalumes/", "naves/")) yield "naves";
                 if (caminho.startsWith("armaduras/")) yield "armaduras";
-                if (pasta(caminho, "mobs/", "entity/mobs/")) yield "mobs";
+                if (pasta(caminho, "mobs/", "entity/mobs/", "chefes/")) yield "mobs";
                 if (pasta(caminho, "npcs/", "entity/npcs/")) yield "npcs";
                 yield pasta(caminho, "item/", "itens3d/", "vanilla_3d/", "acabamento/", "equipamentos/", "jetpacks/") ? "itens" : null;
             }
@@ -73,6 +73,7 @@ public final class TexturasQualidade {
                 if (pasta(caminho, "entity/equipment/", "item/armaduras/")) yield "armaduras";
                 yield caminho.startsWith("item/") && !pasta(caminho, "item/gui/", "item/terminal/", "item/needles/") ? "itens" : null;
             }
+            case "galaxico_sabres" -> caminho.startsWith("particulas/") ? null : "itens";
             case "ferrum" -> caminho.startsWith("item/metal_") ? "itens" : null;
             case "ecoitems" -> caminho.startsWith("item/") && !pasta(caminho, "item/gui/", "item/terminal/") ? "itens" : null;
             default -> null;
@@ -196,9 +197,11 @@ public final class TexturasQualidade {
         int escala = divisor(categoria, Qualidade.texturas(categoria), largura, altura);
         int w = largura / escala, h = altura / escala;
         if ("itens".equals(categoria)) {
+            // O sabre inteiro usa uma textura só: precisa do dobro de um ícone, como as armaduras (1024, 256 e 64).
+            int vezes = id.getNamespace().equals("galaxico_sabres") ? 2 : 1;
             int maximo = switch (Qualidade.texturas(categoria)) {
-                case "media" -> 128;
-                case "baixa" -> 32;
+                case "media" -> 128 * vezes;
+                case "baixa" -> 32 * vezes;
                 default -> 512;
             };
             w = Math.min(largura, maximo);

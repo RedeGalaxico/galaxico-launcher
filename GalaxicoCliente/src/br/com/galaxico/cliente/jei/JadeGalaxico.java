@@ -65,7 +65,7 @@ public final class JadeGalaxico implements IWailaPlugin {
         }, NoteBlock.class);
         r.registerEntityIcon(MOB, LivingEntity.class);
         r.registerEntityComponent(MOB, LivingEntity.class);
-        r.addItemModNameCallback(s -> Receitas.id(s) != null ? "Galáxico" : null);
+        r.addItemModNameCallback(s -> Receitas.id(s) != null || capsula(s) != null ? "Galáxico" : null);
     }
 
     private static Accessor<?> trocar(IWailaClientRegistration r, HitResult alvo, Accessor<?> atual) {
@@ -99,9 +99,22 @@ public final class JadeGalaxico implements IWailaPlugin {
         if (estado.is(Blocks.NOTE_BLOCK)) item = bloco(estado);
         else if (estado.is(Blocks.BARRIER)) {
             var dono = movel(Vec3.atCenterOf(b.getPosition()));
-            if (dono != null) item = dono.item;
+            if (dono != null) item = inteira(dono.item);
         }
         return item == null ? atual : r.blockAccessor().from(b).serversideRep(item).build();
+    }
+
+    /** Modelo das cápsulas de prêmio, que são papéis com desenho próprio; null para qualquer outro item. */
+    private static Identifier capsula(ItemStack s) {
+        var m = s.get(net.minecraft.core.component.DataComponents.ITEM_MODEL);
+        return m != null && m.getNamespace().equals("galaxico_capsulas") ? m : null;
+    }
+    /** O posto desenha a cápsula em duas peças. O ícone mostra a inteira. */
+    private static ItemStack inteira(ItemStack s) {
+        var m = capsula(s);
+        if (m == null) return s;
+        var c = s.copy(); c.set(net.minecraft.core.component.DataComponents.ITEM_MODEL, m.withPath(m.getPath().replaceFirst("_(corpo|tampa)$", "")));
+        return c;
     }
 
     private record Maquina(net.minecraft.core.BlockPos barril, ItemStack item) {}

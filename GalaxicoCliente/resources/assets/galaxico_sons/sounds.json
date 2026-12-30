@@ -115,6 +115,132 @@
    }
   ]
  },
+ "caixa_abre_comum": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:caixa_abre_comum"
+   }
+  ]
+ },
+ "caixa_abre_rara": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:caixa_abre_rara"
+   }
+  ]
+ },
+ "caixa_abre_epica": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:caixa_abre_epica"
+   }
+  ]
+ },
+ "caixa_premio_comum": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:caixa_premio_comum"
+   }
+  ]
+ },
+ "caixa_premio_rara": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:caixa_premio_rara"
+   }
+  ]
+ },
+ "caixa_premio_epica": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:caixa_premio_epica"
+   }
+  ]
+ },
+ "caixa_chave": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:caixa_chave"
+   }
+  ]
+ },
+ "colecao_completa": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:colecao_completa"
+   }
+  ]
+ },
+ "encanto_pronto": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:encanto_pronto"
+   }
+  ]
+ },
+ "encanto_livro": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:encanto_livro"
+   }
+  ]
+ },
+ "encanto_sem_nivel": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:encanto_sem_nivel"
+   }
+  ]
+ },
+ "talisma_sobe": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:talisma_sobe"
+   }
+  ]
+ },
+ "talisma_gira": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:talisma_gira"
+   }
+  ]
+ },
+ "talisma_entra": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:talisma_entra"
+   }
+  ]
+ },
+ "talisma_unido": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:talisma_unido"
+   }
+  ]
+ },
+ "talisma_fanal_salva": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:talisma_fanal_salva"
+   }
+  ]
+ },
+ "talisma_fanal_volta": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:talisma_fanal_volta"
+   }
+  ]
+ },
+ "talisma_concha": {
+  "sounds": [
+   {
+    "name": "galaxico_sons:talisma_concha"
+   }
+  ]
+ },
  "trabalho": {
   "sounds": [
    {

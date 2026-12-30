@@ -204,7 +204,7 @@ public final class BancadaTela extends Screen {
         carga = c.isEmpty() ? 0 : numero(c.substring(c.lastIndexOf('/') + 1)) / 100f;
         boolean pronto = !j.get("k").getAsString().isEmpty();
         // O carimbo vem em vários quadros seguidos: a festa começa só no primeiro.
-        if (pronto && !seloAntes) { selo = System.currentTimeMillis(); Sons.tocar(tema() + "_pronto"); }
+        if (pronto && !seloAntes) { selo = System.currentTimeMillis(); if (!j.get("k").getAsString().equals("carimbo/encanto")) Sons.tocar(tema() + "_pronto"); }
         seloAntes = pronto;
         if (pronto) ligada = 0; else if (carga > 0) ligada = System.currentTimeMillis();
         Sons.trabalhar(tema(), pronto ? 0 : carga);
@@ -552,7 +552,7 @@ public final class BancadaTela extends Screen {
         var itens = serie("b/"); int base = 63, colunas = 6;
         if (itens.isEmpty()) { itens = serie("base/slot/"); base = 8; }
         boolean grade = !itens.isEmpty() || toques.containsKey("b/anterior"), conjunto = !grade && !serie("ficha/emp/").isEmpty();
-        int cel = Math.min(32, w / colunas), precisa = grade ? 18 + Math.max(3, Math.ceilDiv(itens.size(), colunas)) * cel : conjunto ? 40 + 3 * cel : 0;
+        int cel = Math.min(32, w / colunas), precisa = grade && base == 63 && bancada.equals("galaxico_laminas_66") ? 48 + 5 * cel : grade ? 18 + Math.max(3, Math.ceilDiv(itens.size(), colunas)) * cel : conjunto ? 40 + 3 * cel : 0;
         if (bancada.equals("galaxico_jetpack_66")) { dorso(g, x, y, w); return; }
         if (artes.containsKey("acesso/lista")) { acesso(g, x, y, w, y0 + h - 9); return; }
         solta();
@@ -594,7 +594,22 @@ public final class BancadaTela extends Screen {
             }
             y += lista ? cats.size() * 26 + 3 : cats.isEmpty() ? 0 : 26;
         }
-        if (grade) {
+        // Lâminas: empunhaduras, cristais e peças em partes separadas. A ordem dos índices vem do Laminas66.
+        if (grade && base == 63 && bancada.equals("galaxico_laminas_66") && itens.size() > 10 && textos.getOrDefault("b/pag", "").equals("1/1")) {
+            usados.add("b/anterior"); usados.add("b/proxima");
+            int linhas = 3 + Math.ceilDiv(itens.size() - 10, colunas); cel = Math.clamp((chao() - 10 - y - 48) / linhas, 17, cel); x += (w - cel * colunas) / 2;
+            int[] inicio = {0, 3, 10, 64}; String[] nomes = {"empunhaduras", "cristais", "pecas"};
+            for (int k = 0; k < 3; k++) {
+                int de = inicio[k], ate = inicio[k + 1], fim = 0;
+                g.text(font, I18n.get("galaxico.bancada." + nomes[k]), x, y + 2, cor, false); y += 13;
+                for (var t : itens) {
+                    int i = indice(t); if (i < de || i >= ate) continue;
+                    var marca = artes.get("b/" + i + "/marca"); fim = (i - de) / colunas + 1;
+                    celula(g, x + (i - de) % colunas * cel, y + (i - de) / colunas * cel, cel, t, base + i, "", marca != null && marca == cor ? MENTA : 0);
+                }
+                y += fim * cel + 3;
+            }
+        } else if (grade) {
             var ant = toques.get("b/anterior"); var pro = toques.get("b/proxima");
             for (var t : toques.values()) if (t.ref.startsWith("base/pager/")) { if (t.ref.endsWith("anterior")) ant = t; else pro = t; }
             String t = maiuscula(textos.getOrDefault("b/nome", "")).replaceFirst("^Gar (?=\\d)", "Garagem ");

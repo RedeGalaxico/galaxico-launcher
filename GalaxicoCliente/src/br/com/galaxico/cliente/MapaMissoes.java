@@ -39,16 +39,16 @@ public final class MapaMissoes extends Screen {
     static final Identifier BRILHO = id("brilho"), DISCO = id("disco"), ANEL = id("anel");
     private static final Pattern CHAVE = Pattern.compile("\\{([a-z0-9_.]+)}");
     static final Map<String, Integer> CORES = Map.of("naris", 0x48dbf1, "ferrum", 0xff9a4d, "viridia", 0x8df06a, "aurea", 0xffd257,
-        "pelagia", 0x5aa2ff, "ignea", 0xff6250, "umbra", 0xb98bff, "aster", 0xfff1d5, "espaco", 0xa9c4d0);
+        "pelagia", 0x5aa2ff, "ignea", 0xff6250, "umbra", 0xb98bff, "aster", 0xfff1d5, "espaco", 0xa9c4d0, "todos", 0xf0a8ff);
     static final Map<String, String> PLANETAS = Map.of("naris", "Náris", "ferrum", "Ferrum", "viridia", "Virídia", "aurea", "Áurea",
-        "pelagia", "Pelágia", "ignea", "Ígnea", "umbra", "Umbra", "aster", "Aster", "espaco", "Espaço");
+        "pelagia", "Pelágia", "ignea", "Ígnea", "umbra", "Umbra", "aster", "Aster", "espaco", "Espaço", "todos", "Todos os planetas");
     static final int BLOQUEADA = 0, ABERTA = 1, FEITA = 2, TOPO = 34, BASE = 48;
     static final Identifier LOGO = Identifier.fromNamespaceAndPath("galaxico", "carregamento/logo.png"), CEU = id("ceu");
     private static final List<String> ORDEM = List.of("naris", "ferrum", "viridia", "aurea", "pelagia", "ignea", "umbra", "aster");
     /** Tamanho do mapa, tirado dos pontos que o servidor manda. */
     private int mapaX = 5400, mapaY = 540;
 
-    private static final Set<String> PLANETARIO = Set.of("principal", "ponte", "cadeia", "mundo", "frota", "guia", "ramo");
+    private static final Set<String> PLANETARIO = Set.of("principal", "ponte", "cadeia", "mundo", "frota", "guia", "ramo", "licao");
     private static final Map<String, Identifier> ARTE = new HashMap<>();
     static Identifier arte(String n) { return ARTE.computeIfAbsent(n, MapaMissoes::id); }
 
@@ -431,7 +431,7 @@ public final class MapaMissoes extends Screen {
             float x = telaX(n.x), y = telaY(n.y);
             if (x < -80 || x > limite + 80 || y < -20 || y > height + 20) continue;
             boolean nota = n.id.equals(escolhido) || n.id.equals(foco);
-            boolean opcional = n.cat.equals("ramo") && (zoom >= 1.45f || nota && zoom > .5f);
+            boolean opcional = (n.cat.equals("ramo") || n.cat.equals("licao")) && (zoom >= 1.45f || nota && zoom > .5f);
             if (n.tronco() && (zoom >= .92f || nota && zoom > .5f) || opcional) {
                 var ls = font.split(Component.literal(n.nome), 84);
                 float e = opcional ? Math.clamp(zoom * .4f, .55f, .8f) : Math.clamp(zoom * .62f, .6f, 1f), ly = y + n.raio() * Math.min(zoom, 2f) * 1.25f + 3;
@@ -445,7 +445,7 @@ public final class MapaMissoes extends Screen {
                     g.text(font, ls.get(i), -w / 2, 0, cor, true); g.pose().popMatrix();
                 }
             }
-            if (!n.ramo.isEmpty() && zoom >= .62f) {
+            if (!n.ramo.isEmpty() && zoom >= .62f && !(n.cat.equals("licao") && opcional)) {
                 // O nome do ramo acompanha a linha, entre o tronco e o primeiro ponto.
                 float e = Math.clamp(zoom * .55f, .5f, .9f);
                 boolean cima = n.pais.isEmpty() || nos.get(n.pais.getFirst()) == null || n.y < nos.get(n.pais.getFirst()).y;
@@ -492,7 +492,7 @@ public final class MapaMissoes extends Screen {
         moldura(g, "painel", -3, -5, width + 6, TOPO + 3, 16);
         g.blit(RenderPipelines.GUI_TEXTURED, LOGO, 8, 3, 0f, 0f, 92, 23, 1024, 256, 1024, 256, -1);
         int dir = width - 8, x = 108;
-        for (var aba : List.of("opcoes", "ajuda", "contrato", "moradores")) {
+        for (var aba : List.of("opcoes", "ajuda", "contrato", "moradores", "licoes")) {
             String nome = I18n.get("galaxico.mapa.aba." + aba);
             int w = font.width(nome) + 14;
             if (dir - w < x) break;
