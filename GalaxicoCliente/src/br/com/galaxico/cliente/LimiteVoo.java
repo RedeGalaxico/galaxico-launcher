@@ -27,6 +27,7 @@ import org.slf4j.LoggerFactory;
 /**
  * O limite de voo sobre os spawns, visto só por quem está na nave: uma malha azul na altura mínima, que acende quando a
  * nave chega perto, e a pista de pouso como um poço verde aberto. Os berços livres e ocupados aparecem marcados em qualquer lugar.
+ * A área de boss usa a mesma malha, sem pista: o servidor manda a pista fora da grade, e aqui entram as paredes da borda.
  */
 public final class LimiteVoo {
     private static final int AZUL = 0x48dbf1, VERDE = 0x5dffa6, OURO = 0xffbe53, CORAL = 0xff6d5c;
@@ -53,6 +54,8 @@ public final class LimiteVoo {
             int i = (int) u, j = (int) v; float a = (float) (u - i), b = (float) (v - j); int i2 = Math.min(i + 1, largura - 1), j2 = Math.min(j + 1, fundo - 1);
             return (altura(i, j) * (1 - a) + altura(i2, j) * a) * (1 - b) + (altura(i, j2) * (1 - a) + altura(i2, j2) * a) * b;
         }
+        /** Zona sem pista: o centro dela vem fora da grade. */
+        boolean fechada() { return pista[0] < x || pista[0] > x + (largura - 1) * celula || pista[1] < z || pista[1] > z + (fundo - 1) * celula; }
         boolean vale(float y) { return y >= piso - 25 && y > 0; }
     }
     private static Zona zona;
@@ -104,7 +107,7 @@ public final class LimiteVoo {
         float t = System.currentTimeMillis() % 3600000 / 1000f;
         ctx.submitNodeCollector().order(2).submitCustomGeometry(ctx.poseStack(), RenderTypes.entityTranslucent(AgulhaCliente.WHITE), (pose, out) -> {
             var p = new Pena(out, pose.pose(), olho.x, olho.y, olho.z);
-            if (z != null && mostra >= .01f) { malha(p, z, nave.x, nave.y, nave.z, t); pista(p, z, nave.y, t); } for (var b : bercos) berco(p, b, t);
+            if (z != null && mostra >= .01f) { malha(p, z, nave.x, nave.y, nave.z, t); if (z.fechada()) cortina(p, z, nave.x, nave.z, t); else pista(p, z, nave.y, t); } for (var b : bercos) berco(p, b, t);
         });
     }
 
@@ -128,6 +131,24 @@ public final class LimiteVoo {
             // Vidro tênue: dá corpo ao limite sem esconder a cidade.
             float y3 = z.altura(i + 1, j + 1);
             if (dir && baixo && z.vale(y3) && z.borda(x + c, w + c) >= 0) p.quadro(x, y, w, x + c, y1, w, x + c, y3, w + c, x, y2, w + c, cor, a * (.055f + onda * .12f), a * (.055f + onda * .12f));
+        }
+    }
+
+    /** Paredes da área de boss, do limite até o chão, visíveis só no trecho perto da nave. */
+    private static void cortina(Pena p, Zona z, double nx, double nz, float t) {
+        double x1 = z.x, z1 = z.z, x2 = z.x + (z.largura - 1) * z.celula, z2 = z.z + (z.fundo - 1) * z.celula;
+        parede(p, z, x1, z1, x2, z1, nx, nz, t); parede(p, z, x2, z1, x2, z2, nx, nz, t); parede(p, z, x2, z2, x1, z2, nx, nz, t); parede(p, z, x1, z2, x1, z1, nx, nz, t);
+    }
+    private static void parede(Pena p, Zona z, double ax, double az, double bx, double bz, double nx, double nz, float t) {
+        double lado = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / lado, uz = (bz - az) / lado; int n = (int) (lado / 8); float chao = z.piso - 8;
+        for (int i = 0; i < n; i++) {
+            double sx = ax + ux * i * 8, sz = az + uz * i * 8, ex = sx + ux * 8, ez = sz + uz * 8;
+            float d = (float) Math.hypot((sx + ex) / 2 - nx, (sz + ez) / 2 - nz); if (d > ALCANCE) continue;
+            float a = mostra * suave((ALCANCE - d) / 40), topo = z.limite(sx, sz); if (!z.vale(topo)) continue;
+            int cor = MapaMissoes.misturar(AZUL, OURO, suave(1 - (d - 8) / 20)) & 0xffffff;
+            p.linha(sx, topo, sz, ex, topo, ez, .16f, cor, a * .9f); p.linha(sx, topo, sz, sx, chao, sz, .07f, cor, a * .4f);
+            p.quadro(sx, topo, sz, ex, topo, ez, ex, chao, ez, sx, chao, sz, cor, a * .16f, a * .05f);
+            for (int k = 0; k < 2; k++) { float q = (t * .12f + k * .5f) % 1, y = chao + q * (topo - chao); p.linha(sx, y, sz, ex, y, ez, .07f, cor, a * .45f * suave(q * 5) * suave((1 - q) * 5)); }
         }
     }
 
