@@ -34,7 +34,7 @@ public final class PecaExibida {
 
     private static final double FOLGA = 1;
     private static final Map<Chave, Juntas> JUNTAS = new HashMap<>();
-    private static boolean original;
+    private static boolean original, costas;
 
     /** Estado com uma camada só e a posição do modelo já calculada. */
     private static final class Pronto extends ItemStackRenderState {
@@ -42,6 +42,8 @@ public final class PecaExibida {
         Matrix3f normal;
         boolean normaisCertas;
         ItemQuads[] faces;
+        Plano[] planos;
+        Corte[] cortes;
         int[][] cores;
         double tamanho;
         FoilType brilho;
@@ -49,7 +51,13 @@ public final class PecaExibida {
     }
     /** Mesmo modelo, mesma visão e mesma repetição de cores: as faces prontas servem para todas as peças iguais. */
     private record Chave(ItemModel modelo, ItemDisplayContext contexto, IntArrayList cores) {}
-    private record Juntas(ItemQuads[] faces, double tamanho) {}
+    private record Juntas(ItemQuads[] faces, Plano[] planos, double tamanho) {}
+    /** Para onde cada face olha: normal e distância, quatro números por face. Normal zero é face que nunca se corta. */
+    private record Plano(float[] n) {}
+    /** Último corte de uma peça. Enquanto as mesmas faces estiverem de frente, a lista é a mesma. */
+    private static final class Corte { long[] vistas; ItemQuads faces; }
+    /** Folga, em blocos, para o balanço da câmera ao andar, que não aparece na posição da peça. */
+    private static final float BALANCO = .35f;
     /** A placa recebe até quatro cores por grupo. Modelos com mais cores viram mais grupos. */
     private static final int CORES = 4, FACES_GUARDADAS = 600_000, FACES_POR_QUADRO = 60_000;
     /** Com ele a luz sai da posição dos pontos. O jogo puro usa só as seis direções, que não servem para faces giradas. */
@@ -70,7 +78,7 @@ public final class PecaExibida {
         pilha = r.itemStack(); contexto = r.itemTransform(); this.id = id; this.modelo = modelo; this.estado = estado;
     }
 
-    public static void quadro() { original = Boolean.getBoolean("galaxico.otimizacao.itensOriginais"); prontasAgora = 0; modelosAgora = modelos(); }
+    public static void quadro() { original = Boolean.getBoolean("galaxico.otimizacao.itensOriginais"); costas = !Boolean.getBoolean("galaxico.otimizacao.costas.nao") && !Shaders.sombra(); prontasAgora = 0; modelosAgora = modelos(); }
 
     private static Object modelos() { return ((ModelosAccessor) Minecraft.getInstance().getModelManager()).gx$modelos(); }
 
@@ -108,16 +116,16 @@ public final class PecaExibida {
         if (n < 1) return e;
         var camadas = a.gx$camadas();
         var base = (CamadaItemAccessor) camadas[0];
-        boolean iguais = true;
+        boolean iguais = true, esquerda = a.gx$contexto().leftHand();
         for (int i = 0; i < n; i++) {
             var c = (CamadaItemAccessor) camadas[i];
-            if (c.gx$especial() != null || c.gx$brilho() != base.gx$brilho() || !c.gx$posicao().equals(base.gx$posicao())) return e;
-            iguais &= c.gx$ajuste().equals(base.gx$ajuste());
+            if (c.gx$especial() != null || c.gx$brilho() != base.gx$brilho()) return e;
+            iguais &= c.gx$ajuste().equals(base.gx$ajuste()) && c.gx$posicao().equals(base.gx$posicao());
         }
         if (!iguais) {
             if (!SODIUM) return e;
             // Uma camada espelhada inverteria a luz da face.
-            for (int i = 0; i < n; i++) if (!(((CamadaItemAccessor) camadas[i]).gx$ajuste().determinant3x3() > 1e-12f)) return e;
+            for (int i = 0; i < n; i++) if (!(lugar((CamadaItemAccessor) camadas[i], esquerda).determinant3x3() > 1e-12f)) return e;
         }
         // Cada cor diferente ganha um número, pela ordem em que aparece.
         var numeros = new Int2IntLinkedOpenHashMap();
@@ -136,7 +144,8 @@ public final class PecaExibida {
         var chave = new Chave(modelo, a.gx$contexto(), usos);
         var juntas = JUNTAS.get(chave);
         if (juntas == null) {
-            juntas = new Juntas(faces(camadas, n, usos, grupos, iguais), tamanho(e));
+            var faces = faces(camadas, n, usos, grupos, iguais, esquerda);
+            juntas = new Juntas(faces, Arrays.stream(faces).map(PecaExibida::plano).toArray(Plano[]::new), tamanho(e));
             JUNTAS.put(chave, juntas);
             camadasAntes += n; camadasDepois += grupos;
         }
@@ -145,6 +154,8 @@ public final class PecaExibida {
         if (e.isAnimated()) r.setAnimated();
         r.setOversizedInGui(e.isOversizedInGui());
         r.faces = juntas.faces;
+        r.planos = juntas.planos;
+        r.cortes = new Corte[grupos];
         r.tamanho = juntas.tamanho;
         r.cores = new int[grupos][];
         var todas = numeros.keySet().toIntArray();
@@ -153,16 +164,14 @@ public final class PecaExibida {
             var c = r.newLayer();
             c.setQuads(r.faces[g]);
             c.setFoilType(base.gx$brilho());
-            c.setItemTransform(base.gx$posicao());
-            if (iguais) c.setLocalTransform(base.gx$ajuste());
+            if (iguais) { c.setItemTransform(base.gx$posicao()); c.setLocalTransform(base.gx$ajuste()); }
             c.setUsesBlockLight(base.gx$luz());
             c.setParticleMaterial(base.gx$material());
             for (int cor : r.cores[g]) c.tintLayers().add(cor);
         }
         var pose = new PoseStack().last();
         pose.rotate(Axis.YP, (float) Math.PI);
-        base.gx$posicao().apply(a.gx$contexto().leftHand(), pose);
-        if (iguais) pose.mulPose(base.gx$ajuste());
+        if (iguais) { base.gx$posicao().apply(esquerda, pose); pose.mulPose(base.gx$ajuste()); }
         r.ajuste = pose.pose();
         r.normal = pose.normal();
         r.normaisCertas = ((PoseAccessor) (Object) pose).gx$certas();
@@ -171,14 +180,14 @@ public final class PecaExibida {
         return r;
     }
 
-    private static ItemQuads[] faces(ItemStackRenderState.LayerRenderState[] camadas, int n, IntArrayList usos, int grupos, boolean iguais) {
+    private static ItemQuads[] faces(ItemStackRenderState.LayerRenderState[] camadas, int n, IntArrayList usos, int grupos, boolean iguais, boolean esquerda) {
         List<List<BakedQuad>> listas = new ArrayList<>();
         for (int g = 0; g < grupos; g++) listas.add(new ArrayList<>());
         var materiais = new HashMap<BakedQuad.MaterialInfo, BakedQuad.MaterialInfo[]>();
         int uso = 0, total = 0;
         for (int i = 0; i < n; i++) {
             var c = (CamadaItemAccessor) camadas[i];
-            var ajuste = c.gx$ajuste();
+            var ajuste = iguais ? null : lugar(c, esquerda);
             int cores = cores(c).size();
             for (var q : c.gx$faces().all()) {
                 var info = q.materialInfo();
@@ -203,6 +212,14 @@ public final class PecaExibida {
         return listas.stream().map(ItemQuads::split).toArray(ItemQuads[]::new);
     }
 
+    /** Posição completa de uma camada. Os corpos do servidor trazem a rotação de cada grupo de caixas no campo de exibição. */
+    private static Matrix4f lugar(CamadaItemAccessor c, boolean esquerda) {
+        var pose = new PoseStack().last();
+        c.gx$posicao().apply(esquerda, pose);
+        pose.mulPose(c.gx$ajuste());
+        return new Matrix4f(pose.pose());
+    }
+
     private static Vector3fc ponto(Matrix4f m, Vector3fc p, boolean igual) { return igual ? p : m.transformPosition(p, new Vector3f()); }
 
     private static double tamanho(ItemStackRenderState e) {
@@ -219,10 +236,72 @@ public final class PecaExibida {
         pose.pose().mul(p.ajuste);
         pose.normal().mul(p.normal);
         if (!p.normaisCertas) ((PoseAccessor) (Object) pose).gx$certas(false);
-        for (int g = 0; g < p.faces.length; g++)
-            if (!p.faces[g].isEmpty()) fila.submitItem(pilha, p.contexto, luz, camada, contorno, p.cores[g], p.faces[g], p.brilho);
+        var m = pose.pose();
+        float volume = m.determinant3x3();
+        // Peça encolhida até sumir, como as bocas que não estão em uso.
+        if (Math.abs(volume) < 1e-12f) { pilha.popPose(); return true; }
+        // A câmera está na origem. Uma peça espelhada troca a frente pelas costas e fica como está.
+        Vector3f olho = null;
+        float folga = 0;
+        if (costas && contorno == 0 && volume > 0 && !Shaders.sombra()) {
+            olho = m.invertAffine(new Matrix4f()).transformPosition(new Vector3f());
+            float x = m.m00() * m.m00() + m.m01() * m.m01() + m.m02() * m.m02(), y = m.m10() * m.m10() + m.m11() * m.m11() + m.m12() * m.m12(),
+                z = m.m20() * m.m20() + m.m21() * m.m21() + m.m22() * m.m22();
+            folga = BALANCO / (float) Math.sqrt(Math.min(x, Math.min(y, z)));
+        }
+        for (int g = 0; g < p.faces.length; g++) {
+            var faces = olho == null ? p.faces[g] : frente(p, g, olho, folga);
+            if (!faces.isEmpty()) fila.submitItem(pilha, p.contexto, luz, camada, contorno, p.cores[g], faces, p.brilho);
+        }
         pilha.popPose();
         return true;
+    }
+
+    /**
+     * Tira as faces de costas para a câmera. A placa de vídeo já as descartava, mas só depois de o processador montar cada uma.
+     * Só entram os materiais em que ela descarta mesmo, então a imagem não muda.
+     */
+    private static ItemQuads frente(Pronto p, int g, Vector3f olho, float folga) {
+        var inteiras = p.faces[g];
+        var todas = inteiras.all();
+        int n = todas.size();
+        if (n == 0) return inteiras;
+        var plano = p.planos[g].n;
+        var vistas = new long[(n + 63) >> 6];
+        int quantas = 0;
+        for (int i = 0, k = 0; i < n; i++, k += 4) {
+            float nx = plano[k], ny = plano[k + 1], nz = plano[k + 2];
+            if (nx == 0 && ny == 0 && nz == 0 || nx * olho.x + ny * olho.y + nz * olho.z - plano[k + 3] > -folga) {
+                vistas[i >> 6] |= 1L << i;
+                quantas++;
+            }
+        }
+        if (quantas == n) return inteiras;
+        var c = p.cortes[g];
+        if (c != null && Arrays.equals(c.vistas, vistas)) return c.faces;
+        var lista = new ArrayList<BakedQuad>(quantas);
+        for (int i = 0; i < n; i++) if ((vistas[i >> 6] >>> i & 1) != 0) lista.add(todas.get(i));
+        if (c == null) p.cortes[g] = c = new Corte();
+        c.vistas = vistas;
+        c.faces = inteiras.translucent().isEmpty() ? new ItemQuads(lista, lista, List.of()) : ItemQuads.split(lista);
+        return c.faces;
+    }
+
+    private static Plano plano(ItemQuads q) {
+        var todas = q.all();
+        var r = new float[todas.size() * 4];
+        for (int i = 0; i < todas.size(); i++) {
+            var f = todas.get(i);
+            if (!f.materialInfo().itemRenderType().pipeline().isCull()) continue;
+            var o = f.position0();
+            var n = f.position1().sub(o, new Vector3f()).cross(f.position2().sub(o, new Vector3f()));
+            if (!(n.lengthSquared() > 1e-14f)) continue;
+            n.normalize();
+            // Face torta não tem uma frente só.
+            if (Math.abs(f.position3().sub(o, new Vector3f()).dot(n)) > 1e-3f) continue;
+            r[i * 4] = n.x; r[i * 4 + 1] = n.y; r[i * 4 + 2] = n.z; r[i * 4 + 3] = n.dot(o);
+        }
+        return new Plano(r);
     }
 
     private static IntList cores(CamadaItemAccessor c) { return c.gx$cores() == null ? IntList.of() : c.gx$cores(); }
